@@ -1,44 +1,79 @@
 const express = require("express")
 const cors = require("cors")
+const helmet = require("helmet")
 require("dotenv").config()
 
 const supabase = require("./config/supabase")
 
-const verificationRoutes =
-    require("./routes/verification.routes")
-
-const analyticsRoutes =
-    require("./routes/analytics.routes")
-
-const leaderboardRoutes =
-    require("./routes/leaderboard.routes")
-
-const studentProfileRoutes =
-    require("./routes/studentProfile.routes")
-
-const profileRoutes =
-    require("./routes/profile.routes")
-
-const contestRoutes =
-    require("./routes/contest.routes")
-
-const preferencesRoutes =
-    require("./routes/preferences.routes")
-
-const notificationRoutes =
-    require("./routes/notification.routes")
-
-const authRoutes =
-    require("./routes/auth.routes")
-
-const platformSyncRoutes =
-    require("./routes/platformSync.routes")
+const verificationRoutes = require("./routes/verification.routes")
+const analyticsRoutes = require("./routes/analytics.routes")
+const leaderboardRoutes = require("./routes/leaderboard.routes")
+const studentProfileRoutes = require("./routes/studentProfile.routes")
+const profileRoutes = require("./routes/profile.routes")
+const contestRoutes = require("./routes/contest.routes")
+const preferencesRoutes = require("./routes/preferences.routes")
+const notificationRoutes = require("./routes/notification.routes")
+const authRoutes = require("./routes/auth.routes")
+const platformSyncRoutes = require("./routes/platformSync.routes")
 
 const {
     startPlatformSyncJob,
 } = require("./jobs/platformSync.job")
 
 const app = express()
+
+// =====================================================
+// SECURITY HEADERS
+// =====================================================
+
+app.disable("x-powered-by")
+
+app.use(
+    helmet({
+        contentSecurityPolicy: {
+            directives: {
+                defaultSrc: ["'self'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'", "'unsafe-inline'"],
+                imgSrc: ["'self'", "data:", "https:"],
+                objectSrc: ["'none'"],
+                frameAncestors: ["'none'"],
+                baseUri: ["'self'"],
+                formAction: ["'self'"],
+            },
+        },
+
+        strictTransportSecurity: {
+            maxAge: 31536000,
+            includeSubDomains: true,
+        },
+
+        frameguard: {
+            action: "deny",
+        },
+
+        referrerPolicy: {
+            policy: "strict-origin-when-cross-origin",
+        },
+
+        crossOriginResourcePolicy: {
+            policy: "cross-origin",
+        },
+    })
+)
+
+app.use((req, res, next) => {
+    res.setHeader(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=()"
+    )
+
+    next()
+})
+
+// =====================================================
+// CORS CONFIGURATION
+// =====================================================
 
 const allowedOrigins = [
     "http://localhost:5173",
@@ -48,11 +83,15 @@ const allowedOrigins = [
 const corsOptions = {
     origin: (origin, callback) => {
         if (!origin || allowedOrigins.includes(origin)) {
-            callback(null, true)
-        } else {
-            callback(new Error("Not allowed by CORS"))
+            return callback(null, true)
         }
+
+        const error = new Error("Not allowed by CORS")
+        error.code = "CORS_NOT_ALLOWED"
+
+        return callback(error)
     },
+
     methods: [
         "GET",
         "POST",
@@ -60,6 +99,7 @@ const corsOptions = {
         "DELETE",
         "OPTIONS",
     ],
+
     allowedHeaders: [
         "Content-Type",
         "Authorization",
@@ -69,7 +109,6 @@ const corsOptions = {
 app.use(cors(corsOptions))
 
 app.use(express.json())
-
 
 // =====================================================
 // HEALTH
@@ -89,69 +128,59 @@ app.get("/api/health", (req, res) => {
     })
 })
 
-
 // =====================================================
 // ROUTES
 // =====================================================
 
-app.use(
-    "/api/verification",
-    verificationRoutes
-)
+app.use("/api/verification", verificationRoutes)
+app.use("/api/analytics", analyticsRoutes)
+app.use("/api/leaderboard", leaderboardRoutes)
+app.use("/api/students", studentProfileRoutes)
+app.use("/api/profile", profileRoutes)
+app.use("/api/contests", contestRoutes)
+app.use("/api/preferences", preferencesRoutes)
+app.use("/api/notifications", notificationRoutes)
+app.use("/api/auth", authRoutes)
+app.use("/api/platform-sync", platformSyncRoutes)
 
-app.use(
-    "/api/analytics",
-    analyticsRoutes
-)
+// =====================================================
+// GLOBAL ERROR HANDLER
+// =====================================================
 
-app.use(
-    "/api/leaderboard",
-    leaderboardRoutes
-)
+app.use((err, req, res, next) => {
+    if (res.headersSent) {
+        return next(err)
+    }
 
-app.use(
-    "/api/students",
-    studentProfileRoutes
-)
+    if (err.code === "CORS_NOT_ALLOWED") {
+        return res.status(403).json({
+            success: false,
+            message: "Origin not allowed.",
+        })
+    }
 
-app.use(
-    "/api/profile",
-    profileRoutes
-)
+    const status = err.status || err.statusCode
 
-app.use(
-    "/api/contests",
-    contestRoutes
-)
+    if (Number.isInteger(status) && status >= 400 && status < 500) {
+        return res.status(status).json({
+            success: false,
+            message: "Invalid request.",
+        })
+    }
 
-app.use(
-    "/api/preferences",
-    preferencesRoutes
-)
+    console.error("Server error:", err.name)
 
-app.use(
-    "/api/notifications",
-    notificationRoutes
-)
-
-app.use(
-    "/api/auth",
-    authRoutes
-)
-
-// NEW
-app.use(
-    "/api/platform-sync",
-    platformSyncRoutes
-)
-
+    return res.status(500).json({
+        success: false,
+        message: "Internal server error.",
+    })
+})
 
 // =====================================================
 // SERVER
 // =====================================================
 
-const PORT =
-    process.env.PORT || 5001
+const PORT = process.env.PORT || 5001
 
 app.listen(PORT, () => {
     console.log(
