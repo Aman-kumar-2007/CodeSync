@@ -126,56 +126,34 @@ const getGithubPullRequests = async (
    GitHub Stats
    ========================================================= */
 
-const getGithubStats = async (
-    username,
-    accessToken
-) => {
-    if (!accessToken) {
-        throw new Error(
-            "GitHub access token missing while fetching stats."
-        )
+const getGithubStats = async (username) => {
+    const token = process.env.GITHUB_STATS_TOKEN;
+
+    if (!token) {
+        throw new Error("GitHub stats token is not configured.");
     }
 
-    const user =
-        await getGithubUser(
-            accessToken
-        )
+    const user = await githubRequest(
+        `/users/${encodeURIComponent(username)}`,
+        token
+    );
 
-    const repositories =
-        await getGithubRepositories(
-            accessToken
-        )
-
-    const pullRequests =
-        await getGithubPullRequests(
-            username,
-            accessToken
-        )
+    const pullRequests = await getGithubPullRequests(
+        username,
+        token
+    );
 
     return {
-        username:
-            user.login,
-
-        profileUrl:
-            user.html_url,
-
-        name:
-            user.name || null,
-
-        publicRepositories:
-            user.public_repos || 0,
-
+        username: user.login,
+        profileUrl: user.html_url,
+        name: user.name || null,
+        publicRepositories: user.public_repos || 0,
         repositories: user.public_repos || 0,
-
         pullRequests,
-
-        followers:
-            user.followers || 0,
-
-        following:
-            user.following || 0,
-    }
-}
+        followers: user.followers || 0,
+        following: user.following || 0,
+    };
+};
 
 
 /* =========================================================

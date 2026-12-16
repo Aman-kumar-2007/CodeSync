@@ -424,7 +424,7 @@ const saveGithubStats = async (userId) => {
     } = await supabase
         .from("platform_accounts")
         .select(
-            "id, username, access_token"
+            "id, username"
         )
         .eq("user_id", userId)
         .eq("platform", "GITHUB")
@@ -448,24 +448,9 @@ const saveGithubStats = async (userId) => {
         )
     }
 
-    if (!platformAccount.access_token) {
-        throw new Error(
-            "GitHub access token is missing. Please reconnect GitHub."
-        )
-    }
-
-    console.log(
-        "GitHub sync:",
-        platformAccount.username,
-        "token present:",
-        !!platformAccount.access_token
+    const stats = await getGithubStats(
+        platformAccount.username
     )
-
-    const stats =
-        await getGithubStats(
-            platformAccount.username,
-            platformAccount.access_token
-        )
 
     const {
         data,
@@ -530,7 +515,7 @@ const saveGithubStats = async (userId) => {
 
     const {
         error:
-            contributionUpdateError,
+        contributionUpdateError,
     } = await supabase
         .from("platform_stats")
         .update({
