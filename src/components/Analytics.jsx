@@ -200,10 +200,10 @@ function ActivityChart({ activity }) {
 
     const total = useMemo(() => {
         return data.reduce(
-            (sum, item) => sum + (item.submissions || 0),
+            (sum, item) => sum + (Number(item.submissions) || 0),
             0
-        )
-    }, [data])
+        );
+    }, [data]);
 
     return (
         <AnalyticsCard>

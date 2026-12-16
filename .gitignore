@@ -27,3 +27,9 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+
+# Brag skill and generated video files
+/.agents/
+/brag-output/
+/skills-lock.json
