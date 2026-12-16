@@ -1009,6 +1009,24 @@ function Analytics() {
         )
     }
 
+    const codeforcesRating = Number(analytics?.platforms?.find(
+        (p) => p.platform === "CODEFORCES"
+    )?.currentRating) || 0
+
+    const leetcodeRating = Number(analytics?.platforms?.find(
+        (p) => p.platform === "LEETCODE"
+    )?.currentRating) || 0
+
+    const currentRating = codeforcesRating > 0
+        ? codeforcesRating
+        : leetcodeRating > 0 ? leetcodeRating : null
+
+    const ratingPlatform = codeforcesRating > 0
+        ? "Codeforces"
+        : leetcodeRating > 0 ? "LeetCode" : null
+
+    const ratingChange = analytics?.growth?.codeforcesRating?.change
+
     return (
         <section className="w-full min-w-0 px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-7">
             {/* Header */}
@@ -1106,16 +1124,13 @@ function Analytics() {
                 <StatCard
                     icon={BarChart3}
                     label="Current Rating"
-                    value={
-                        analytics?.summary?.currentRating ?? "—"
-                    }
+                    value={currentRating !== null ? Math.round(currentRating) : "—"}
                     subtitle={
-                        analytics?.growth?.codeforcesRating?.change != null
-                            ? `${analytics.growth.codeforcesRating.change >= 0
-                                ? "+"
-                                : ""
-                            }${analytics.growth.codeforcesRating.change} this month`
-                            : "No previous rating"
+                        ratingPlatform === "Codeforces" && ratingChange != null
+                            ? `Codeforces · ${ratingChange >= 0 ? "+" : ""}${ratingChange} this month`
+                            : ratingPlatform
+                                ? `${ratingPlatform} Rating`
+                                : "Not rated yet"
                     }
                     iconClass="bg-blue-500/10 text-blue-400"
                 />
