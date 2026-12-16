@@ -1494,7 +1494,7 @@ function StudentProfile() {
                             icon={Trophy}
                             iconClass="text-amber-400"
                             bgClass="bg-amber-400/10"
-                            label="National Rank"
+                            label="Global Rank"
                             value={
                                 profile.rank
                                     ? `#${profile.rank}`

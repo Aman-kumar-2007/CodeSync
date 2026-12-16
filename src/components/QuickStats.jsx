@@ -45,7 +45,7 @@ function QuickStats({ profile }) {
             icon: Flame,
         },
         {
-            label: "National Rank",
+            label: "Global Rank",
             value: rank ? `#${rank}` : "—",
             icon: Medal,
         },
