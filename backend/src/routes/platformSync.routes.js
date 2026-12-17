@@ -71,10 +71,15 @@ router.post(
         try {
             const result = await syncUserPlatforms(userId)
 
-            return res.status(200).json({
-                success: true,
-                message: "Platform sync completed.",
-                result,
+            const failed = result.failed.map(({ platform, username }) => ({
+                platform, username, error: "Platform sync failed. Check backend logs.",
+            }))
+            const synced = result.synced
+            console.log("[Manual Sync]", { synced: synced.map(x => x.platform), failed: failed.map(x => x.platform) })
+            return res.status(failed.length && !synced.length ? 502 : 200).json({
+                success: failed.length === 0,
+                message: failed.length ? "Some platform data could not be refreshed." : "Platform sync completed.",
+                result: { synced, failed },
             })
         } catch (error) {
             console.error(

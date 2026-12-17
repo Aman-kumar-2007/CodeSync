@@ -69,9 +69,20 @@ export function clearCacheByPrefix(prefix) {
 }
 
 
-export function invalidateUserCaches() {
+export function invalidateUserCaches(userId) {
     clearCachedData("analytics")
     clearCachedData("leaderboard")
     clearCachedData("student-profile")
     clearCachedData("contests")
+    if (userId) {
+        clearCachedData(`student_profile_${userId}`)
+        clearCachedData(`contests_${userId}`)
+        try {
+            for (const type of ["profile", "analytics", "activity"]) {
+                localStorage.removeItem(`codesync_${type}_${userId}`)
+            }
+        } catch (error) {
+            console.warn("User cache cleanup failed:", error)
+        }
+    }
 }

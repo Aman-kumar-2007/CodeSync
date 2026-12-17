@@ -38,13 +38,31 @@ function DashboardHeader({
                 }
             )
 
-            if (!response.ok) {
+            const payload = await response.json()
+            const synced = payload.result?.synced
+            const failed = payload.result?.failed
+
+            if (!Array.isArray(synced) || !Array.isArray(failed)) {
                 throw new Error("Sync failed")
             }
 
-            invalidateUserCaches()
+            if (!synced.length && failed.length) {
+                alert("Sync failed for: " + failed.map(item => item.platform).join(", "))
+                return
+            }
+            if (!response.ok) throw new Error("Sync failed")
 
-            alert("Platform data synced successfully.")
+            invalidateUserCaches(session.user.id)
+
+            if (failed.length) {
+                alert("Synced: " + synced.map(item => item.platform).join(", ") +
+                    ". Failed: " + failed.map(item => item.platform).join(", "))
+            } else if (!synced.length) {
+                alert("No verified platforms to sync.")
+                return
+            } else {
+                alert("Platform data synced successfully.")
+            }
             window.location.reload()
         } catch (error) {
             console.error("Manual sync error:", error)

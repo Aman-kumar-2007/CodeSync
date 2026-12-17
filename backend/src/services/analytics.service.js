@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase")
+const { readDailyActivity } = require("./dailyActivity.service")
 
 // =========================================================
 // ACTIVITY AGGREGATION
@@ -608,25 +609,7 @@ const getAnalyticsSummary = async (
         // DAILY ACTIVITY
         // -------------------------------------------------
 
-        supabase
-            .from("daily_activity")
-            .select(`
-                activity_date,
-                platform,
-                problem_count,
-                submission_count,
-                contribution_count
-            `)
-            .eq(
-                "user_id",
-                userId
-            )
-            .order(
-                "activity_date",
-                {
-                    ascending: true,
-                }
-            ),
+        readDailyActivity(userId),
 
 
         // -------------------------------------------------

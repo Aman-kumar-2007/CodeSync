@@ -16,6 +16,7 @@ async function githubRequest(endpoint, accessToken) {
     const response = await fetch(
         `${GITHUB_API}${endpoint}`,
         {
+            signal: AbortSignal.timeout(20000),
             headers: {
                 Accept:
                     "application/vnd.github+json",
@@ -30,8 +31,7 @@ async function githubRequest(endpoint, accessToken) {
     )
 
     if (!response.ok) {
-        const errorText =
-            await response.text()
+        // Do not include upstream response bodies in errors.
 
         if (response.status === 401) {
             throw new Error(
@@ -41,12 +41,12 @@ async function githubRequest(endpoint, accessToken) {
 
         if (response.status === 403) {
             throw new Error(
-                `GitHub API rate limit exceeded or access denied. ${errorText}`
+                "GitHub API rate limit exceeded or access denied."
             )
         }
 
         throw new Error(
-            `GitHub API error: ${response.status} ${errorText}`
+            `GitHub API error: ${response.status}`
         )
     }
 
@@ -126,22 +126,11 @@ const getGithubPullRequests = async (
    GitHub Stats
    ========================================================= */
 
-const getGithubStats = async (username) => {
-    const token = process.env.GITHUB_STATS_TOKEN;
-
-    if (!token) {
-        throw new Error("GitHub stats token is not configured.");
+const getGithubStats = async (username, accessToken) => {
+    const user = await getGithubUser(accessToken)
+    if (user.login?.toLowerCase() !== username.toLowerCase()) {
+        throw new Error("GitHub username changed. Please reconnect GitHub.")
     }
-
-    const user = await githubRequest(
-        `/users/${encodeURIComponent(username)}`,
-        token
-    );
-
-    const pullRequests = await getGithubPullRequests(
-        username,
-        token
-    );
 
     return {
         username: user.login,
@@ -149,142 +138,146 @@ const getGithubStats = async (username) => {
         name: user.name || null,
         publicRepositories: user.public_repos || 0,
         repositories: user.public_repos || 0,
-        pullRequests,
         followers: user.followers || 0,
         following: user.following || 0,
-    };
-};
-
-
-/* =========================================================
-   GitHub Contributions
-   ========================================================= */
-
-const getGithubContributions = async (
-    username
-) => {
-    const response =
-        await fetch(
-            `https://github.com/users/${encodeURIComponent(
-                username
-            )}/contributions`,
-            {
-                headers: {
-                    "User-Agent":
-                        "CodeSync/1.0",
-                    Accept:
-                        "text/html",
-                },
-            }
-        )
-
-    if (!response.ok) {
-        throw new Error(
-            `GitHub contributions HTTP error: ${response.status}`
-        )
-    }
-
-    const html =
-        await response.text()
-
-    const contributions = []
-
-    const cellRegex =
-        /<td\b[^>]*data-date="([^"]+)"[^>]*id="([^"]+)"[^>]*>[\s\S]*?<\/td>/gi
-
-    let match
-
-    while (
-        (match =
-            cellRegex.exec(html)) !==
-        null
-    ) {
-        const date = match[1]
-        const cellId = match[2]
-
-        const escapedId =
-            cellId.replace(
-                /[.*+?^${}()|[\]\\]/g,
-                "\\$&"
-            )
-
-        const tooltipRegex =
-            new RegExp(
-                `<tool-tip[^>]*for="${escapedId}"[^>]*>([\\s\\S]*?)<\\/tool-tip>`,
-                "i"
-            )
-
-        const tooltipMatch =
-            html.match(
-                tooltipRegex
-            )
-
-        let count = 0
-
-        if (tooltipMatch) {
-            const tooltipText =
-                tooltipMatch[1]
-                    .replace(
-                        /<[^>]*>/g,
-                        ""
-                    )
-                    .trim()
-
-            const countMatch =
-                tooltipText.match(
-                    /(\d[\d,]*)\s+contributions?/i
-                )
-
-            if (countMatch) {
-                count = Number(
-                    countMatch[1].replace(
-                        /,/g,
-                        ""
-                    )
-                )
-            }
-        }
-
-        contributions.push({
-            date,
-            count,
-        })
-    }
-
-    const uniqueContributions =
-        Array.from(
-            new Map(
-                contributions.map(
-                    (item) => [
-                        item.date,
-                        item,
-                    ]
-                )
-            ).values()
-        )
-
-    uniqueContributions.sort(
-        (a, b) =>
-            a.date.localeCompare(
-                b.date
-            )
-    )
-
-    const totalContributions =
-        uniqueContributions.reduce(
-            (total, day) =>
-                total + day.count,
-            0
-        )
-
-    return {
-        username,
-        contributions:
-            uniqueContributions,
-        totalContributions,
     }
 }
 
+/* Public contribution counts are shared on CodeSync public profiles.
+   Use a separate public-only GraphQL credential if configured.
+   Never read a connected user's private calendar for public display. */
+function normalizeCalendar(username, days, expectedTotal) {
+    if (!Array.isArray(days) || !days.length) {
+        throw new Error("GitHub returned an empty contribution calendar.")
+    }
+    const unique = new Map()
+    for (const { date, count } of days) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            !Number.isSafeInteger(count) || count < 0) {
+            throw new Error("GitHub returned invalid contribution data.")
+        }
+        if (unique.has(date) && unique.get(date) !== count) {
+            throw new Error("GitHub returned conflicting contribution counts.")
+        }
+        unique.set(date, count)
+    }
+    const contributions = Array.from(unique, ([date, count]) => ({ date, count }))
+        .sort((a, b) => a.date.localeCompare(b.date))
+    const oneDay = 86_400_000
+    for (let index = 1; index < contributions.length; index++) {
+        const difference = Date.parse(contributions[index].date) - Date.parse(contributions[index - 1].date)
+        if (difference !== oneDay) throw new Error("GitHub contribution calendar contains missing dates.")
+    }
+    const yesterday = new Date(Date.now() - oneDay * 2).toISOString().slice(0, 10)
+    if (contributions.at(-1).date < yesterday) throw new Error("GitHub returned an outdated contribution calendar.")
+    const totalContributions = contributions.reduce((sum, day) => sum + day.count, 0)
+    if (expectedTotal !== undefined && totalContributions !== expectedTotal) {
+        throw new Error("GitHub contribution calendar is incomplete.")
+    }
+    return { username, contributions, totalContributions }
+}
+
+async function getPublicGraphQLCalendar(username, token) {
+    const response = await fetch(`${GITHUB_API}/graphql`, {
+        method: "POST",
+        signal: AbortSignal.timeout(20000),
+        headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "User-Agent": "CodeSync/1.0",
+        },
+        body: JSON.stringify({
+            query: `query PublicCalendar($login: String!) {
+                viewer { login }
+                user(login: $login) {
+                    login
+                    contributionsCollection {
+                        contributionCalendar {
+                            totalContributions
+                            weeks { contributionDays { date contributionCount } }
+                        }
+                    }
+                }
+            }`,
+            variables: { login: username },
+        }),
+    })
+    if (!response.ok) throw new Error(`GitHub GraphQL HTTP ${response.status}`)
+    const result = await response.json()
+    if (result.errors?.length) throw new Error("GitHub GraphQL query failed.")
+    const user = result.data?.user
+    if (!result.data?.viewer?.login ||
+        result.data.viewer.login.toLowerCase() === username.toLowerCase()) {
+        throw new Error("Use a dedicated public-only GitHub GraphQL account.")
+    }
+    if (user?.login?.toLowerCase() !== username.toLowerCase()) {
+        throw new Error("GitHub contribution user not found.")
+    }
+    const calendar = user.contributionsCollection?.contributionCalendar
+    if (!calendar || !Array.isArray(calendar.weeks) ||
+        !Number.isSafeInteger(calendar.totalContributions)) {
+        throw new Error("GitHub contribution calendar is unavailable.")
+    }
+    return normalizeCalendar(username, calendar.weeks.flatMap(week =>
+        week.contributionDays.map(day => ({
+            date: day.date,
+            count: day.contributionCount,
+        }))
+    ), calendar.totalContributions)
+}
+
+// Public-only fallback for deployments without a dedicated GraphQL credential.
+function parsePublicCalendar(username, html) {
+    const tooltips = new Map()
+    for (const match of html.matchAll(/<tool-tip\b([^>]*)>([\s\S]*?)<\/tool-tip>/gi)) {
+        const id = match[1].match(/\bfor="([^"]+)"/i)?.[1]
+        if (id) tooltips.set(id, match[2].replace(/<[^>]*>/g, "").trim())
+    }
+    const days = []
+    for (const match of html.matchAll(/<td\b([^>]*)>/gi)) {
+        const attrs = match[1]
+        const date = attrs.match(/\bdata-date="([^"]+)"/i)?.[1]
+        if (!date) continue
+        const id = attrs.match(/(?:^|\s)id="([^"]+)"/i)?.[1]
+        const countAttr = attrs.match(/\bdata-count="(\d+)"/i)?.[1]
+        const tooltip = tooltips.get(id) || ""
+        const countText = tooltip.match(/(\d[\d,]*)\s+contributions?\b/i)?.[1]
+        const count = countAttr !== undefined ? Number(countAttr) :
+            countText !== undefined ? Number(countText.replace(/,/g, "")) :
+            /\bno contributions?\b/i.test(tooltip) ? 0 : null
+        if (count === null) {
+            throw new Error("GitHub contribution page format changed.")
+        }
+        days.push({ date, count })
+    }
+    const totalText = html.match(/(\d[\d,]*)\s+contributions?\s+in\s+the\s+last\s+year/i)?.[1]
+    return normalizeCalendar(username, days, totalText === undefined ? undefined : Number(totalText.replace(/,/g, "")))
+}
+
+const getGithubContributions = async (username) => {
+    const publicToken = process.env.GITHUB_PUBLIC_GRAPHQL_TOKEN
+    if (publicToken) {
+        return getPublicGraphQLCalendar(username, publicToken)
+    }
+    const response = await fetch(
+        `https://github.com/users/${encodeURIComponent(username)}/contributions`,
+        {
+            signal: AbortSignal.timeout(20000),
+            cache: "no-store",
+            headers: {
+                "User-Agent": "CodeSync/1.0",
+                Accept: "text/html",
+                "Cache-Control": "no-cache",
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+        }
+    )
+    if (!response.ok) {
+        throw new Error(`GitHub contributions HTTP error: ${response.status}`)
+    }
+    return parsePublicCalendar(username, await response.text())
+}
 
 /* =========================================================
    Save GitHub Daily Activity
@@ -293,10 +286,11 @@ const getGithubContributions = async (
 const saveGithubDailyActivity =
     async (
         userId,
-        username
+        username,
+        prefetchedCalendar
     ) => {
         const data =
-            await getGithubContributions(
+            prefetchedCalendar || await getGithubContributions(
                 username
             )
 

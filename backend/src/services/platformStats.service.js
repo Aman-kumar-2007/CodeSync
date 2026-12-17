@@ -424,7 +424,7 @@ const saveGithubStats = async (userId) => {
     } = await supabase
         .from("platform_accounts")
         .select(
-            "id, username"
+            "id, username, access_token"
         )
         .eq("user_id", userId)
         .eq("platform", "GITHUB")
@@ -448,9 +448,14 @@ const saveGithubStats = async (userId) => {
         )
     }
 
-    const stats = await getGithubStats(
-        platformAccount.username
-    )
+    const [stats, calendar] = await Promise.all([
+        getGithubStats(platformAccount.username, platformAccount.access_token),
+        getGithubContributions(platformAccount.username),
+    ])
+
+    // Save the calendar before publishing its total. Never reset the total to zero.
+    const dailyActivity = await saveGithubDailyActivity(userId, platformAccount.username, calendar)
+    const syncedAt = new Date().toISOString()
 
     const {
         data,
@@ -474,7 +479,7 @@ const saveGithubStats = async (userId) => {
 
                 contest_count: 0,
 
-                contributions: 0,
+                contributions: dailyActivity.totalContributions,
 
                 repository_count:
                     stats.repositories,
@@ -503,51 +508,22 @@ const saveGithubStats = async (userId) => {
         )
     }
 
-    /*
-     * Contributions don't use GitHub REST API,
-     * so username is enough here.
-     */
-    const dailyActivity =
-        await saveGithubDailyActivity(
-            userId,
-            platformAccount.username
-        )
+    const { data: updatedAccount, error: syncError } = await supabase
+        .from("platform_accounts")
+        .update({ last_synced_at: syncedAt })
+        .eq("id", platformAccount.id)
+        .eq("user_id", userId)
+        .eq("username", platformAccount.username)
+        .eq("verification_status", "VERIFIED")
+        .select("id")
+        .maybeSingle()
 
-    const {
-        error:
-        contributionUpdateError,
-    } = await supabase
-        .from("platform_stats")
-        .update({
-            contributions:
-                dailyActivity.totalContributions,
-
-            updated_at:
-                new Date().toISOString(),
-        })
-        .eq(
-            "platform_account_id",
-            platformAccount.id
-        )
-
-    if (contributionUpdateError) {
-        throw new Error(
-            `Failed to update GitHub contributions: ${contributionUpdateError.message}`
-        )
+    if (syncError || !updatedAccount) {
+        throw new Error("Could not record GitHub sync completion.")
     }
+    console.log(`[GitHub Sync] Updated ${platformAccount.username}: ${dailyActivity.totalContributions} contributions`)
 
-    return {
-        ...data,
-
-        pullRequests:
-            stats.pullRequests,
-
-        followers:
-            stats.followers,
-
-        following:
-            stats.following,
-    }
+    return data
 }
 
 module.exports = {

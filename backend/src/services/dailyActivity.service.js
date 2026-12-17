@@ -45,21 +45,28 @@ const saveDailyActivity = async (userId, platform, activities) => {
     }
 }
 
-const getCombinedDailyActivity = async (userId) => {
-    const { data, error } = await supabase
-        .from("daily_activity")
-        .select(
-            "platform, activity_date, problem_count, submission_count, contribution_count"
-        )
-        .eq("user_id", userId)
-        .order("activity_date", {
-            ascending: true,
-        })
+// PostgREST may cap each response. Page through the complete ordered result.
+const readDailyActivity = async (userId) => {
+    const rows = []
+    const pageSize = 500
+    while (true) {
+        const { data, error } = await supabase
+            .from("daily_activity")
+            .select("platform, activity_date, problem_count, submission_count, contribution_count")
+            .eq("user_id", userId)
+            .order("activity_date", { ascending: true })
+            .order("platform", { ascending: true })
+            .range(rows.length, rows.length + pageSize - 1)
+        if (error) return { data: null, error }
+        if (!data?.length) return { data: rows, error: null }
+        rows.push(...data)
+    }
+}
 
+const getCombinedDailyActivity = async (userId) => {
+    const { data, error } = await readDailyActivity(userId)
     if (error) {
-        throw new Error(
-            `Failed to fetch daily activity: ${error.message}`
-        )
+        throw new Error(`Failed to fetch daily activity: ${error.message}`)
     }
 
     const activityMap = new Map()
@@ -130,5 +137,6 @@ const getIndiaDate = (timestamp) => {
 module.exports = {
     saveDailyActivity,
     getCombinedDailyActivity,
+    readDailyActivity,
     getIndiaDate,
 }
