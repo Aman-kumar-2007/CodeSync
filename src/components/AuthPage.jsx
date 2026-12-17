@@ -10,14 +10,13 @@ import {
     Users,
     Trophy,
     BarChart3,
-    Check,
 } from "lucide-react"
 import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
 
 function AuthPage({ onLogin }) {
     const [showPassword, setShowPassword] = useState(false)
-    const [rememberMe, setRememberMe] = useState(true)
+    const [signingIn, setSigningIn] = useState(false)
     const [resetSending, setResetSending] = useState(false)
     const [resetMessage, setResetMessage] = useState("")
     const [resetError, setResetError] = useState("")
@@ -46,61 +45,37 @@ function AuthPage({ onLogin }) {
             return
         }
 
-        let email = identifier.toLowerCase()
-
-        // If user entered username, resolve it to email
-        if (!identifier.includes("@")) {
-            try {
-                const response = await fetch(
-                    "https://codesync-su2x.onrender.com/api/auth/resolve-username",
-                    {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify({
-                            username: identifier,
-                        }),
-                    }
-                )
-
-                const data = await response.json()
-
-                if (!response.ok || !data.success) {
-                    alert(
-                        data.message ||
-                        "Invalid username or password."
-                    )
-                    return
-                }
-
-                email = data.data.email
-            } catch (error) {
-                console.error(
-                    "Username login error:",
-                    error
-                )
-
-                alert(
-                    "Unable to connect to the server. Please try again."
-                )
-                return
+        if (signingIn) return
+        setSigningIn(true)
+        try {
+            const password = formData.password
+            let result
+            if (identifier.includes("@")) {
+                result = await supabase.auth.signInWithPassword({
+                    email: identifier.toLowerCase(), password,
+                })
+            } else {
+                const response = await fetch("https://codesync-su2x.onrender.com/api/auth/login", {
+                    method: "POST",
+                    redirect: "error",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username: identifier, password }),
+                })
+                if (response.status === 429) return alert("Try again in a minute.")
+                if (response.status === 401) return alert("Invalid username or password.")
+                if (!response.ok) throw new Error()
+                const tokens = await response.json()
+                if (!tokens.access_token || !tokens.refresh_token) throw new Error()
+                result = await supabase.auth.setSession(tokens)
             }
-        }
-
-        const { error } =
-            await supabase.auth.signInWithPassword({
-                email,
-                password: formData.password,
-            })
-
-        if (error) {
-            alert(error.message)
-            return
-        }
-
-        if (onLogin) {
-            onLogin()
+            if (result.error || !result.data?.session) {
+                return alert("Sign-in failed. Check your credentials and try again.")
+            }
+            onLogin?.()
+        } catch {
+            alert("Sign-in unavailable. Please try again.")
+        } finally {
+            setSigningIn(false)
         }
     }
 
@@ -125,8 +100,8 @@ function AuthPage({ onLogin }) {
             // Avoid revealing whether an account exists for this email.
             setResetMessage("If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.")
         } catch (error) {
-            console.error("Password reset request failed:", error)
-            setResetError(error.message || "Could not send the reset email. Please try again.")
+
+            setResetError("Could not send the reset email. Please try again.")
         } finally {
             setResetSending(false)
         }
@@ -475,38 +450,9 @@ function AuthPage({ onLogin }) {
                                             </p>
                                         )}
 
-                                        {/* Remember Me */}
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setRememberMe(
-                                                    (prev) => !prev
-                                                )
-                                            }
-                                            className="flex items-center gap-2"
-                                        >
-                                            <span
-                                                className={`flex h-[18px] w-[18px] items-center justify-center rounded-[4px] border transition-all ${rememberMe
-                                                    ? "border-violet-400 bg-violet-500 text-white"
-                                                    : "border-[#dce1eb] bg-secondary"
-                                                    }`}
-                                            >
-                                                {rememberMe && (
-                                                    <Check
-                                                        size={12}
-                                                        strokeWidth={3}
-                                                    />
-                                                )}
-                                            </span>
-
-                                            <span className="text-[10px] text-slate-500">
-                                                Remember me
-                                            </span>
-                                        </button>
-
                                         {/* Sign In */}
                                         <button
-                                            type="submit"
+                                            type="submit" disabled={signingIn}
                                             className="group flex h-[54px] w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 text-sm font-semibold text-white shadow-[0_10px_35px_rgba(99,102,241,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-400 hover:to-violet-400 hover:shadow-[0_14px_40px_rgba(99,102,241,0.30)]"
                                         >
                                             Sign In
