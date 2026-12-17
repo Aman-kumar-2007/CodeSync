@@ -1,36 +1,23 @@
-const express = require("express")
+const router = require("express").Router()
+const { rateLimit } = require("express-rate-limit")
+const { login } = require("../services/auth.service")
 
-const {
-    resolveUsername,
-} = require("../services/auth.service")
-
-const router = express.Router()
-
-router.post("/resolve-username", async (req, res) => {
+router.post("/login", (req, res, next) => {
+    res.set("Cache-Control", "no-store")
+    next()
+}, rateLimit({
+    windowMs: 60_000,
+    limit: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Try again in a minute." }
+}), async (req, res) => {
     try {
-        const data = await resolveUsername(
-            req.body?.username
-        )
-
-        return res.json({
-            success: true,
-            data,
-        })
-    } catch (error) {
-        console.error(
-            "Resolve username error:",
-            error
-        )
-
-        return res.status(
-            error.statusCode || 500
-        ).json({
-            success: false,
-            message:
-                error.message ||
-                "Failed to resolve username.",
-        })
+        const tokens = await login(req.body?.username, req.body?.password)
+        if (!tokens) return res.status(401).json({ message: "Invalid username or password." })
+        return res.json(tokens)
+    } catch {
+        return res.status(503).json({ message: "Sign-in temporarily unavailable." })
     }
 })
-
 module.exports = router
