@@ -3,7 +3,7 @@ import { ArrowLeft, Code2, Eye, EyeOff, LockKeyhole, CheckCircle2 } from "lucide
 import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
 
-export default function ResetPassword({ onBackToLogin, onPasswordUpdated }) {
+export default function ResetPassword({ onBackToLogin, onPasswordUpdated, recoveryUserId }) {
     const [password, setPassword] = useState("")
     const [confirmPassword, setConfirmPassword] = useState("")
     const [showPassword, setShowPassword] = useState(false)
@@ -31,6 +31,11 @@ export default function ResetPassword({ onBackToLogin, onPasswordUpdated }) {
             if (sessionError) throw sessionError
             if (!session) {
                 throw new Error("This reset link is invalid or expired. Request a new password reset email.")
+            }
+
+            const { data: { user }, error: userError } = await supabase.auth.getUser()
+            if (userError || !recoveryUserId || user?.id !== recoveryUserId || session.user.id !== recoveryUserId) {
+                throw new Error("Invalid recovery session. Request a new password reset email.")
             }
 
             const { error: updateError } = await supabase.auth.updateUser({ password })
@@ -79,8 +84,9 @@ export default function ResetPassword({ onBackToLogin, onPasswordUpdated }) {
                                     <button type="button" onClick={() => setShowConfirm(v => !v)} aria-label={showConfirm ? "Hide password" : "Show password"} className="text-slate-500">{showConfirm ? <EyeOff size={17} /> : <Eye size={17} />}</button>
                                 </div>
                             </div>
+                            {!recoveryUserId && <p role="status" className="text-xs text-slate-600">Waiting for a valid recovery link. If this continues, request a new reset email.</p>}
                             {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-                            <button type="submit" disabled={saving} className="flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 text-sm font-semibold text-white transition hover:brightness-105 disabled:opacity-60">{saving ? "Updating password..." : "Update Password"}</button>
+                            <button type="submit" disabled={saving || !recoveryUserId} className="flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 text-sm font-semibold text-white transition hover:brightness-105 disabled:opacity-60">{saving ? "Updating password..." : "Update Password"}</button>
                         </form>
                         <button onClick={onBackToLogin} className="mt-5 flex w-full items-center justify-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-600"><ArrowLeft size={16} /> Back to Sign In</button>
                     </>

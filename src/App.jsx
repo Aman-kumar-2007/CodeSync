@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import { Routes, Route } from "react-router"
 
 import AuthPage from "./components/AuthPage"
@@ -33,6 +33,9 @@ function App() {
             ? "reset-password"
             : "login"
     )
+    const [recoveryUserId, setRecoveryUserId] = useState(null)
+    const recoveryRef = useRef(null)
+    const activeUserRef = useRef(null)
     const [activePage, setActivePage] = useState("Dashboard")
 
     const [profile, setProfile] = useState(null)
@@ -163,6 +166,7 @@ function App() {
                 branch: studentProfile.branch || null,
             }
 
+            if (activeUserRef.current !== user.id) return
             setProfile((previous) => ({
                 ...(previous || {}),
                 ...identityProfile,
@@ -216,6 +220,7 @@ function App() {
          * Load name/profile immediately.
          * Do NOT wait for the heavy dashboard API.
          */
+        activeUserRef.current = session.user.id
         loadInstantProfile(session.user)
 
         const { data, error } = await supabase
@@ -231,6 +236,8 @@ function App() {
             )
             return
         }
+
+        if (activeUserRef.current !== session.user.id || recoveryRef.current) return
 
         if (data.profile_setup_completed) {
             setCurrentPage("app")
@@ -354,6 +361,7 @@ function App() {
                 /* UPDATE PROFILE                                   */
                 /* ------------------------------------------------ */
 
+                if (activeUserRef.current !== session.user.id) return
                 setProfile((previous) => ({
                     ...normalizedProfile,
 
@@ -464,6 +472,7 @@ function App() {
                     )
                 }
 
+                if (activeUserRef.current !== session.user.id) return
                 setAnalytics(result.data || null)
                 localStorage.setItem(
                     analyticsCacheKey,
@@ -517,6 +526,7 @@ function App() {
                     )
                 }
 
+                if (activeUserRef.current !== session.user.id) return
                 const nextActivity = result.data || []
                 setActivityData(nextActivity)
                 localStorage.setItem(
@@ -538,85 +548,71 @@ function App() {
     /* AUTH INITIALIZATION                                      */
     /* ========================================================= */
 
-    useEffect(() => {
-        const initializeAuth = async () => {
-            const {
-                data: {
-                    session,
-                },
-            } = await supabase.auth.getSession()
-
-            const isPasswordRecovery =
-                new URLSearchParams(window.location.search)
-                    .get("reset-password") === "true"
-
-            if (isPasswordRecovery) {
-                // Keep the recovery session on the password reset screen.
-                setCurrentPage("reset-password")
-                setProfileLoading(false)
-                return
-            }
-
-            if (session) {
-                await handleAuthenticatedUser(session)
-            } else {
-                setProfileLoading(false)
+    const clearUserState = () => {
+        const userId = activeUserRef.current
+        activeUserRef.current = null
+        recoveryRef.current = null
+        setRecoveryUserId(null)
+        if (userId) {
+            try {
+                for (const type of ["profile", "analytics", "activity"]) {
+                    localStorage.removeItem(`codesync_${type}_${userId}`)
+                }
+            } catch (error) {
+                console.warn("Cache cleanup failed:", error)
             }
         }
+        setCurrentPage("login")
+        setActivePage("Dashboard")
+        setVisitedPages(new Set(["Dashboard"]))
+        setProfile(null)
+        setAnalytics(null)
+        setActivityData([])
+        setAnalyticsError("")
+        setAnalyticsLoading(true)
+        setActivityLoading(true)
+        setProfileLoading(false)
+    }
 
-        initializeAuth()
-
-        const {
-            data: {
-                subscription,
-            },
-        } = supabase.auth.onAuthStateChange(
+    useEffect(() => {
+        let disposed = false
+        let pending = null
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(
             (event, session) => {
-                // A recovery link can also trigger INITIAL_SESSION or SIGNED_IN.
-                // Never let those events route the recovery user to Dashboard/Setup.
-                const isPasswordRecovery =
-                    new URLSearchParams(window.location.search)
-                        .get("reset-password") === "true"
-
-                if (
-                    event === "PASSWORD_RECOVERY" ||
-                    isPasswordRecovery
-                ) {
+                if (event === "SIGNED_OUT") {
+                    clearTimeout(pending)
+                    clearUserState()
+                    return
+                }
+                if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
+                    clearTimeout(pending)
+                    recoveryRef.current = session.user.id
+                    activeUserRef.current = session.user.id
+                    setRecoveryUserId(session.user.id)
                     setCurrentPage("reset-password")
                     setProfileLoading(false)
                     return
                 }
-
-                /*
-                 * Do NOT reload the application profile on every Supabase
-                 * auth event. TOKEN_REFRESHED happens frequently and was
-                 * causing the small cached profile to overwrite dashboard
-                 * data such as platforms, solved count and streak.
-                 */
-                if (
-                    event === "INITIAL_SESSION" ||
-                    event === "SIGNED_IN" ||
-                    event === "USER_UPDATED"
-                ) {
-                    if (session) {
-                        handleAuthenticatedUser(session)
-                    }
-                } else if (event === "SIGNED_OUT") {
-                    setCurrentPage("login")
-                    setActivePage("Dashboard")
-                    setVisitedPages(new Set(["Dashboard"]))
-                    setProfile(null)
-                    setAnalytics(null)
-                    setActivityData([])
-                    setAnalyticsError("")
-                    setAnalyticsLoading(true)
-                    setActivityLoading(true)
+                if (recoveryRef.current || new URLSearchParams(window.location.search).get("reset-password") === "true") {
+                    setCurrentPage("reset-password")
                     setProfileLoading(false)
+                    return
+                }
+                if (["INITIAL_SESSION", "SIGNED_IN", "USER_UPDATED"].includes(event)) {
+                    clearTimeout(pending)
+                    if (session) {
+                        pending = setTimeout(() => {
+                            if (!disposed && !recoveryRef.current) handleAuthenticatedUser(session)
+                        }, 0)
+                    } else {
+                        setProfileLoading(false)
+                    }
                 }
             }
         )
-
         return () => {
+            disposed = true
+            clearTimeout(pending)
             subscription.unsubscribe()
         }
     }, [])
@@ -651,42 +647,12 @@ function App() {
 
     const handleLogout = async () => {
         try {
-            const {
-                data: {
-                    session,
-                },
-            } = await supabase.auth.getSession()
-
-            if (session?.user?.id) {
-                try {
-                    localStorage.removeItem(
-                        getProfileCacheKey(
-                            session.user.id
-                        )
-                    )
-                } catch (error) {
-                    console.warn(
-                        "Profile cache cleanup failed:",
-                        error
-                    )
-                }
-            }
-
-            await supabase.auth.signOut()
-
-            setCurrentPage("login")
-            setActivePage("Dashboard")
-            setVisitedPages(new Set(["Dashboard"]))
-            setProfile(null)
-            setAnalytics(null)
-            setActivityData([])
-            setAnalyticsLoading(true)
-            setActivityLoading(true)
+            const { error } = await supabase.auth.signOut({ scope: "local" })
+            if (error) throw error
+            clearUserState()
         } catch (error) {
-            console.error(
-                "Logout error:",
-                error
-            )
+            console.error("Logout error:", error)
+            alert("Unable to sign out. Please try again.")
         }
     }
 
@@ -697,21 +663,19 @@ function App() {
     if (currentPage === "reset-password") {
         const returnToLogin = async () => {
             try {
-                await supabase.auth.signOut()
+                const { error } = await supabase.auth.signOut({ scope: "local" })
+                if (error) throw error
+                window.history.replaceState({}, document.title, window.location.pathname)
+                clearUserState()
             } catch (error) {
                 console.warn("Could not clear recovery session:", error)
+                alert("Unable to sign out. Please try again.")
             }
-
-            window.history.replaceState(
-                {},
-                document.title,
-                window.location.pathname
-            )
-            setCurrentPage("login")
         }
 
         return (
             <ResetPassword
+                recoveryUserId={recoveryUserId}
                 onBackToLogin={returnToLogin}
                 onPasswordUpdated={returnToLogin}
             />
