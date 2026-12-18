@@ -197,7 +197,7 @@
   text-overflow: ellipsis;
 }
 .sr td {
-  height: 39px;
+  height: 46px;
   border-top: var(--line);
 }
 .sr tr:hover td {
@@ -533,7 +533,7 @@
   }
 }
 
-/* Workspace polish. Keep the library's compact 39px table rows. */
+/* Workspace polish. Keep the library's compact table rows. */
 .sr-page-header {
   padding: 2px 0 5px;
   gap: 12px;
@@ -866,3 +866,21 @@
     margin: 0;
   }
 }
+
+/* Compact toolbar and accessible question actions */
+.sr .sr-page-header { justify-content: flex-end; padding: 0; }
+.sr .sr-page-header .sr-tools { justify-content: flex-end; }
+.sr button.sr-refresh { min-width: 112px; min-height: 36px; padding: 8px 15px; background: var(--card); }
+.sr button.sr-refresh svg { width: 17px; height: 17px; }
+.sr th:last-child { width: 160px; }
+.sr .sr-actions { gap: 3px; }
+.sr .sr-actions button { min-width: 31px; min-height: 32px; }
+.sr .sr-actions button svg { width: 18px; height: 18px; }
+.sr .sr-actions button[aria-pressed="true"] { color: var(--primary); }
+.sr .sr-kanban-card { margin-top: 8px; padding: 10px; border-radius: 9px; }
+.sr-kanban-top { display: flex; align-items: flex-start; gap: 4px; }
+.sr .sr-kanban-card button { margin: 0; flex-direction: row; align-items: center; }
+.sr .sr-kanban-title { flex: 1; justify-content: flex-start; border: 0; padding: 4px 0; background: transparent; text-align: left; }
+.sr .sr-kanban-more { width: 28px; flex-shrink: 0; padding: 5px; }
+.sr .sr-kanban-menu { display: grid; gap: 4px; margin-top: 8px; }
+.sr .sr-kanban-menu button { justify-content: flex-start; text-align: left; }

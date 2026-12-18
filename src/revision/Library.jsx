@@ -310,7 +310,8 @@ export function Table({ ctx, rows, short = false }) {
   );
 }
 export function Library({ ctx }) {
-  const { filtered, view, setView, open } = ctx;
+  const { filtered, view, setView, open, edit, busy } = ctx;
+  const [menu, setMenu] = useState(null);
   return (
     <section>
       <header>
@@ -345,10 +346,19 @@ export function Library({ ctx }) {
                   {s} · {list.length}
                 </h3>
                 {list.map((q) => (
-                  <button key={q.id} onClick={() => open(q)}>
-                    {q.title}
+                  <article className="sr-kanban-card" key={q.id}>
+                    <div className="sr-kanban-top">
+                      <button className="sr-kanban-title" onClick={() => open(q)}>{q.title}</button>
+                      <button className="sr-kanban-more" aria-label={`Options for ${q.title}`} aria-expanded={menu === q.id} onClick={() => setMenu(menu === q.id ? null : q.id)}><MoreHorizontal /></button>
+                    </div>
                     <small>{q.due}</small>
-                  </button>
+                    {menu === q.id && <div className="sr-kanban-menu">
+                      <button onClick={() => { setMenu(null); open(q); }}>Edit / details</button>
+                      <button disabled={busy} onClick={() => { setMenu(null); edit(q, { star: !q.star }); }}><Star />{q.star ? "Unmark important" : "Mark important"}</button>
+                      <button disabled={busy} onClick={() => { setMenu(null); edit(q, { saved: !q.saved }); }}><Bookmark />{q.saved ? "Remove bookmark" : "Bookmark"}</button>
+                      <button className="danger" disabled={busy} onClick={() => { if (confirm("Remove this question from Smart Revision? You can restore it from Deleted.")) { setMenu(null); edit(q, { deleted: true }); } }}>Remove question</button>
+                    </div>}
+                  </article>
                 ))}
               </div>
             );

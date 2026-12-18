@@ -218,23 +218,6 @@ export default function Revision({ section, go }) {
   return (
     <div className="sr">
       <header className="sr-page-header">
-        <div>
-          <h1>{sections[section]}</h1>
-          <p>
-            {
-              [
-                "Plan your next review session",
-                "All your solved and saved questions",
-                "Organize questions into personal collections",
-                "Review at the right time",
-                "Test your recall without hints",
-                "Your scheduled reviews",
-                "Track retention and progress",
-                "Manage your targets and reminders",
-              ][section]
-            }
-          </p>
-        </div>
         <div className="sr-tools">
           {section === 1 && (
             <>
@@ -281,8 +264,10 @@ export default function Revision({ section, go }) {
             disabled={busy}
             aria-label="Refresh"
             title="Refresh"
+            className="sr-refresh"
           >
             <RefreshCw className={busy ? "spin" : ""} />
+            {busy ? "Refreshing…" : "Refresh"}
           </button>
         </div>
       </header>
