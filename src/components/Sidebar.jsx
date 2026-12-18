@@ -77,27 +77,12 @@ function Sidebar({
      */
 
     const menuItems = [
+        { label: "Dashboard", icon: LayoutDashboard },
         { label: "DSA Workspace", icon: Code2 },
-        {
-            label: "Dashboard",
-            icon: LayoutDashboard,
-        },
-        {
-            label: "Leaderboard",
-            icon: Medal,
-        },
-        {
-            label: "Student Profile",
-            icon: UserRound,
-        },
-        {
-            label: "Contests",
-            icon: Trophy,
-        },
-        {
-            label: "Analytics",
-            icon: BarChart3,
-        },
+        { label: "Leaderboard", icon: Medal },
+        { label: "Contests", icon: Trophy },
+        { label: "Analytics", icon: BarChart3 },
+        { label: "Student Profile", icon: UserRound },
     ]
 
     /*
