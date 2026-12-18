@@ -6,22 +6,21 @@ const GITHUB_API = "https://api.github.com"
    GitHub API Request
    ========================================================= */
 
-async function githubRequest(endpoint, accessToken) {
-    if (!accessToken) {
-        throw new Error(
-            "GitHub access token is missing. Please reconnect GitHub."
-        )
+async function githubRequest(endpoint, accessToken, { publicOnly = false } = {}) {
+    if (!accessToken && !publicOnly) {
+        throw new Error("GitHub access token is missing. Please reconnect GitHub.")
     }
 
     const response = await fetch(
         `${GITHUB_API}${endpoint}`,
         {
             signal: AbortSignal.timeout(20000),
+            ...(publicOnly ? { cache: "no-store" } : {}),
             headers: {
                 Accept:
                     "application/vnd.github+json",
-                Authorization:
-                    `Bearer ${accessToken}`,
+                ...(publicOnly ? { "Cache-Control": "no-cache" } : {}),
+                ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
                 "X-GitHub-Api-Version":
                     "2022-11-28",
                 "User-Agent":
@@ -33,21 +32,12 @@ async function githubRequest(endpoint, accessToken) {
     if (!response.ok) {
         // Do not include upstream response bodies in errors.
 
-        if (response.status === 401) {
-            throw new Error(
-                "GitHub access token is invalid or expired. Please reconnect GitHub."
-            )
-        }
-
-        if (response.status === 403) {
-            throw new Error(
-                "GitHub API rate limit exceeded or access denied."
-            )
-        }
-
-        throw new Error(
-            `GitHub API error: ${response.status}`
-        )
+        const message = response.status === 401
+            ? (publicOnly ? "GitHub public API credential rejected." : "GitHub access token is invalid or expired. Please reconnect GitHub.")
+            : response.status === 403 || response.status === 429
+                ? "GitHub API rate limit exceeded or access denied."
+                : `GitHub API error: ${response.status}`
+        throw Object.assign(new Error(message), { status: response.status })
     }
 
     return response.json()
@@ -126,10 +116,29 @@ const getGithubPullRequests = async (
    GitHub Stats
    ========================================================= */
 
-const getGithubStats = async (username, accessToken) => {
-    const user = await getGithubUser(accessToken)
+const getGithubStats = async (username) => {
+    const endpoint = `/users/${encodeURIComponent(username)}`
+    const publicToken = process.env.GITHUB_PUBLIC_GRAPHQL_TOKEN
+    let user
+
+    // Public profile stats do not require the member's OAuth token.
+    // If the optional dedicated credential fails, retry anonymously.
+    if (publicToken) {
+        try {
+            user = await githubRequest(endpoint, publicToken, { publicOnly: true })
+        } catch (error) {
+            if (![401, 403, 429].includes(error.status)) throw error
+            console.warn("[GitHub Public] API credential rejected or limited; using anonymous REST.")
+        }
+    }
+    if (!user) user = await githubRequest(endpoint, undefined, { publicOnly: true })
+
     if (user.login?.toLowerCase() !== username.toLowerCase()) {
         throw new Error("GitHub username changed. Please reconnect GitHub.")
+    }
+
+    if (!Number.isSafeInteger(user.public_repos) || user.public_repos < 0) {
+        throw new Error("GitHub public repository count unavailable.")
     }
 
     return {
@@ -163,6 +172,9 @@ function normalizeCalendar(username, days, expectedTotal) {
     }
     const contributions = Array.from(unique, ([date, count]) => ({ date, count }))
         .sort((a, b) => a.date.localeCompare(b.date))
+    if (contributions.length < 350 || contributions.length > 375) {
+        throw new Error("GitHub returned an incomplete year calendar.")
+    }
     const oneDay = 86_400_000
     for (let index = 1; index < contributions.length; index++) {
         const difference = Date.parse(contributions[index].date) - Date.parse(contributions[index - 1].date)
@@ -235,13 +247,15 @@ function parsePublicCalendar(username, html) {
         if (id) tooltips.set(id, match[2].replace(/<[^>]*>/g, "").trim())
     }
     const days = []
-    for (const match of html.matchAll(/<td\b([^>]*)>/gi)) {
+    for (const match of html.matchAll(/<(?:td|rect)\b([^>]*)>/gi)) {
         const attrs = match[1]
         const date = attrs.match(/\bdata-date="([^"]+)"/i)?.[1]
         if (!date) continue
         const id = attrs.match(/(?:^|\s)id="([^"]+)"/i)?.[1]
         const countAttr = attrs.match(/\bdata-count="(\d+)"/i)?.[1]
-        const tooltip = tooltips.get(id) || ""
+        const tooltip = (tooltips.get(id) ||
+            attrs.match(/\b(?:aria-label|title)="([^"]+)"/i)?.[1] || "")
+            .replace(/&nbsp;|&#160;/gi, " ")
         const countText = tooltip.match(/(\d[\d,]*)\s+contributions?\b/i)?.[1]
         const count = countAttr !== undefined ? Number(countAttr) :
             countText !== undefined ? Number(countText.replace(/,/g, "")) :
@@ -258,7 +272,13 @@ function parsePublicCalendar(username, html) {
 const getGithubContributions = async (username) => {
     const publicToken = process.env.GITHUB_PUBLIC_GRAPHQL_TOKEN
     if (publicToken) {
-        return getPublicGraphQLCalendar(username, publicToken)
+        try {
+            return await getPublicGraphQLCalendar(username, publicToken)
+        } catch (error) {
+            // Public fallback also prevents a failed shared credential from
+            // blocking every previously verified user. Never try member OAuth.
+            console.warn("[GitHub Public] GraphQL calendar unavailable; trying public profile calendar.")
+        }
     }
     const response = await fetch(
         `https://github.com/users/${encodeURIComponent(username)}/contributions`,

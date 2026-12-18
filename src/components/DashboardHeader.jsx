@@ -47,7 +47,9 @@ function DashboardHeader({
             }
 
             if (!synced.length && failed.length) {
-                alert("Sync failed for: " + failed.map(item => item.platform).join(", "))
+                invalidateUserCaches(session.user.id)
+                alert("Sync incomplete for: " + failed.map(item => item.platform).join(", ") + ". Refreshing available data.")
+                window.location.reload()
                 return
             }
             if (!response.ok) throw new Error("Sync failed")

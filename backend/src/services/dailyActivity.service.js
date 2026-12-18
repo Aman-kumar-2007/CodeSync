@@ -1,6 +1,8 @@
 const supabase = require("../config/supabase")
 
 const saveDailyActivity = async (userId, platform, activities) => {
+    // One timestamp identifies a complete provider calendar snapshot.
+    const updatedAt = new Date().toISOString()
     const rows = activities.map((day) => ({
         user_id: userId,
         platform,
@@ -9,7 +11,7 @@ const saveDailyActivity = async (userId, platform, activities) => {
         submission_count: day.submissionCount || 0,
         contest_count: day.contestCount || 0,
         contribution_count: day.contributionCount || 0,
-        updated_at: new Date().toISOString(),
+        updated_at: updatedAt,
     }))
 
     if (rows.length === 0) {
@@ -52,7 +54,7 @@ const readDailyActivity = async (userId) => {
     while (true) {
         const { data, error } = await supabase
             .from("daily_activity")
-            .select("platform, activity_date, problem_count, submission_count, contribution_count")
+            .select("platform, activity_date, problem_count, submission_count, contribution_count, updated_at")
             .eq("user_id", userId)
             .order("activity_date", { ascending: true })
             .order("platform", { ascending: true })
@@ -69,6 +71,21 @@ const getCombinedDailyActivity = async (userId) => {
         throw new Error(`Failed to fetch daily activity: ${error.message}`)
     }
 
+    // The newest complete GitHub snapshot defines its exact date range.
+    // Do not remove or rewrite historical daily activity. Older versions
+    // used per-row timestamps; omit markers until a complete batch exists.
+    const githubRows = (data || []).filter(row => row.platform === "GITHUB" && row.updated_at)
+    const newestTimestamp = githubRows.reduce((latest, row) =>
+        row.updated_at > latest ? row.updated_at : latest, "")
+    const newestDates = githubRows
+        .filter(row => row.updated_at === newestTimestamp)
+        .map(row => row.activity_date)
+        .sort()
+    const completeGithubCalendar = newestDates.length >= 350 &&
+        newestDates.every((date, index) => index === 0 ||
+            Date.parse(date) - Date.parse(newestDates[index - 1]) === 86_400_000)
+    const githubCalendarDates = new Set(completeGithubCalendar ? newestDates : [])
+
     const activityMap = new Map()
 
     for (const row of data || []) {
@@ -81,6 +98,7 @@ const getCombinedDailyActivity = async (userId) => {
                 CODEFORCES: 0,
                 GFG: 0,
                 GITHUB: 0,
+                githubCalendarDay: githubCalendarDates.has(date),
                 total: 0,
             })
         }

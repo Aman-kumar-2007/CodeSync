@@ -424,7 +424,7 @@ const saveGithubStats = async (userId) => {
     } = await supabase
         .from("platform_accounts")
         .select(
-            "id, username, access_token"
+            "id, username"
         )
         .eq("user_id", userId)
         .eq("platform", "GITHUB")
@@ -448,13 +448,39 @@ const saveGithubStats = async (userId) => {
         )
     }
 
-    const [stats, calendar] = await Promise.all([
-        getGithubStats(platformAccount.username, platformAccount.access_token),
-        getGithubContributions(platformAccount.username),
+    const [statsResult, calendarResult] = await Promise.allSettled([
+        getGithubStats(platformAccount.username),
+        (async () => {
+            const calendar = await getGithubContributions(platformAccount.username)
+            return saveGithubDailyActivity(userId, platformAccount.username, calendar)
+        })(),
     ])
 
-    // Save the calendar before publishing its total. Never reset the total to zero.
-    const dailyActivity = await saveGithubDailyActivity(userId, platformAccount.username, calendar)
+    // A verified account can still sync public data even if its OAuth token
+    // has expired. If one source fails, publish only the successful fields.
+    const failures = []
+    if (statsResult.status === "rejected") {
+        failures.push(`repositories: ${statsResult.reason?.message || "unavailable"}`)
+    }
+    if (calendarResult.status === "rejected") {
+        failures.push(`calendar: ${calendarResult.reason?.message || "unavailable"}`)
+    }
+    if (failures.length) {
+        const patch = { updated_at: new Date().toISOString() }
+        if (statsResult.status === "fulfilled") patch.repository_count = statsResult.value.repositories
+        if (calendarResult.status === "fulfilled") patch.contributions = calendarResult.value.totalContributions
+        if (Object.keys(patch).length > 1) {
+            // UPDATE preserves the unavailable field. A brand-new account
+            // gets its first complete stats snapshot after both sources work.
+            const { error } = await supabase.from("platform_stats")
+                .update(patch)
+                .eq("platform_account_id", platformAccount.id)
+            if (error) failures.push("could not save partial stats")
+        }
+        throw new Error(`GitHub public sync incomplete (${failures.join("; ")})`)
+    }
+    const stats = statsResult.value
+    const dailyActivity = calendarResult.value
     const syncedAt = new Date().toISOString()
 
     const {
@@ -521,7 +547,7 @@ const saveGithubStats = async (userId) => {
     if (syncError || !updatedAccount) {
         throw new Error("Could not record GitHub sync completion.")
     }
-    console.log(`[GitHub Sync] Updated ${platformAccount.username}: ${dailyActivity.totalContributions} contributions`)
+    console.log(`[GitHub Sync] Updated ${platformAccount.username}: ${stats.repositories} public repos, ${dailyActivity.totalContributions} contributions`)
 
     return data
 }

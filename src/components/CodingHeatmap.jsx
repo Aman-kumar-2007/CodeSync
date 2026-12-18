@@ -27,8 +27,34 @@ function getIntensity(submissions) {
     return 4
 }
 
+function dateKey(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+
+// Render the actual saved GitHub calendar (including its partial first
+// month). Until the first sync with calendar markers, show a rolling year.
+function getGithubDisplayRange(activityData, today) {
+    const dates = activityData.filter(item => item.githubCalendarDay === true)
+        .map(item => item.date).sort()
+    if (dates.length) {
+        const localDate = key => {
+            const [year, month, day] = key.split("-").map(Number)
+            return new Date(year, month - 1, day)
+        }
+        return { start: localDate(dates[0]), end: localDate(dates.at(-1)) }
+    }
+    const lastYear = today.getFullYear() - 1
+    const month = today.getMonth()
+    const lastDay = new Date(lastYear, month + 1, 0).getDate()
+    return {
+        start: new Date(lastYear, month, Math.min(today.getDate(), lastDay)),
+        end: new Date(today.getFullYear(), month, today.getDate()),
+    }
+}
+
 function CodingHeatmap({
     activityData: externalActivityData = null,
+    loading: externalLoading = false,
 }) {
     const [selectedPlatform, setSelectedPlatform] =
         useState("All Platforms")
@@ -53,7 +79,7 @@ function CodingHeatmap({
                 externalActivityData || []
             )
 
-            setLoading(false)
+            setLoading(externalLoading)
 
             return
         }
@@ -112,7 +138,7 @@ function CodingHeatmap({
 
         fetchActivity()
 
-    }, [externalActivityData])
+    }, [externalActivityData, externalLoading])
 
     const months = useMemo(() => {
         const today = new Date()
@@ -125,14 +151,7 @@ function CodingHeatmap({
         )
 
         const getDaySubmissions = (date) => {
-            const dateKey =
-                `${date.getFullYear()}-${String(
-                    date.getMonth() + 1
-                ).padStart(2, "0")}-${String(
-                    date.getDate()
-                ).padStart(2, "0")}`
-
-            const activity = activityMap.get(dateKey)
+            const activity = activityMap.get(dateKey(date))
 
             if (!activity) {
                 return 0
@@ -153,16 +172,18 @@ function CodingHeatmap({
         }
 
         const result = []
+        const githubRange = selectedPlatform === "GitHub"
+            ? getGithubDisplayRange(activityData, today) : null
+        const endDate = githubRange?.end || today
+        const monthCount = githubRange
+            ? (endDate.getFullYear() - githubRange.start.getFullYear()) * 12 +
+                endDate.getMonth() - githubRange.start.getMonth() + 1
+            : 12
 
-        // Normal chronological order: oldest month first, latest month last.
-        for (
-            let monthIndex = 11;
-            monthIndex >= 0;
-            monthIndex--
-        ) {
+        for (let monthIndex = monthCount - 1; monthIndex >= 0; monthIndex--) {
             const monthDate = new Date(
-                today.getFullYear(),
-                today.getMonth() - monthIndex,
+                endDate.getFullYear(),
+                endDate.getMonth() - monthIndex,
                 1
             )
 
@@ -198,6 +219,11 @@ function CodingHeatmap({
                         month,
                         dayNumber
                     )
+
+                    if (githubRange && (date < githubRange.start || date > githubRange.end)) {
+                        weekDays.push(null)
+                        continue
+                    }
 
                     weekDays.push({
                         date,
@@ -341,14 +367,17 @@ function CodingHeatmap({
 
             {/* Card */}
             <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-6">
-                {/* Horizontal scroll: latest month is at the left; older months are to the right. */}
+                {/* Oldest to newest; GitHub may span 13 partial calendar months. */}
                 <div
                     className="w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 hide-scrollbar"
-                    aria-label="Coding activity by month; scroll horizontally to view older months"
+                    aria-label="Coding activity by month; scroll horizontally to view all months"
                 >
-                    <div className="grid w-max min-w-[620px] grid-cols-12 gap-3 overflow-visible pb-3 sm:min-w-[760px] sm:gap-4">
+                    <div
+                        className="grid w-max min-w-[620px] gap-3 overflow-visible pb-3 sm:min-w-[760px] sm:gap-4"
+                        style={{ gridTemplateColumns: `repeat(${loading ? 12 : months.length || 12}, minmax(0, 1fr))` }}
+                    >
                         {loading ? (
-                            <div className="col-span-12 flex h-40 items-center justify-center text-sm text-muted-foreground">
+                            <div className="col-span-full flex h-40 items-center justify-center text-sm text-muted-foreground">
                                 Loading activity...
                             </div>
                         ) : (
