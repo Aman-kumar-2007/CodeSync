@@ -1,0 +1,340 @@
+import { useState, useMemo, useEffect, useRef } from "react";
+import {
+  Plus,
+  Upload,
+  Download,
+  RefreshCw,
+  Code2,
+  Trophy,
+  ChartColumn,
+  X,
+} from "lucide-react";
+import { sections } from "./nav";
+import { analyze } from "../../backend/src/revision/model.mjs";
+import { Library, Calendar, Dialog, matchRows } from "./Library";
+import {
+  Overview,
+  Metrics,
+  Sheets,
+  Queue,
+  Practice,
+  Analytics,
+  Settings,
+} from "./Pages";
+import { request } from "./api";
+import "./revision.css";
+const empty = {
+  text: "",
+  level: "All levels",
+  tag: "All topics",
+  sheet: "All sheets",
+  status: "All statuses",
+  sort: "Next due",
+};
+const pages = [
+  Overview,
+  Library,
+  Sheets,
+  Queue,
+  Practice,
+  Calendar,
+  Analytics,
+  Settings,
+];
+export default function Revision({ section, go }) {
+  const [data, setData] = useState(null),
+    [busy, lock] = useState(false),
+    [error, fail] = useState(""),
+    [message, notice] = useState(""),
+    [modal, openModal] = useState(null);
+  const [platform, choose] = useState("All Platforms"),
+    [filter, setFilter] = useState(empty),
+    [page, setPage] = useState(1),
+    [view, setView] = useState(0);
+  const file = useRef(),
+    guard = useRef(false),
+    saved = useRef(0);
+  const reset = () => {
+    setFilter(empty);
+    setPage(1);
+    setView(0);
+  };
+  useEffect(() => {
+    setPage(1);
+    openModal(null);
+    if (section !== 1) setFilter(empty);
+  }, [section]);
+  async function run(op, input) {
+    if (guard.current) return false;
+    guard.current = true;
+    lock(true);
+    fail("");
+    notice("");
+    try {
+      if (op) {
+        if (op === "import") {
+          let n = 0;
+          for (let i = 0; i < input.length; i += 100) {
+            const part = input.slice(i, i + 100);
+            if (JSON.stringify(part).length > 1500000)
+              throw Error("Batch too large. Split the file.");
+            const r = await request(op, part);
+            n += r.added;
+          }
+          notice(n + " added · " + (input.length - n) + " duplicates skipped");
+          if (n) reset();
+        } else {
+          await request(op, input);
+          if (op === "sync")
+            notice(
+              "Library refreshed. Use Sync now in the extension for new LeetCode questions.",
+            );
+          if (op === "settings") notice("Settings saved.");
+        }
+        openModal(null);
+      }
+      const next = await request();
+      setData(next);
+      saved.current = Date.now();
+      return true;
+    } catch (e) {
+      fail(e.message);
+      return false;
+    } finally {
+      lock(false);
+      guard.current = false;
+    }
+  }
+  useEffect(() => {
+    const callback = new URL(window.location.href);
+    const status = callback.searchParams.get("calendar");
+    run().then((ok) => {
+      if (ok && status) {
+        notice(
+          status === "connected"
+            ? "Calendar connected. Your schedule will sync shortly."
+            : "Calendar connection was not completed. Please reconnect.",
+        );
+        callback.searchParams.delete("calendar");
+        window.history.replaceState(window.history.state, "", callback);
+      }
+    });
+    const refresh = () => {
+      if (!document.hidden && Date.now() - saved.current > 60000) run();
+    };
+    window.addEventListener("focus", refresh);
+    const timer = setInterval(() => {
+      if (!document.hidden && Date.now() - saved.current > 300000) run();
+    }, 60000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  const all = useMemo(() => data && analyze(data), [data]);
+  const stats = useMemo(() => {
+    if (!data || platform === "All Platforms") return all;
+    const m = analyze(data, platform);
+    m.queue = m.due.slice(0, Math.max(0, data.prefs.daily - all.done));
+    return m;
+  }, [all, platform, data]);
+  const filtered = useMemo(
+    () =>
+      !data
+        ? []
+        : matchRows(
+            filter.status === "Deleted" && section === 1
+              ? data.rows.filter(
+                  (q) =>
+                    q.deleted &&
+                    (platform === "All Platforms" || q.platform === platform),
+                )
+              : stats.rows,
+            filter,
+          ),
+    [filter, data, stats, platform, section],
+  );
+  const ctx = {
+    data,
+    stats,
+    all,
+    filtered,
+    filter,
+    setFilter,
+    reset,
+    page,
+    setPage,
+    view,
+    setView,
+    go,
+    busy,
+    error,
+    notice,
+    run,
+    open: (q, mode = "edit") => {
+      fail("");
+      openModal({ q, mode });
+    },
+    close: () => openModal(null),
+    edit: (q, delta) => run("edit", { id: q.id, version: q.version, ...delta }),
+    browse: (f) => {
+      reset();
+      setFilter({ ...empty, ...f });
+      go(1);
+    },
+  };
+  const Page = pages[section];
+  const upload = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const { load } = await import("./files");
+      const rows = await load(f);
+      if (
+        confirm(
+          "Import " +
+            rows.length +
+            " questions? Existing questions are skipped.",
+        )
+      )
+        await run("import", rows);
+    } catch (e) {
+      fail(e.message);
+    }
+  };
+  return (
+    <div className="sr">
+      <header>
+        <h1>{sections[section]}</h1>
+        <div className="sr-tools">
+          {section === 1 && (
+            <>
+              <input
+                hidden
+                type="file"
+                ref={file}
+                accept=".csv,.xlsx"
+                onChange={upload}
+              />
+              <button disabled={busy} onClick={() => file.current.click()}>
+                <Upload />
+                Import
+              </button>
+              {["csv", "xlsx"].map((fmt) => (
+                <button
+                  key={fmt}
+                  disabled={!filtered.length}
+                  onClick={() =>
+                    import("./files")
+                      .then((m) => m.save(filtered, fmt))
+                      .catch((e) => fail(e.message))
+                  }
+                >
+                  <Download />
+                  {fmt.toUpperCase()}
+                </button>
+              ))}
+              <button disabled={busy} onClick={() => run("sync", {})}>
+                Sync now
+              </button>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => ctx.open(null)}
+              >
+                <Plus />
+                Add question
+              </button>
+            </>
+          )}
+          <button
+            onClick={() => run()}
+            disabled={busy}
+            aria-label="Refresh"
+            title="Refresh"
+          >
+            <RefreshCw className={busy ? "spin" : ""} />
+          </button>
+        </div>
+      </header>
+      {(error || message) && (
+        <div className="sr-message" role="status">
+          {error || message}
+          <button
+            aria-label="Dismiss"
+            onClick={() => {
+              fail("");
+              notice("");
+            }}
+          >
+            <X />
+          </button>
+        </div>
+      )}
+      {!data && !error && (
+        <div className="sr-loading">
+          <i />
+          <h2>Loading {sections[section].toLowerCase()}</h2>
+          <p>Fetching your revision data…</p>
+        </div>
+      )}
+      {data && (
+        <>
+          {section !== 7 && (
+            <div className="sr-tools sr-platform">
+              {[
+                "All Platforms",
+                "LeetCode",
+                "Codeforces",
+                "GeeksforGeeks",
+                "Other",
+              ].map((name, i) => {
+                if (
+                  i > 2 &&
+                  name !== platform &&
+                  !all.rows.some((q) => q.platform === name)
+                )
+                  return null;
+                const Icon = [Trophy, Code2, ChartColumn][i] || Code2;
+                return (
+                  <button
+                    key={name}
+                    aria-pressed={platform === name}
+                    onClick={() => {
+                      choose(name);
+                      reset();
+                    }}
+                  >
+                    <Icon />
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {section === 1 && (
+            <Metrics
+              values={[
+                ["Total", stats.rows.length],
+                ...["Easy", "Medium", "Hard", "Unrated"].map((d) => [
+                  d,
+                  stats.rows.filter((q) => q.difficulty === d).length,
+                  "sr-" + d,
+                ]),
+              ]}
+            />
+          )}
+          {section === 5 ? (
+            <section>
+              <Calendar ctx={ctx} rows={stats.rows} />
+            </section>
+          ) : (
+            <Page ctx={ctx} />
+          )}
+          {modal && <Dialog ctx={ctx} modal={modal} />}
+        </>
+      )}
+    </div>
+  );
+}

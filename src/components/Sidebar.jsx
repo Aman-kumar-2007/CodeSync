@@ -1,3 +1,5 @@
+import {sections,icons,indexFor,pageFor} from "../revision/nav"
+import {Brain,ChevronDown} from "lucide-react"
 import { memo, useState } from "react"
 import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
@@ -76,9 +78,11 @@ function Sidebar({
      * ---------------------------------------------------------
      */
 
+    const [expanded,setExpanded]=useState(true)
+    const current=indexFor(activePage)
     const menuItems = [
         { label: "Dashboard", icon: LayoutDashboard },
-        { label: "DSA Workspace", icon: Code2 },
+        { label: "Smart Revision", icon: Brain },
         { label: "Leaderboard", icon: Medal },
         { label: "Contests", icon: Trophy },
         { label: "Analytics", icon: BarChart3 },
@@ -216,6 +220,21 @@ function Sidebar({
 
                     <div className="space-y-1">
                         {menuItems.map((item) => {
+                            if(item.label==="Smart Revision")return <div key="revision">
+                              <button type="button" title={item.label} aria-expanded={expanded&&!collapsed}
+                              onClick={()=>{
+                                if(collapsed&&!mobileOpen){setCollapsed(false);setExpanded(true);navigateTo(pageFor(0))}
+                                else if(current<0){setExpanded(true);navigateTo(pageFor(0))}
+                                else setExpanded(v=>!v)
+                              }}
+                              className={`flex items-center w-full gap-3 text-sm rounded-xl font-medium py-2.5 ${collapsed&&!mobileOpen?'justify-center':'px-3'} ${current>=0?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted'}`}>
+                              <span className="w-7 flex justify-center"><Brain size={17}/></span>
+                              {(!collapsed||mobileOpen)&&<>Smart Revision<ChevronDown className={`ml-auto ${expanded&&current>=0?'':'-rotate-90'}`} size={14}/></>}</button>
+                              {expanded&&current>=0&&(!collapsed||mobileOpen)&&<div className="ml-6 border-l border-border pl-2 my-1">
+                               {sections.map((name,i)=>{const Glyph=icons[i];return <button key={name} onClick={()=>navigateTo(pageFor(i))}
+                               className={`flex w-full items-center gap-2 text-xs px-2 py-2 rounded-lg ${current===i?'bg-primary/10 text-primary font-semibold':'text-muted-foreground hover:bg-muted'}`}><Glyph size={14}/>{name}</button>})}
+                              </div>}
+                            </div>
                             const Icon = item.icon
 
                             const isActive =

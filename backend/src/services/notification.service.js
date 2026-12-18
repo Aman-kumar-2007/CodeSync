@@ -45,6 +45,9 @@ const getUserNotifications = async (userId) => {
             createdAt: item.notification.created_at,
         }))
 
+    const {data: reminders}=await supabase.from("sr_notices").select("id,title,message,created,seen").eq("uid",userId).eq("hidden",false).order("created",{ascending:false}).limit(100)
+    for (const row of reminders||[])notifications.push({id:"sr-"+row.id,type:"REVISION",title:row.title,description:row.message,isRead:row.seen,createdAt:row.created})
+    notifications.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))
     const unreadCount = notifications.filter(
         (notification) => !notification.isRead
     ).length
@@ -66,6 +69,11 @@ const markNotificationAsRead = async (
         )
     }
 
+    if(recipientId.startsWith("sr-")){
+        const {error}=await supabase.from("sr_notices").update({seen:true}).eq("uid",userId).eq("id",recipientId.slice(3))
+        if(error)throw Error("Could not mark reminder")
+        return {id:recipientId,is_read:true}
+    }
     const { data, error } = await supabase
         .from("notification_recipients")
         .update({
@@ -107,6 +115,7 @@ const markAllNotificationsAsRead = async (userId) => {
         )
     }
 
+    await supabase.from("sr_notices").update({seen:true}).eq("uid",userId).eq("hidden",false)
     return {
         success: true,
     }
@@ -129,6 +138,7 @@ const clearAllNotifications = async (userId) => {
         )
     }
 
+    await supabase.from("sr_notices").update({hidden:true,seen:true}).eq("uid",userId).eq("hidden",false)
     return {
         success: true,
     }

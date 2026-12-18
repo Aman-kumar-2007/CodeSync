@@ -117,6 +117,8 @@ app.use("/api/lc-import", cors((req, done) => {
 
 app.use(cors(corsOptions))
 
+app.use("/api/revision/google",require("./revision/google").router)
+app.use("/api/revision", express.json({limit:"2mb"}), require("./revision/routes"))
 app.use(express.json())
 
 // =====================================================
@@ -199,4 +201,5 @@ app.listen(PORT, () => {
     // Start ONLY the 6-hour scheduler.
     // Do NOT run a global sync on server startup.
     startPlatformSyncJob()
+    require("./revision/jobs").start()
 })

@@ -5,7 +5,9 @@ import AuthPage from "./components/AuthPage"
 import ResetPassword from "./components/ResetPassword"
 import ProfileSetup from "./components/ProfileSetup"
 import Layout from "./components/Layout"
-import LeetCodeImport from "./components/LeetCodeImport"
+import {lazy,Suspense} from "react"
+import {initialPage,indexFor,pathFor,pageFor} from "./revision/nav"
+const Revision=lazy(()=>import("./revision/Revision"))
 
 import DashboardHeader from "./components/DashboardHeader"
 import QuickStats from "./components/QuickStats"
@@ -37,7 +39,21 @@ function App() {
     const [recoveryUserId, setRecoveryUserId] = useState(null)
     const recoveryRef = useRef(null)
     const activeUserRef = useRef(null)
-    const [activePage, setActivePage] = useState(() => window.location.pathname === "/dsa-import" ? "DSA Workspace" : "Dashboard")
+    const [activePage, changePage] = useState(() => initialPage(window.location.pathname))
+    const section=indexFor(activePage)
+    const setActivePage = (page) => {
+        const i=indexFor(page)
+        if(i>=0 || indexFor(initialPage(window.location.pathname))>=0){
+            const url=i>=0?pathFor(i):"/"
+            if(url!==window.location.pathname)window.history.pushState({page},"",url)
+        }
+        changePage(page)
+    }
+    useEffect(()=>{
+        const back=()=>changePage(window.history.state?.page||initialPage(window.location.pathname))
+        window.addEventListener("popstate",back)
+        return ()=>window.removeEventListener("popstate",back)
+    },[])
 
     const [profile, setProfile] = useState(null)
     const [profileLoading, setProfileLoading] = useState(true)
@@ -987,8 +1003,10 @@ function App() {
                         {/* SETTINGS                  */}
                         {/* ========================= */}
 
-                        {activePage === "DSA Workspace" && (
-                            <LeetCodeImport key={activeUserRef.current} />
+                        {section>=0 && (
+                            <Suspense fallback={<div className="p-6 text-primary">Loading Smart Revision…</div>}>
+                              <Revision key={activeUserRef.current} section={section} go={i=>setActivePage(pageFor(i))}/>
+                            </Suspense>
                         )}
 
                         {visitedPages.has("Settings") && (

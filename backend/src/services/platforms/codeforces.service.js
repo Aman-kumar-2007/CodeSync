@@ -3,9 +3,7 @@ const {
     getIndiaDate,
 } = require("../dailyActivity.service")
 
-const {
-    saveProblemActivity,
-} = require("../problemActivity.service")
+
 
 const getCodeforcesUser = async (username) => {
     const response = await fetch(
@@ -179,6 +177,7 @@ const getCodeforcesSolvedProblems = async (username) => {
                 title: submission.problem.name || null,
                 url: `https://codeforces.com/problemset/problem/${contestId}/${index}`,
                 tags: submission.problem.tags || [],
+                rating: submission.problem.rating ?? null,
                 solvedAtTimestamp: submission.creationTimeSeconds,
             })
         }
@@ -189,6 +188,7 @@ const getCodeforcesSolvedProblems = async (username) => {
         title: problem.title,
         url: problem.url,
         tags: problem.tags,
+        rating: problem.rating,
         solvedAt: new Date(
             problem.solvedAtTimestamp * 1000
         ).toISOString(),
@@ -241,13 +241,23 @@ const saveCodeforcesDailyActivity = async (
 const saveCodeforcesProblemActivity = async (userId, username) => {
     const problems = await getCodeforcesSolvedProblems(username)
 
-    return await saveProblemActivity(
-        userId,
-        "CODEFORCES",
-        problems
-    )
+    const {db,get} = require("../../revision/core")
+    for(let i=0;i<problems.length;i+=100){
+        const part=problems.slice(i,i+100)
+        await get(db.from("problems").upsert(part.map(p=>({
+            platform:"CODEFORCES",external_problem_id:p.externalProblemId,title:p.title||p.externalProblemId,url:p.url
+        })),{onConflict:"platform,external_problem_id",ignoreDuplicates:true}))
+        const shared=await get(db.from("problems").select("id,external_problem_id").eq("platform","CODEFORCES").in("external_problem_id",part.map(p=>p.externalProblemId)))
+        const byKey=new Map(shared.map(x=>[x.external_problem_id,x.id]))
+        await get(db.from("problem_activity").upsert(part.map(p=>({
+            user_id:userId,problem_id:byKey.get(p.externalProblemId),solved_at:p.solvedAt
+        })),{onConflict:"user_id,problem_id"}))
+        try {
+            await get(db.from("sr_cf").upsert(part.map(p=>({key:p.externalProblemId,tags:p.tags,rating:p.rating}))))
+        } catch(error){console.warn("[revision] CF metadata",error.code)}
+    }
+    return {savedProblems:problems.length}
 }
-
 
 module.exports = {
     getCodeforcesUser,

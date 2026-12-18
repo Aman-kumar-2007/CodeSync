@@ -1,3 +1,4 @@
+import {sections,icons,pageFor} from "../revision/nav"
 import { useEffect, useRef, useState } from "react"
 import { supabase } from "../lib/supabase"
 
@@ -20,6 +21,7 @@ import {
 
 
 const searchablePages = [
+  ...sections.map((name,i)=>({name:pageFor(i),description:"Smart Revision",icon:icons[i]})),
   {
     name: "Dashboard",
     description: "View your coding overview",
@@ -82,6 +84,7 @@ function Topbar({
   /* ========================================================= */
 
   const pageInfo = {
+    ...Object.fromEntries(sections.map((title,i)=>[pageFor(i),{section:"Smart Revision",title}])),
     Dashboard: {
       section: "Dashboard",
       title: "Overview",
