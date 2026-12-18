@@ -5,6 +5,7 @@ import AuthPage from "./components/AuthPage"
 import ResetPassword from "./components/ResetPassword"
 import ProfileSetup from "./components/ProfileSetup"
 import Layout from "./components/Layout"
+import LeetCodeImport from "./components/LeetCodeImport"
 
 import DashboardHeader from "./components/DashboardHeader"
 import QuickStats from "./components/QuickStats"
@@ -36,7 +37,7 @@ function App() {
     const [recoveryUserId, setRecoveryUserId] = useState(null)
     const recoveryRef = useRef(null)
     const activeUserRef = useRef(null)
-    const [activePage, setActivePage] = useState("Dashboard")
+    const [activePage, setActivePage] = useState(() => window.location.pathname === "/dsa-import" ? "DSA Workspace" : "Dashboard")
 
     const [profile, setProfile] = useState(null)
     const [profileLoading, setProfileLoading] = useState(true)
@@ -985,6 +986,10 @@ function App() {
                         {/* ========================= */}
                         {/* SETTINGS                  */}
                         {/* ========================= */}
+
+                        {activePage === "DSA Workspace" && (
+                            <LeetCodeImport key={activeUserRef.current} />
+                        )}
 
                         {visitedPages.has("Settings") && (
                             <div

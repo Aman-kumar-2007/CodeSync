@@ -77,6 +77,7 @@ function Sidebar({
      */
 
     const menuItems = [
+        { label: "DSA Workspace", icon: Code2 },
         {
             label: "Dashboard",
             icon: LayoutDashboard,
