@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Copy, RefreshCw, ExternalLink, Search, Chrome, BookOpen } from "lucide-react";
+import { Copy, RefreshCw, ExternalLink, Search, Globe as Chrome, BookOpen } from "lucide-react";
 import { supabase } from "../lib/supabase";
 const api =
   (
