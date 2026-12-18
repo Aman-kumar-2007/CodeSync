@@ -20,21 +20,16 @@ const wrap = (fn) => async (req, res) => {
   } catch (e) {
     if (e.status === 400) return res.status(400).json({ message: e.message });
     if (e.code === "23505" || e.code === "P0001")
-      return res
-        .status(409)
-        .json({
-          message:
-            e.code === "23505"
-              ? "That name is already used."
-              : "Question changed or date invalid. Refresh and retry.",
-        });
-    console.error("[revision]", e.code || e.name);
-    res
-      .status(503)
-      .json({
+      return res.status(409).json({
         message:
-          "Could not complete this request. Check the migration or retry.",
+          e.code === "23505"
+            ? "That name is already used."
+            : "Question changed or date invalid. Refresh and retry.",
       });
+    console.error("[revision]", e.code || e.name);
+    res.status(503).json({
+      message: "Could not complete this request. Check the migration or retry.",
+    });
   }
 };
 router.use(require("../middleware/auth.middleware"));
@@ -56,7 +51,9 @@ router.get(
       await get(
         db
           .from("sr_history")
-          .select("day,outcome,next_due,practice,at_time")
+          .select(
+            "day,outcome,next_due,practice,at_time,automatic,previous_due",
+          )
           .eq("uid", req.userId)
           .eq("qid", req.params.id)
           .order("at_time", { ascending: false })
@@ -83,6 +80,16 @@ router.post(
     } else if (op === "sheet") {
       check(!p.id || uuid(p.id));
       input = { id: p.id, name: p.remove && p.id ? null : str(p.name, 80) };
+    } else if (op === "sheet_members") {
+      check(uuid(p.id) && typeof p.present === "boolean");
+      check(
+        Array.isArray(p.ids) &&
+          p.ids.length > 0 &&
+          p.ids.length <= 1000 &&
+          p.ids.every(uuid),
+        "Select 1–1000 questions",
+      );
+      input = { id: p.id, present: p.present, ids: [...new Set(p.ids)] };
     } else if (op === "settings") input = await settings(p);
     else if (op === "edit" || op === "rate") {
       check(uuid(p.id) && Number.isInteger(p.version));

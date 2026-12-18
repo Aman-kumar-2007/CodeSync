@@ -244,7 +244,7 @@ function events(data, stats) {
     ...stats.queue,
     ...stats.rows.filter((q) => q.due > today && q.due < end),
   ]) {
-    const day = q.due < today ? today : q.due;
+    const day = q.due;
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(q);
   }

@@ -34,7 +34,6 @@ export function monday(date) {
 const pct = (n, d) => (d ? Math.round((n * 100) / d) : 0);
 const unique = (list) => new Set(list).size;
 export function analyze(data, platform = "All Platforms", day = data.today) {
-  const { prefs: cfg } = data;
   const start = monday(day),
     prev = offset(start, -7);
   const rows = data.rows
@@ -159,7 +158,7 @@ export function analyze(data, platform = "All Platforms", day = data.today) {
     weekly,
     due,
     days,
-    queue: due.slice(0, Math.max(0, cfg.daily - done)),
+    queue: due.filter((q) => q.due === day),
     current,
     longest,
     overdue: due.filter((q) => q.due < day).length,
