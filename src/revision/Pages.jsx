@@ -7,6 +7,21 @@ import {
   Check,
   CalendarDays,
   Globe,
+  BookOpen,
+  CalendarCheck,
+  ListChecks,
+  Flame,
+  Target,
+  AlertCircle,
+  ArrowRight,
+  Clock3,
+  Bell,
+  CheckCircle2,
+  ExternalLink,
+  ChartColumn,
+  CircleCheck,
+  CircleHelp,
+  Settings2,
 } from "lucide-react";
 import { Table, Filters, Empty, Link } from "./Library";
 import { request } from "./api";
@@ -23,22 +38,123 @@ export function Goal({ name, n, max }) {
     </div>
   );
 }
+const metricIcons = {
+  Questions: BookOpen,
+  Total: BookOpen,
+  "Due today": CalendarCheck,
+  Overdue: AlertCircle,
+  Mastered: CircleCheck,
+  Weak: Target,
+  Streak: Flame,
+  Imported: BookOpen,
+  Reviewed: ListChecks,
+  Completion: ChartColumn,
+  Success: CheckCircle2,
+  "Best streak": Flame,
+  Easy: CircleCheck,
+  Medium: Target,
+  Hard: AlertCircle,
+  Unrated: CircleHelp,
+};
 export function Metrics({ values }) {
   return (
     <div className="sr-metrics">
-      {values.map(([label, v, c]) => (
-        <article key={label}>
-          <small>{label}</small>
-          <b className={c}>{v}</b>
-        </article>
-      ))}
+      {values.map(([label, v, c]) => {
+        const Icon = metricIcons[label] || BookOpen;
+        return (
+          <article key={label} className={c || ""}>
+            <div className="sr-metric-label">
+              <span className="sr-metric-icon">
+                <Icon size={16} />
+              </span>
+              <small>{label}</small>
+            </div>
+            <b>{v}</b>
+          </article>
+        );
+      })}
     </div>
   );
 }
 export function Overview({ ctx }) {
   const { stats: m, all, data, go } = ctx;
+  const p = data.prefs,
+    percent = Math.min(100, Math.round((all.done * 100) / p.daily));
+  const weekday = new Date(data.today + "T00:00:00Z").toLocaleDateString(
+    "en-IN",
+    { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" },
+  );
   return (
     <>
+      <div className="sr-overview-top">
+        <section className="sr-hero sr-focus">
+          <div className="sr-focus-copy">
+            <small className="sr-eyebrow">
+              <CalendarDays size={14} />
+              {weekday}
+            </small>
+            <h2>Today's revision</h2>
+            <p>
+              {m.queue.length
+                ? m.queue.length + " questions in your priority queue"
+                : all.done >= p.daily
+                  ? "Daily target reached. Keep it going!"
+                  : "You're caught up with today's plan."}
+            </p>
+            <div className="sr-tools">
+              <button className="primary" onClick={() => go(3)}>
+                Start revision <ArrowRight />
+              </button>
+              <button onClick={() => go(4)}>
+                <Shuffle /> Random practice
+              </button>
+            </div>
+          </div>
+          <div
+            className="sr-ring"
+            style={{ "--percent": percent + "%" }}
+            aria-label={percent + " percent of daily goal completed"}
+          >
+            <div>
+              <strong>
+                {all.done}
+                <small> / {p.daily}</small>
+              </strong>
+              <small>Daily goal</small>
+            </div>
+          </div>
+        </section>
+        <section className="sr-week">
+          <header>
+            <h2>
+              <Target /> Weekly target
+            </h2>
+            <small>
+              {Math.round(Math.min(1, all.weekly / p.weekly) * 100)}%
+            </small>
+          </header>
+          <Goal
+            name="This week · all platforms"
+            n={all.weekly}
+            max={p.weekly}
+          />
+          <div className="sr-chart sr-mini-chart">
+            {all.days.map((n, i) => (
+              <div key={i} title={n + " revisions"}>
+                <span
+                  style={{
+                    height: Math.max(3, (n / Math.max(1, ...all.days)) * 36),
+                  }}
+                />
+                <small>{["M", "T", "W", "T", "F", "S", "S"][i]}</small>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => go(6)}>
+            View analytics <ArrowRight />
+          </button>
+        </section>
+      </div>
       <Metrics
         values={[
           ["Questions", m.rows.length],
@@ -57,41 +173,58 @@ export function Overview({ ctx }) {
           ["Streak", m.current + "d"],
         ]}
       />
-      <section className="sr-hero">
-        <div>
-          <h2>Today’s plan</h2>
-          <p>
-            {m.queue.length
-              ? m.queue.length + " questions ready for review"
-              : "Your priority queue is clear"}
-          </p>
-        </div>
-        <Goal
-          name="Daily goal · all platforms"
-          n={all.done}
-          max={data.prefs.daily}
-        />
-        <button className="primary" onClick={() => go(3)}>
-          Open queue
-        </button>
-      </section>
       <section>
         <header>
-          <h2>Up next</h2>
-          <button onClick={() => go(4)}>
-            <Shuffle />
-            Random practice
+          <div>
+            <h2>
+              <ListChecks /> Up next
+            </h2>
+            <p>Due dates and priority · up to your remaining daily goal</p>
+          </div>
+          <button onClick={() => go(3)}>
+            View queue <ArrowRight />
           </button>
         </header>
         <Table short ctx={ctx} rows={m.queue.slice(0, 6)} />
+        {m.due.length > m.queue.length && (
+          <p className="sr-inline-note">
+            <AlertCircle size={14} /> {m.due.length - m.queue.length} additional
+            due or overdue questions remain in your library.
+          </p>
+        )}
       </section>
-      <section>
-        <header>
-          <h2>Focus topics</h2>
-          <button onClick={() => go(6)}>View analytics</button>
-        </header>
-        <Topics ctx={ctx} list={m.topics.filter((t) => t.weak).slice(0, 4)} />
-      </section>
+      <div className="sr-overview-bottom">
+        <section>
+          <header>
+            <h2>
+              <Target /> Focus topics
+            </h2>
+            <button onClick={() => go(6)}>Analytics</button>
+          </header>
+          <Topics ctx={ctx} list={m.topics.filter((t) => t.weak).slice(0, 4)} />
+        </section>
+        <section className="sr-reminder-summary">
+          <header>
+            <h2>
+              <Bell /> Revision reminders
+            </h2>
+            <span className={"sr-status " + (data.google ? "sr-on" : "")}>
+              {data.google ? "Calendar connected" : "Calendar optional"}
+            </span>
+          </header>
+          <p>
+            Daily session at <b>{p.time}</b> · {p.duration} min · {p.zone}
+          </p>
+          <p>
+            {p.due
+              ? "CodeSync reminders enabled at " + p.notifyAt
+              : "CodeSync daily reminders off"}
+          </p>
+          <button onClick={() => go(7)}>
+            Manage reminders <ArrowRight />
+          </button>
+        </section>
+      </div>
     </>
   );
 }
@@ -201,7 +334,21 @@ export function Queue({ ctx }) {
   ];
   return (
     <section>
-      <div className="sr-tools">
+      <header>
+        <div>
+          <h2>
+            <ListChecks /> Revision queue
+          </h2>
+          <p>
+            {m.queue.length} ready for today · {ctx.all.done}/{data.prefs.daily}{" "}
+            daily target
+          </p>
+        </div>
+        <button onClick={() => ctx.go(7)}>
+          <Settings2 /> Adjust target
+        </button>
+      </header>
+      <div className="sr-tools sr-queue-tabs">
         {["Today", "Overdue", "Upcoming", "Completed"].map((s, i) => (
           <button
             key={s}
@@ -236,7 +383,12 @@ export function Practice({ ctx }) {
   return (
     <>
       <section>
-        <h2>Practice without hints</h2>
+        <header>
+          <h2>
+            <Shuffle /> Practice without hints
+          </h2>
+          <span className="sr-status">Blind practice</span>
+        </header>
         <p>
           Open each problem, then return to rate your attempt. Topics and
           difficulty stay hidden.
@@ -263,7 +415,24 @@ export function Practice({ ctx }) {
       </section>
       {items.length > 0 && (
         <section>
-          <h2>Current session</h2>
+          <header>
+            <h2>
+              <ListChecks /> Current session
+            </h2>
+            <small>
+              {
+                items.filter(({ id }) =>
+                  data.history.some(
+                    (h) =>
+                      h[0] === id &&
+                      h[4] &&
+                      Date.parse(h[5]) >= Date.parse(data.practice.started),
+                  ),
+                ).length
+              }
+              /{items.length} reviewed
+            </small>
+          </header>
           {items.map(({ id, version }, i) => {
             const q = ctx.all.rows.find((x) => x.id === id);
             if (!q) return null;
@@ -371,8 +540,25 @@ export function Sheets({ ctx }) {
 export function Settings({ ctx }) {
   const { data, run, busy, notice } = ctx;
   const [pair, setPair] = useState(null),
-    [pending, setPending] = useState(false);
+    [pending, setPending] = useState(false),
+    [calendarBusy, setCalendarBusy] = useState(false),
+    [calendarMessage, setCalendarMessage] = useState("");
   const p = data.prefs;
+  async function calendarAction(path) {
+    setCalendarBusy(true);
+    setCalendarMessage("");
+    try {
+      const { url } = await request(
+        "google/" + path,
+        path === "connect" ? {} : undefined,
+      );
+      window.location.assign(url);
+    } catch (e) {
+      setCalendarMessage(e.message);
+    } finally {
+      setCalendarBusy(false);
+    }
+  }
   async function connect(method) {
     if (pending) return;
     setPending(true);
@@ -392,48 +578,19 @@ export function Settings({ ctx }) {
   return (
     <>
       <section>
-        <h2>
-          <Globe />
-          LeetCode extension
-        </h2>
-        <p>
-          Use your verified LeetCode account. A new code replaces the current
-          browser. Pair within five minutes. Access lasts 30 days.
-        </p>
-        <div className="sr-tools">
-          <button disabled={pending} onClick={() => connect("POST")}>
-            Generate code
-          </button>
-          <button disabled={pending} onClick={() => connect("DELETE")}>
-            Revoke access
-          </button>
-          {pair && (
-            <>
-              <input
-                aria-label="Private pairing code"
-                readOnly
-                type="password"
-                value={pair.code}
-                onFocus={(e) => e.target.select()}
-              />
-              <button
-                onClick={() =>
-                  navigator.clipboard
-                    .writeText(pair.code)
-                    .then(() => notice("Code copied."))
-                    .catch(() => notice("Select and copy manually."))
-                }
-              >
-                <Copy />
-                Copy for @{pair.handle}
-              </button>
-            </>
-          )}
-        </div>
-      </section>
-      <section>
-        <h2>Schedule and reminders</h2>
+        <header>
+          <div>
+            <h2>
+              <Settings2 /> Schedule and reminders
+            </h2>
+            <p>
+              Change your targets and session time. New, automatically scheduled
+              questions rebalance when the daily target changes.
+            </p>
+          </div>
+        </header>
         <form
+          key={JSON.stringify(p)}
           onSubmit={(e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget),
@@ -481,6 +638,13 @@ export function Settings({ ctx }) {
               </label>
             ))}
           </div>
+          <h3>
+            <Bell size={15} /> In-app notifications
+          </h3>
+          <p>
+            Reminders appear in CodeSync while the backend is running. Your main
+            platform notification preference also applies.
+          </p>
           <fieldset>
             {[
               ["due", "Daily reminder"],
@@ -494,39 +658,146 @@ export function Settings({ ctx }) {
               </label>
             ))}
           </fieldset>
-          <button disabled={busy} className="primary">
-            Save settings
-          </button>
+          <div className="sr-tools">
+            <button disabled={busy} className="primary">
+              <Check /> {busy ? "Saving…" : "Save settings"}
+            </button>
+            <small>
+              Review history and manually chosen dates are preserved.
+            </small>
+          </div>
         </form>
       </section>
+      <div className="sr-overview-bottom">
+        <section className="sr-integration">
+          <header>
+            <h2>
+              <CalendarDays /> Google Calendar
+            </h2>
+            <span className={"sr-status " + (data.google ? "sr-on" : "")}>
+              {data.google
+                ? "Connected"
+                : data.calendarConfigured === false
+                  ? "Setup needed"
+                  : "Not connected"}
+            </span>
+          </header>
+          <p>
+            Automatically sync one event per review day, including problem
+            links, for the next 30 days.
+          </p>
+          {data.issue && (
+            <p className="sr-inline-note sr-warning" role="alert">
+              {data.issue}
+            </p>
+          )}
+          {data.calendarConfigured === false && (
+            <p className="sr-inline-note sr-warning">
+              Automatic sync requires the CodeSync administrator to configure
+              Google Calendar OAuth. You can still set a daily reminder.
+            </p>
+          )}
+          {calendarMessage && (
+            <p role="alert" className="sr-inline-note sr-warning">
+              {calendarMessage}
+            </p>
+          )}
+          <div className="sr-tools">
+            <button
+              className="primary"
+              disabled={
+                calendarBusy || busy || data.calendarConfigured === false
+              }
+              onClick={() => calendarAction("connect")}
+            >
+              <CalendarDays />
+              {calendarBusy
+                ? "Opening…"
+                : data.google
+                  ? "Reconnect calendar"
+                  : "Connect calendar"}
+            </button>
+            {data.google && (
+              <button
+                disabled={busy || calendarBusy}
+                onClick={() => run("google/disconnect", {})}
+              >
+                Disconnect
+              </button>
+            )}
+          </div>
+        </section>
+        <section className="sr-integration">
+          <header>
+            <h2>
+              <Bell /> Daily calendar reminder
+            </h2>
+            <span className="sr-status">No OAuth setup</span>
+          </header>
+          <p>
+            Get a phone or desktop calendar reminder even when CodeSync is
+            closed. Open Google Calendar, choose daily repeat, add a
+            notification and save the event once.
+          </p>
+          <div className="sr-reminder-time">
+            <Clock3 size={18} />
+            <b>{p.time}</b>
+            <small>
+              {p.duration} min · {p.zone}
+            </small>
+          </div>
+          <small>
+            Uses saved settings and links to your live revision queue. This
+            recurring reminder does not sync individual question names or future
+            setting changes.
+          </small>
+          <div>
+            <button
+              disabled={calendarBusy || busy}
+              onClick={() => calendarAction("reminder")}
+            >
+              Set daily reminder <ExternalLink />
+            </button>
+          </div>
+        </section>
+      </div>
       <section>
         <h2>
-          <CalendarDays />
-          Google Calendar
+          <Globe />
+          LeetCode extension
         </h2>
         <p>
-          {data.issue ||
-            (data.google
-              ? "Connected · One event per scheduled day"
-              : "Optional · Sync problem names and links to a separate calendar for the next 30 days.")}
+          Use your verified LeetCode account. A new code replaces the current
+          browser. Pair within five minutes. Access lasts 30 days.
         </p>
         <div className="sr-tools">
-          <button
-            onClick={async () => {
-              try {
-                const { url } = await request("google/connect", {});
-                location.assign(url);
-              } catch (e) {
-                notice(e.message);
-              }
-            }}
-          >
-            {data.google ? "Reconnect" : "Connect calendar"}
+          <button disabled={pending} onClick={() => connect("POST")}>
+            Generate code
           </button>
-          {data.google && (
-            <button onClick={() => run("google/disconnect", {})}>
-              Disconnect
-            </button>
+          <button disabled={pending} onClick={() => connect("DELETE")}>
+            Revoke access
+          </button>
+          {pair && (
+            <>
+              <input
+                aria-label="Private pairing code"
+                readOnly
+                type="password"
+                value={pair.code}
+                onFocus={(e) => e.target.select()}
+              />
+              <button
+                onClick={() =>
+                  navigator.clipboard
+                    .writeText(pair.code)
+                    .then(() => notice("Code copied."))
+                    .catch(() => notice("Select and copy manually."))
+                }
+              >
+                <Copy />
+                Copy for @{pair.handle}
+              </button>
+            </>
           )}
         </div>
       </section>

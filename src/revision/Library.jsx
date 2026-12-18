@@ -373,13 +373,19 @@ export function Calendar({ ctx, rows }) {
   return (
     <>
       <header>
-        <h2>
-          {new Date(first).toLocaleString("en", {
-            month: "long",
-            year: "numeric",
-            timeZone: "UTC",
-          })}
-        </h2>
+        <div>
+          <h2>
+            {new Date(first).toLocaleString("en", {
+              month: "long",
+              year: "numeric",
+              timeZone: "UTC",
+            })}
+          </h2>
+          <p>
+            Daily target {ctx.data.prefs.daily} · existing reviews keep their
+            due dates
+          </p>
+        </div>
         <div className="sr-group">
           <button onClick={() => move(-1)} aria-label="Previous month">
             <ChevronLeft />
@@ -398,13 +404,14 @@ export function Calendar({ ctx, rows }) {
         </div>
       </header>
       <div className="sr-month">
-        {"MTWTFSS".split("").map((x, i) => (
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((x, i) => (
           <small key={i}>{x}</small>
         ))}
         {Array.from({ length: 42 }, (_, i) => offset(begin, i)).map((d) => (
           <button
             key={d}
             aria-label={d}
+            title={d + " · " + (counts[d] || 0) + " scheduled"}
             aria-pressed={d === date}
             className={
               d.slice(0, 7) !== date.slice(0, 7)
@@ -418,13 +425,31 @@ export function Calendar({ ctx, rows }) {
               ctx.setPage(1);
             }}
           >
-            {+d.slice(-2)}
-            {counts[d] > 0 && <b>{counts[d]}</b>}
+            <span className="sr-date-number">{+d.slice(-2)}</span>
+            {counts[d] > 0 && (
+              <b
+                className={
+                  counts[d] > ctx.data.prefs.daily ? "sr-date-over" : ""
+                }
+              >
+                {counts[d]}
+                <span> due</span>
+              </b>
+            )}
           </button>
         ))}
       </div>
       <header>
-        <h3>Scheduled · {date}</h3>
+        <h3>
+          Scheduled ·{" "}
+          {new Date(date + "T00:00:00Z").toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
+        </h3>
+        <small>{counts[date] || 0} questions</small>
       </header>
       <Table ctx={ctx} rows={rows.filter((q) => q.due === date)} />
     </>

@@ -20,11 +20,11 @@ async function notices(uid, data, stats, clock) {
       stats.done + " questions completed today.",
     );
   if (clock < p.notifyAt) return;
-  if (p.due && stats.due.length > stats.overdue)
+  if (p.due && stats.queue.length)
     await send(
       "due" + today,
       "Smart Revision",
-      stats.due.length - stats.overdue + " questions due today.",
+      "Your revision plan is ready. Open Smart Revision to review today’s queue.",
     );
   if (p.late && stats.overdue)
     await send(
@@ -62,21 +62,28 @@ async function processUser(uid) {
   try {
     const data = await snapshot(uid, true);
     const stats = (await model).analyze(data);
-    const prefs = await get(
-      db
-        .from("user_preferences")
-        .select("platform_notifications")
-        .eq("user_id", uid)
-        .maybeSingle(),
-    );
-    if (prefs?.platform_notifications !== false)
-      await notices(
-        uid,
-        data,
-        stats,
-        DateTime.now().setZone(data.prefs.zone).toFormat("HH:mm"),
+    try {
+      const prefs = await get(
+        db
+          .from("user_preferences")
+          .select("platform_notifications")
+          .eq("user_id", uid)
+          .maybeSingle(),
       );
-    if (data.google)
+      if (prefs?.platform_notifications !== false)
+        await notices(
+          uid,
+          data,
+          stats,
+          DateTime.now().setZone(data.prefs.zone).toFormat("HH:mm"),
+        );
+    } catch (e) {
+      console.warn("[Revision notifications]", e.code || e.name);
+    }
+    if (
+      data.google &&
+      data.issue !== "Authorization expired. Please reconnect."
+    )
       try {
         await reconcile(uid, data, stats);
       } catch (e) {

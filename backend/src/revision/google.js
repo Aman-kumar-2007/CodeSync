@@ -1,7 +1,7 @@
 const crypto = require("node:crypto");
 const express = require("express");
 const { DateTime } = require("luxon");
-const { db, get, model } = require("./core");
+const { db, get, model, calendarConfigured, snapshot } = require("./core");
 const auth = require("../middleware/auth.middleware");
 const router = express.Router();
 const digest = (s) => crypto.createHash("sha256").update(s).digest("hex");
@@ -15,8 +15,7 @@ const config = () => ({
 });
 function key() {
   const bytes = Buffer.from(process.env.REVISION_TOKEN_KEY || "", "base64");
-  if (bytes.length !== 32 || Object.values(config()).some((x) => !x))
-    throw Error("Google Calendar setup required");
+  if (!calendarConfigured()) throw Error("Google Calendar setup required");
   return bytes;
 }
 function seal(uid, secret) {
@@ -64,44 +63,48 @@ async function api(token, path, method = "GET", data) {
   return r.status === 204 ? {} : r.json();
 }
 router.post("/connect", auth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (!calendarConfigured())
+    return res.status(503).json({
+      message:
+        "Automatic calendar sync needs a one-time CodeSync admin setup. You can still set a daily reminder below.",
+    });
   try {
     key();
     const state = crypto.randomBytes(32).toString("hex");
     await get(
-      db
-        .from("sr_oauth")
-        .upsert({
-          uid: req.userId,
-          hash: digest(state),
-          expires: new Date(Date.now() + 600000).toISOString(),
-        }),
+      db.from("sr_oauth").upsert({
+        uid: req.userId,
+        hash: digest(state),
+        expires: new Date(Date.now() + 600000).toISOString(),
+      }),
     );
     const { client_id, redirect_uri } = config();
-    res
-      .set("Cache-Control", "no-store")
-      .json({
-        url:
-          "https://accounts.google.com/o/oauth2/v2/auth?" +
-          new URLSearchParams({
-            client_id,
-            redirect_uri,
-            state,
-            response_type: "code",
-            access_type: "offline",
-            scope,
-            prompt: "consent",
-          }),
-      });
-  } catch {
+    res.set("Cache-Control", "no-store").json({
+      url:
+        "https://accounts.google.com/o/oauth2/v2/auth?" +
+        new URLSearchParams({
+          client_id,
+          redirect_uri,
+          state,
+          response_type: "code",
+          access_type: "offline",
+          scope,
+          prompt: "consent",
+        }),
+    });
+  } catch (e) {
+    console.warn("[Google connect initiation]", e.code || e.name);
     res
       .status(503)
       .json({
         message:
-          "Google Calendar is not configured. Internal calendar is available.",
+          "Could not start Google authorization. Retry or check Render logs.",
       });
   }
 });
 router.get("/callback", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const back = (status) =>
     res.redirect(front + "/revision/settings?calendar=" + status);
   try {
@@ -150,14 +153,12 @@ router.get("/callback", async (req, res) => {
       await get(db.from("sr_events").delete().eq("uid", uid));
     }
     await get(
-      db
-        .from("sr_google")
-        .upsert({
-          uid,
-          calendar,
-          secret: seal(uid, tokens.refresh_token),
-          issue: null,
-        }),
+      db.from("sr_google").upsert({
+        uid,
+        calendar,
+        secret: seal(uid, tokens.refresh_token),
+        issue: null,
+      }),
     );
     await get(
       db
@@ -169,6 +170,43 @@ router.get("/callback", async (req, res) => {
   } catch (e) {
     console.warn("[Google connect]", e.code || "failed");
     return back("retry");
+  }
+});
+// One-time setup in Google Calendar's own event editor. No provider tokens needed.
+function reminderLink(data, now = DateTime.now()) {
+  const { prefs: p } = data;
+  const clock = now.setZone(p.zone);
+  let start = DateTime.fromISO(clock.toISODate() + "T" + p.time, {
+    zone: p.zone,
+  });
+  if (start <= clock)
+    start = DateTime.fromISO(
+      clock.plus({ days: 1 }).toISODate() + "T" + p.time,
+      { zone: p.zone },
+    );
+  const stamp = (d) => d.toUTC().toFormat("yyyyMMdd'T'HHmmss'Z'");
+  return (
+    "https://calendar.google.com/calendar/render?" +
+    new URLSearchParams({
+      action: "TEMPLATE",
+      text: "CodeSync · Daily revision",
+      dates: stamp(start) + "/" + stamp(start.plus({ minutes: p.duration })),
+      ctz: p.zone,
+      details: "Open your current revision queue: " + front + "/revision/queue",
+    })
+  );
+}
+router.get("/reminder", auth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json({ url: reminderLink(await snapshot(req.userId)) });
+  } catch (e) {
+    console.warn("[Calendar reminder]", e.code || e.name);
+    res
+      .status(503)
+      .json({
+        message: "Could not prepare reminder. Save your schedule and retry.",
+      });
   }
 });
 router.post("/disconnect", auth, async (req, res) => {
@@ -267,7 +305,7 @@ async function reconcile(uid, data, stats) {
   for (const [day, body] of desired) {
     const hash = digest(JSON.stringify(body)),
       mapping = prior.get(day);
-    if (mapping?.hash === hash) continue;
+    if (mapping?.hash === hash && !conn.issue) continue;
     const id = mapping?.event_id || digest(uid + conn.calendar + day);
     const insert = async () => {
       try {
@@ -281,7 +319,7 @@ async function reconcile(uid, data, stats) {
       try {
         await call("/" + id, "PUT", body);
       } catch (e) {
-        if (e.code !== 404) throw e;
+        if (![404, 410].includes(e.code)) throw e;
         await insert();
       }
     } else await insert();
@@ -308,4 +346,12 @@ async function reconcile(uid, data, stats) {
   if (conn.issue)
     await get(db.from("sr_google").update({ issue: null }).eq("uid", uid));
 }
-module.exports = { router, reconcile, events, open, seal, exchange };
+module.exports = {
+  router,
+  reconcile,
+  events,
+  open,
+  seal,
+  exchange,
+  reminderLink,
+};

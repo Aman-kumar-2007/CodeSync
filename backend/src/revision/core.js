@@ -10,12 +10,22 @@ async function get(query) {
   return data;
 }
 const apply = (u, op, p = {}) => get(db.rpc("sr_apply", { u, op, p }));
+function calendarConfigured() {
+  return Boolean(
+    process.env.REVISION_GOOGLE_ID &&
+    process.env.REVISION_GOOGLE_SECRET &&
+    process.env.REVISION_GOOGLE_CALLBACK &&
+    Buffer.from(process.env.REVISION_TOKEN_KEY || "", "base64").length === 32,
+  );
+}
 async function snapshot(u, sync = false) {
   if (sync) await apply(u, "sync");
   const data = await get(db.rpc("sr_snapshot", { u }));
   if (!data) throw Error("Unknown user");
   data.prefs = { ...(await model).defaults, ...data.prefs };
   data.today = DateTime.now().setZone(data.prefs.zone).toISODate();
+  data.calendarConfigured = calendarConfigured();
+  data.remindersActive = process.env.REVISION_JOBS !== "off";
   return data;
 }
 const uuid = (x) =>
@@ -156,6 +166,7 @@ module.exports = {
   db,
   apply,
   snapshot,
+  calendarConfigured,
   check,
   uuid,
   str,

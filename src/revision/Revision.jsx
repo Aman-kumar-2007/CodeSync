@@ -89,7 +89,8 @@ export default function Revision({ section, go }) {
             notice(
               "Library refreshed. Use Sync now in the extension for new LeetCode questions.",
             );
-          if (op === "settings") notice("Settings saved.");
+          if (op === "settings")
+            notice("Settings saved. Your revision plan is up to date.");
         }
         openModal(null);
       }
@@ -120,11 +121,22 @@ export default function Revision({ section, go }) {
       }
     });
     const refresh = () => {
-      if (!document.hidden && Date.now() - saved.current > 60000) run();
+      if (
+        !document.hidden &&
+        Date.now() - saved.current > 60000 &&
+        !guard.current &&
+        !document.querySelector(".sr dialog[open], .sr form:focus-within")
+      )
+        run();
     };
     window.addEventListener("focus", refresh);
     const timer = setInterval(() => {
-      if (!document.hidden && Date.now() - saved.current > 300000) run();
+      if (
+        !document.hidden &&
+        Date.now() - saved.current > 300000 &&
+        !document.querySelector(".sr dialog[open], .sr form:focus-within")
+      )
+        run();
     }, 60000);
     return () => {
       clearInterval(timer);
@@ -205,8 +217,24 @@ export default function Revision({ section, go }) {
   };
   return (
     <div className="sr">
-      <header>
-        <h1>{sections[section]}</h1>
+      <header className="sr-page-header">
+        <div>
+          <h1>{sections[section]}</h1>
+          <p>
+            {
+              [
+                "Plan your next review session",
+                "All your solved and saved questions",
+                "Organize questions into personal collections",
+                "Review at the right time",
+                "Test your recall without hints",
+                "Your scheduled reviews",
+                "Track retention and progress",
+                "Manage your targets and reminders",
+              ][section]
+            }
+          </p>
+        </div>
         <div className="sr-tools">
           {section === 1 && (
             <>
@@ -259,7 +287,10 @@ export default function Revision({ section, go }) {
         </div>
       </header>
       {(error || message) && (
-        <div className="sr-message" role="status">
+        <div
+          className={"sr-message " + (error ? "sr-message-error" : "")}
+          role={error ? "alert" : "status"}
+        >
           {error || message}
           <button
             aria-label="Dismiss"

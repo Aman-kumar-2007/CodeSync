@@ -77,6 +77,7 @@ function Topbar({
     useState("")
 
   const searchRef = useRef(null)
+  const notificationFetch = useRef(false)
 
 
   /* ========================================================= */
@@ -212,9 +213,11 @@ function Topbar({
   /* NOTIFICATIONS                                              */
   /* ========================================================= */
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = async (quiet = false) => {
+    if (notificationFetch.current) return
+    notificationFetch.current = true
     try {
-      setNotificationsLoading(true)
+      if (!quiet) setNotificationsLoading(true)
 
       const {
         data: { session },
@@ -252,13 +255,22 @@ function Topbar({
         error
       )
     } finally {
+      notificationFetch.current = false
       setNotificationsLoading(false)
     }
   }
 
-
   useEffect(() => {
     fetchNotifications()
+    const refresh = () => {
+      if (!document.hidden) fetchNotifications(true)
+    }
+    const timer = setInterval(refresh, 60000)
+    window.addEventListener("focus", refresh)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener("focus", refresh)
+    }
   }, [])
 
 
@@ -503,10 +515,8 @@ function Topbar({
               <button
                 type="button"
                 onClick={() => {
-                  setNotificationOpen(
-                    (prev) =>
-                      !prev
-                  )
+                  if (!notificationOpen) fetchNotifications(true)
+                  setNotificationOpen((prev) => !prev)
 
                   setSearchOpen(false)
                 }}
