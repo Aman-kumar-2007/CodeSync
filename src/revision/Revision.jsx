@@ -84,7 +84,14 @@ export default function Revision({ section, go }) {
           notice(n + " added · " + (input.length - n) + " duplicates skipped");
           if (n) reset();
         } else {
-          await request(op, input);
+          const result = await request(op, input);
+          if (op === "sheet_members")
+            notice(
+              result.changed +
+                (input.present
+                  ? " questions added to sheet."
+                  : " questions removed from sheet."),
+            );
           if (op === "sync")
             notice(
               "Library refreshed. Use Sync now in the extension for new LeetCode questions.",
@@ -146,9 +153,7 @@ export default function Revision({ section, go }) {
   const all = useMemo(() => data && analyze(data), [data]);
   const stats = useMemo(() => {
     if (!data || platform === "All Platforms") return all;
-    const m = analyze(data, platform);
-    m.queue = m.due.slice(0, Math.max(0, data.prefs.daily - all.done));
-    return m;
+    return analyze(data, platform);
   }, [all, platform, data]);
   const filtered = useMemo(
     () =>
@@ -190,6 +195,7 @@ export default function Revision({ section, go }) {
     close: () => openModal(null),
     edit: (q, delta) => run("edit", { id: q.id, version: q.version, ...delta }),
     browse: (f) => {
+      if (f.sheet) choose("All Platforms");
       reset();
       setFilter({ ...empty, ...f });
       go(1);
@@ -297,7 +303,7 @@ export default function Revision({ section, go }) {
       )}
       {data && (
         <>
-          {section !== 7 && (
+          {section !== 7 && section !== 2 && (
             <div className="sr-tools sr-platform">
               {[
                 "All Platforms",

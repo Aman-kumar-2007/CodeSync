@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   Shuffle,
   Copy,
@@ -22,6 +22,8 @@ import {
   CircleCheck,
   CircleHelp,
   Settings2,
+  X,
+  Minus,
 } from "lucide-react";
 import { Table, Filters, Empty, Link } from "./Library";
 import { request } from "./api";
@@ -96,7 +98,7 @@ export function Overview({ ctx }) {
             <h2>Today's revision</h2>
             <p>
               {m.queue.length
-                ? m.queue.length + " questions in your priority queue"
+                ? m.queue.length + " questions scheduled for today"
                 : all.done >= p.daily
                   ? "Daily target reached. Keep it going!"
                   : "You're caught up with today's plan."}
@@ -179,17 +181,17 @@ export function Overview({ ctx }) {
             <h2>
               <ListChecks /> Up next
             </h2>
-            <p>Due dates and priority · up to your remaining daily goal</p>
+            <p>Questions scheduled for today · important and weak first</p>
           </div>
           <button onClick={() => go(3)}>
             View queue <ArrowRight />
           </button>
         </header>
         <Table short ctx={ctx} rows={m.queue.slice(0, 6)} />
-        {m.due.length > m.queue.length && (
+        {m.overdue > 0 && (
           <p className="sr-inline-note">
-            <AlertCircle size={14} /> {m.due.length - m.queue.length} additional
-            due or overdue questions remain in your library.
+            <AlertCircle size={14} /> {m.overdue} missed questions are in
+            Overdue. After one overdue day they move to the next available date.
           </p>
         )}
       </section>
@@ -365,8 +367,8 @@ export function Queue({ ctx }) {
       <p>
         {
           [
-            "Overdue, important and frequently forgotten questions first. Limited by your remaining daily goal.",
-            "All past due questions",
+            "Only questions scheduled for today, matching your calendar.",
+            "Missed questions stay here for one day, then automatically move to the next available date.",
             "Scheduled after today",
             "Latest attempt solved, including questions scheduled again",
           ][tab]
@@ -463,9 +465,228 @@ export function Practice({ ctx }) {
     </>
   );
 }
+function SheetPicker({ ctx, sheet, present, close }) {
+  const ref = useRef(null);
+  const [text, setText] = useState("");
+  const [platform, setPlatform] = useState("All Platforms");
+  const [difficulty, setDifficulty] = useState("All levels");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState(new Set());
+  const { all, busy, run, error } = ctx;
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  const eligible = all.rows.filter(
+    (q) => q.sheets.includes(sheet.id) !== present,
+  );
+  const platforms = [...new Set(eligible.map((q) => q.platform))].sort();
+  const term = text.trim().toLowerCase();
+  const filtered = eligible.filter(
+    (q) =>
+      (platform === "All Platforms" || q.platform === platform) &&
+      (difficulty === "All levels" || q.difficulty === difficulty) &&
+      (!term ||
+        [q.title, q.number, q.key, ...q.tags].some((v) =>
+          String(v ?? "")
+            .toLowerCase()
+            .includes(term),
+        )),
+  );
+  const pages = Math.max(1, Math.ceil(filtered.length / 20));
+  const current = Math.min(page, pages);
+  const visible = filtered.slice((current - 1) * 20, current * 20);
+  const allVisible =
+    visible.length > 0 && visible.every((q) => selected.has(q.id));
+  function select(ids, checked) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (checked && next.size < 1000) next.add(id);
+        else if (!checked) next.delete(id);
+      }
+      return next;
+    });
+  }
+  return (
+    <dialog
+      className="sr-sheet-picker"
+      ref={ref}
+      aria-labelledby="sr-sheet-picker-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) close();
+      }}
+    >
+      <header>
+        <div>
+          <h2 id="sr-sheet-picker-title">
+            {present ? "Add questions" : "Remove questions"}
+          </h2>
+          <p>
+            {sheet.name} · {eligible.length} available
+          </p>
+        </div>
+        <button disabled={busy} onClick={close} aria-label="Close">
+          <X />
+        </button>
+      </header>
+      <p>
+        {present
+          ? "Choose existing library questions. Your revision history stays unchanged."
+          : "Remove from this sheet only. Questions stay in your library and other sheets."}
+      </p>
+      <div className="sr-picker-filters">
+        <input
+          aria-label="Search questions"
+          placeholder="Search title, ID or topic"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setPage(1);
+          }}
+        />
+        <select
+          aria-label="Platform"
+          value={platform}
+          onChange={(e) => {
+            setPlatform(e.target.value);
+            setPage(1);
+          }}
+        >
+          {["All Platforms", ...platforms].map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Difficulty"
+          value={difficulty}
+          onChange={(e) => {
+            setDifficulty(e.target.value);
+            setPage(1);
+          }}
+        >
+          {["All levels", "Easy", "Medium", "Hard", "Unrated"].map((d) => (
+            <option key={d}>{d}</option>
+          ))}
+        </select>
+      </div>
+      <div className="sr-tools sr-picker-select">
+        <label>
+          <input
+            type="checkbox"
+            checked={allVisible}
+            disabled={!visible.length || busy}
+            onChange={(e) =>
+              select(
+                visible.map((q) => q.id),
+                e.target.checked,
+              )
+            }
+          />{" "}
+          Select page
+        </label>
+        <button
+          disabled={busy || !filtered.length || selected.size >= 1000}
+          onClick={() =>
+            select(
+              filtered.map((q) => q.id),
+              true,
+            )
+          }
+        >
+          Select matching
+        </button>
+        <button
+          disabled={busy || !selected.size}
+          onClick={() => setSelected(new Set())}
+        >
+          Clear selection
+        </button>
+        <small>
+          {filtered.length} matches · {selected.size} selected
+        </small>
+      </div>
+      <div className="sr-picker-list">
+        {visible.length ? (
+          visible.map((q) => (
+            <label className="sr-picker-row" key={q.id}>
+              <input
+                type="checkbox"
+                checked={selected.has(q.id)}
+                disabled={
+                  busy || (selected.size >= 1000 && !selected.has(q.id))
+                }
+                onChange={(e) => select([q.id], e.target.checked)}
+              />
+              <span className="sr-picker-title">
+                <strong>{q.title}</strong>
+                <small>
+                  {q.platform} · {q.number || q.key}
+                </small>
+              </span>
+              <small className={"sr-" + q.difficulty}>{q.difficulty}</small>
+            </label>
+          ))
+        ) : (
+          <Empty>No matching questions.</Empty>
+        )}
+      </div>
+      <div className="sr-tools">
+        <button
+          disabled={current === 1 || busy}
+          onClick={() => setPage(current - 1)}
+        >
+          Previous
+        </button>
+        <small>
+          Page {current} of {pages}
+        </small>
+        <button
+          disabled={current === pages || busy}
+          onClick={() => setPage(current + 1)}
+        >
+          Next
+        </button>
+      </div>
+      {selected.size >= 1000 && (
+        <small>
+          Up to 1,000 questions per batch. Save this selection first.
+        </small>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <footer className="sr-picker-footer">
+        <button disabled={busy} onClick={close}>
+          Cancel
+        </button>
+        <button
+          className="primary"
+          disabled={busy || !selected.size}
+          onClick={async () => {
+            if (
+              await run("sheet_members", {
+                id: sheet.id,
+                ids: [...selected],
+                present,
+              })
+            )
+              close();
+          }}
+        >
+          {present ? <Plus /> : <Minus />}{" "}
+          {busy
+            ? "Saving…"
+            : (present ? "Add " : "Remove ") + selected.size + " selected"}
+        </button>
+      </footer>
+    </dialog>
+  );
+}
 export function Sheets({ ctx }) {
-  const { data, stats, run, browse, busy } = ctx;
+  const { data, all, run, browse, busy } = ctx;
   const [name, set] = useState("");
+  const [picker, setPicker] = useState(null);
   return (
     <>
       <form
@@ -488,12 +709,12 @@ export function Sheets({ ctx }) {
         </button>
       </form>
       <p>
-        Open a question’s details in the library to add or remove it from
-        multiple sheets.
+        Add questions from any connected platform to your sheets. Each question
+        can belong to multiple sheets.
       </p>
       <div className="sr-grid">
         {data.sheets.map((s) => {
-          const list = stats.rows.filter((q) => q.sheets.includes(s.id)),
+          const list = all.rows.filter((q) => q.sheets.includes(s.id)),
             n = list.filter((q) => q.correct > 0).length;
           return (
             <section key={s.id}>
@@ -509,7 +730,20 @@ export function Sheets({ ctx }) {
                 max={list.length}
               />
               <div className="sr-tools">
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => setPicker({ sheet: s, present: true })}
+                >
+                  <Plus /> Add questions
+                </button>
                 <button onClick={() => browse({ sheet: s.id })}>Open</button>
+                <button
+                  disabled={busy || !list.length}
+                  onClick={() => setPicker({ sheet: s, present: false })}
+                >
+                  <Minus /> Remove questions
+                </button>
                 <button
                   disabled={busy}
                   onClick={() => {
@@ -534,6 +768,9 @@ export function Sheets({ ctx }) {
           );
         })}
       </div>
+      {picker && (
+        <SheetPicker ctx={ctx} {...picker} close={() => setPicker(null)} />
+      )}
     </>
   );
 }
@@ -585,7 +822,8 @@ export function Settings({ ctx }) {
             </h2>
             <p>
               Change your targets and session time. New, automatically scheduled
-              questions rebalance when the daily target changes.
+              questions rebalance when the daily target changes. Missed reviews
+              reschedule after one overdue day.
             </p>
           </div>
         </header>
@@ -663,7 +901,8 @@ export function Settings({ ctx }) {
               <Check /> {busy ? "Saving…" : "Save settings"}
             </button>
             <small>
-              Review history and manually chosen dates are preserved.
+              Revision history is preserved. Manually chosen future dates stay
+              fixed until missed.
             </small>
           </div>
         </form>

@@ -884,3 +884,23 @@
 .sr .sr-kanban-more { width: 28px; flex-shrink: 0; padding: 5px; }
 .sr .sr-kanban-menu { display: grid; gap: 4px; margin-top: 8px; }
 .sr .sr-kanban-menu button { justify-content: flex-start; text-align: left; }
+
+/* Sheet bulk picker: compact, scrollable and theme-aware. */
+.sr dialog.sr-sheet-picker { width: min(94vw, 760px); }
+.sr-picker-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.sr-picker-select label { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.sr-picker-select small { margin-left: auto; }
+.sr-picker-list { border: var(--line); border-radius: 9px; overflow: auto; max-height: min(42dvh, 390px); }
+.sr-picker-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(45px, auto); align-items: center; gap: 10px; padding: 9px 12px; min-height: 48px; cursor: pointer; }
+.sr-picker-row + .sr-picker-row { border-top: var(--line); }
+.sr-picker-row:hover { background: var(--tint); }
+.sr-picker-title { min-width: 0; display: grid; gap: 2px; }
+.sr-picker-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sr-picker-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-picker-footer { justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .sr-picker-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sr-picker-filters input { grid-column: 1 / -1; }
+  .sr-picker-row { padding: 8px; gap: 6px; }
+  .sr-picker-select small { margin-left: 0; }
+}
