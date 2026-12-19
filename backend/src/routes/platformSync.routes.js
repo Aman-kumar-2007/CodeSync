@@ -1,9 +1,13 @@
 const express = require("express")
 
 const requireAuth = require("../middleware/auth.middleware")
-const {
-    syncUserPlatforms,
-} = require("../services/platformSync.service")
+const { guardedSync } = require("../services/syncGuard")
+
+function busy(res) {
+    return res.set("Retry-After", "60").status(429).json({
+        success: false, message: "Sync running or recently started. Try again in a minute.",
+    })
+}
 
 const router = express.Router()
 
@@ -23,31 +27,14 @@ router.post(
             })
         }
 
-        // Respond immediately.
-        // Sync continues in the background.
-        res.status(202).json({
-            success: true,
-            message:
-                "Initial platform sync started.",
-        })
-
         try {
-            console.log(
-                `[Platform Sync] Initial sync started for user ${userId}`
-            )
-
-            const result =
-                await syncUserPlatforms(userId)
-
-            console.log(
-                `[Platform Sync] Initial sync completed for user ${userId}`,
-                result
-            )
-        } catch (error) {
-            console.error(
-                `[Platform Sync] Initial sync failed for user ${userId}:`,
-                error
-            )
+            const result = await guardedSync(userId, () => {
+                res.status(202).json({ success: true, message: "Initial platform sync started." })
+            })
+            if (result === null) return busy(res)
+        } catch {
+            console.error("[Platform Sync] Initial sync failed")
+            if (!res.headersSent) res.status(503).json({ error: "Sync unavailable." })
         }
     }
 )
@@ -69,7 +56,8 @@ router.post(
         }
 
         try {
-            const result = await syncUserPlatforms(userId)
+            const result = await guardedSync(userId)
+            if (result === null) return busy(res)
 
             const failed = result.failed.map(({ platform, username }) => ({
                 platform, username, error: "Platform sync failed. Check backend logs.",

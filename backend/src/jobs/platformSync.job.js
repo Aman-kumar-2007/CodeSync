@@ -1,8 +1,8 @@
 const supabase = require("../config/supabase")
 
 const {
-    syncUserPlatforms,
-} = require("../services/platformSync.service")
+    guardedSync,
+} = require("../services/syncGuard")
 
 const SYNC_INTERVAL = 6 * 60 * 60 * 1000 // 6 hours
 const USERS_PER_BATCH = 3
@@ -68,7 +68,7 @@ const runPlatformSync = async () => {
 
             const results = await Promise.allSettled(
                 batch.map((userId) =>
-                    syncUserPlatforms(userId)
+                    guardedSync(userId)
                 )
             )
 
@@ -86,7 +86,8 @@ const runPlatformSync = async () => {
                     return
                 }
 
-                const syncResult = result.value || {}
+                if (result.value === null) return
+                const syncResult = result.value
                 const platformFailures =
                     syncResult.failed || []
 

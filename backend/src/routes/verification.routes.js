@@ -932,8 +932,6 @@ router.get(
                             "VERIFIED",
                         verified_at:
                             new Date().toISOString(),
-                        access_token:
-                            tokenData.access_token,
                     },
                     {
                         onConflict:

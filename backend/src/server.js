@@ -106,10 +106,10 @@ const corsOptions = {
     ],
 }
 
-// Extension origins are accepted only for pairing and batch import.
+// Extension origins are accepted only for device operations.
 app.use("/api/lc-import", cors((req, done) => {
     const origin = req.get("Origin") || ""
-    if (["/pair", "/batch"].includes(req.path) && /^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
+    if (["/pair", "/batch", "/disconnect"].includes(req.path) && /^chrome-extension:\/\/[a-p]{32}$/.test(origin)) {
         return done(null, { origin, methods: ["POST"], allowedHeaders: ["Content-Type", "Authorization"] })
     }
     return done(null, corsOptions)

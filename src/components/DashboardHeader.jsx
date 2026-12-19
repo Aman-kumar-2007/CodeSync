@@ -39,6 +39,10 @@ function DashboardHeader({
             )
 
             const payload = await response.json()
+            if (response.status === 429) {
+                alert(payload.message || "Sync already running. Try again in a minute.")
+                return
+            }
             const synced = payload.result?.synced
             const failed = payload.result?.failed
 

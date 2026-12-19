@@ -117,6 +117,17 @@ router.post(
     res.json({ token, handle: row.handle });
   }),
 );
+router.post(
+  "/disconnect",
+  run(async (req, res) => {
+    const token = req.get("Authorization")?.match(/^Device ([a-f0-9]{64})$/)?.[1];
+    if (!valid(token)) return res.sendStatus(401);
+    // Idempotent retries must never revoke a newer pairing.
+    check(await db.from("cs_lc_devices").delete()
+      .eq("secret_hash", hash(token)).eq("pending", false));
+    res.json({ ok: true });
+  }),
+);
 function normalize(r) {
   const str = (v, n) =>
     typeof v === "string" &&
