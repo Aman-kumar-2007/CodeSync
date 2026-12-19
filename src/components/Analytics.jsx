@@ -304,7 +304,7 @@ function ActivityChart({ activity }) {
    RATING CHART
    ========================================================= */
 
-function RatingChart({ rating }) {
+function RatingChart({ rating, platforms }) {
     const [period, setPeriod] = useState("Monthly")
 
     const data = useMemo(() => {
@@ -316,6 +316,8 @@ function RatingChart({ rating }) {
         return selectedData
     }, [rating, period])
 
+    const hasCF = platforms?.some(p => p.platform === "CODEFORCES") && data.some(p => p.codeforces != null)
+    const hasLC = platforms?.some(p => p.platform === "LEETCODE") && data.some(p => p.leetcode != null)
     return (
         <AnalyticsCard>
             <div className="mb-5 flex items-start justify-between gap-4">
@@ -340,25 +342,25 @@ function RatingChart({ rating }) {
             </div>
 
             <div className="mb-4 flex items-center gap-5">
-                <div className="flex items-center gap-1.5">
+                {hasCF && <div className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-blue-400" />
 
                     <span className="text-[9px] text-muted-foreground">
                         Codeforces
                     </span>
-                </div>
+                </div>}
 
-                <div className="flex items-center gap-1.5">
+                {hasLC && <div className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-orange-400" />
 
                     <span className="text-[9px] text-muted-foreground">
                         LeetCode
                     </span>
-                </div>
+                </div>}
             </div>
 
             <div className="h-[270px]">
-                {data.length === 0 ? (
+                {!hasCF && !hasLC ? (
                     <div className="flex h-full items-center justify-center">
                         <p className="text-sm text-muted-foreground">
                             No rating data available
@@ -411,7 +413,7 @@ function RatingChart({ rating }) {
                                 content={<ChartTooltip />}
                             />
 
-                            <Line
+                            {hasCF && <Line
                                 type="monotone"
                                 dataKey="codeforces"
                                 name="Codeforces"
@@ -426,9 +428,9 @@ function RatingChart({ rating }) {
                                     r: 5,
                                 }}
                                 connectNulls
-                            />
+                            />}
 
-                            <Line
+                            {hasLC && <Line
                                 type="monotone"
                                 dataKey="leetcode"
                                 name="LeetCode"
@@ -443,7 +445,7 @@ function RatingChart({ rating }) {
                                     r: 5,
                                 }}
                                 connectNulls
-                            />
+                            />}
                         </LineChart>
                     </ResponsiveContainer>
                 )}
@@ -488,7 +490,7 @@ function PlatformBreakdown({ platforms }) {
             icon: Code2,
             color: "#22c55e",
         },
-    ]
+    ].filter(p => platformMap.has(p.key))
 
     return (
         <div className="lg:col-span-3">
@@ -506,10 +508,18 @@ function PlatformBreakdown({ platforms }) {
                 </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className={`grid grid-cols-1 gap-4 ${platformData.length > 1 ? "md:grid-cols-2" : ""}`}>
+                {!platformData.length && <p className="text-sm text-muted-foreground">No connected platform data yet.</p>}
                 {platformData.map((platform) => {
                     const Icon = platform.icon
                     const data = platformMap.get(platform.key)
+                    const username = encodeURIComponent(data?.username || "")
+                    const profileUrl = username && ({
+                        LEETCODE: `https://leetcode.com/u/${username}/`,
+                        CODEFORCES: `https://codeforces.com/profile/${username}`,
+                        GITHUB: `https://github.com/${username}`,
+                        GFG: `https://www.geeksforgeeks.org/user/${username}/`,
+                    })[platform.key]
 
                     return (
                         <div
@@ -549,7 +559,7 @@ function PlatformBreakdown({ platforms }) {
                                         </h3>
                                     </div>
 
-                                    <button
+                                    {profileUrl && <a href={profileUrl} target="_blank" rel="noopener noreferrer"
                                         className="flex items-center gap-1.5 text-xs font-semibold transition-opacity hover:opacity-70"
                                         style={{
                                             color: platform.color,
@@ -557,7 +567,7 @@ function PlatformBreakdown({ platforms }) {
                                     >
                                         View Profile
                                         <ExternalLink size={15} />
-                                    </button>
+                                    </a>}
                                 </div>
 
                                 {/* LeetCode */}
@@ -925,11 +935,12 @@ function Analytics() {
                 ])
 
                 if (
+                    !analyticsResponse.ok || !analyticsResult.success ||
                     !profileResponse.ok ||
                     !profileResult.success
                 ) {
                     throw new Error(
-                        profileResult.message ||
+                        analyticsResult.message || profileResult.message ||
                         "Failed to load profile."
                     )
                 }
@@ -1025,7 +1036,7 @@ function Analytics() {
         ? "Codeforces"
         : leetcodeRating > 0 ? "LeetCode" : null
 
-    const ratingChange = analytics?.growth?.codeforcesRating?.change
+    const ratingChange = analytics?.growth?.[ratingPlatform === "LeetCode" ? "leetcodeRating" : "codeforcesRating"]?.change
 
     return (
         <section className="w-full min-w-0 px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-7">
@@ -1076,7 +1087,7 @@ function Analytics() {
 
                         <div className="text-right">
                             <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
-                                This Month
+                                This Month (Recorded)
                             </p>
 
                             <p className="font-mono text-lg font-bold text-emerald-400">
@@ -1099,7 +1110,7 @@ function Analytics() {
                     }
                     subtitle={
                         analytics?.growth?.problemsSolved
-                            ? `${analytics.growth.problemsSolved.current ?? 0} solved this month`
+                            ? `${analytics.growth.problemsSolved.current ?? 0} recorded solves this month`
                             : "No monthly data"
                     }
                     iconClass="bg-emerald-500/10 text-emerald-400"
@@ -1126,8 +1137,8 @@ function Analytics() {
                     label="Current Rating"
                     value={currentRating !== null ? Math.round(currentRating) : "—"}
                     subtitle={
-                        ratingPlatform === "Codeforces" && ratingChange != null
-                            ? `Codeforces · ${ratingChange >= 0 ? "+" : ""}${ratingChange} this month`
+                        ratingPlatform && ratingChange != null
+                            ? `${ratingPlatform} · ${ratingChange >= 0 ? "+" : ""}${ratingChange} this month`
                             : ratingPlatform
                                 ? `${ratingPlatform} Rating`
                                 : "Not rated yet"
@@ -1176,7 +1187,7 @@ function Analytics() {
 
                 <ActivityChart activity={analytics?.activity} />
 
-                <RatingChart rating={analytics?.rating} />
+                <RatingChart rating={analytics?.rating} platforms={analytics?.platforms} />
 
                 <TopicProgress
                     data={analytics?.topicProgress || []}

@@ -196,73 +196,15 @@ const aggregateRatingHistory = (
     // WEEKLY
     // =====================================================
 
-    const today = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        23,
-        59,
-        59
-    )
-
-    const dayOfWeek = today.getDay()
-
-    const daysFromMonday =
-        (dayOfWeek + 6) % 7
-
-    const monday = new Date(today)
-
-    monday.setDate(
-        today.getDate() -
-        daysFromMonday
-    )
-
-    const weekNames = [
-        "Mon",
-        "Tue",
-        "Wed",
-        "Thu",
-        "Fri",
-        "Sat",
-        "Sun",
-    ]
-
-    const weekly = []
-
-    for (
-        let i = 0;
-        i <= daysFromMonday;
-        i++
-    ) {
-        const endDate = new Date(monday)
-
-        endDate.setDate(
-            monday.getDate() + i
-        )
-
-        endDate.setHours(
-            23,
-            59,
-            59,
-            999
-        )
-
-        weekly.push({
-            label: weekNames[i],
-
-            codeforces:
-                getRatingAtOrBefore(
-                    codeforcesRows,
-                    endDate
-                ),
-
-            leetcode:
-                getRatingAtOrBefore(
-                    leetcodeRows,
-                    endDate
-                ),
-        })
-    }
+    const weekly = Array.from({ length: 4 }, (_, i) => {
+        const endDate = new Date(now)
+        endDate.setUTCDate(endDate.getUTCDate() - (3 - i) * 7)
+        return {
+            label: `Week ${i + 1}`,
+            codeforces: getRatingAtOrBefore(codeforcesRows, endDate),
+            leetcode: getRatingAtOrBefore(leetcodeRows, endDate),
+        }
+    })
 
     // =====================================================
     // MONTHLY
@@ -382,23 +324,11 @@ const getMonthRange = (
     offset = 0
 ) => {
 
-    const now = new Date()
-
-    const start = new Date(
-        now.getFullYear(),
-        now.getMonth() + offset,
-        1
-    )
-
-    const end = new Date(
-        now.getFullYear(),
-        now.getMonth() + offset + 1,
-        0,
-        23,
-        59,
-        59,
-        999
-    )
+    const [year, month] = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit"
+    }).formatToParts(new Date()).filter(p => p.type !== "literal").reduce((a,p) => { a[p.type === "year" ? 0 : 1] = Number(p.value); return a }, [])
+    const start = new Date(Date.UTC(year, month - 1 + offset, 1) - 19800000)
+    const end = new Date(Date.UTC(year, month + offset, 1) - 19800001)
 
     return {
         start,
@@ -417,7 +347,7 @@ const isBetween = (
     end
 ) => {
 
-    const value = new Date(date)
+    const value = new Date(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T00:00:00+05:30` : date)
 
     return (
         value >= start &&
@@ -1021,14 +951,21 @@ const getAnalyticsSummary = async (
     let previousMonthProblems = 0
 
 
-    // LeetCode + GFG
+    // LeetCode: known first-solved timestamps, not submission counts.
+    if ((accounts || []).some(a => a.platform === "LEETCODE")) {
+        for (const [range, add] of [[currentMonth, n => currentMonthProblems += n], [previousMonth, n => previousMonthProblems += n]]) {
+            const { count, error } = await supabase.from("cs_lc_library")
+                .select("slug", { count: "exact", head: true }).eq("user_id", userId)
+                .gte("first_solved_at", range.start.toISOString()).lte("first_solved_at", range.end.toISOString())
+            if (error) throw new Error(`Failed to count LeetCode solves: ${error.message}`)
+            add(count || 0)
+        }
+    }
+    // GFG daily solved counts
     for (const row of activity) {
 
         if (
-            row.platform !==
-            "LEETCODE" &&
-            row.platform !==
-            "GFG"
+            row.platform !== "GFG"
         ) {
             continue
         }
@@ -1188,6 +1125,10 @@ const getAnalyticsSummary = async (
     // FINAL RESPONSE
     // =====================================================
 
+    const lcRows = ratingHistory.filter(row => row.platform === "LEETCODE")
+    const lcCurrent = getRatingAtOrBefore(lcRows, currentMonth.end)
+    const lcPrevious = getRatingAtOrBefore(lcRows, previousMonth.end)
+
     return {
 
         summary: {
@@ -1253,6 +1194,7 @@ const getAnalyticsSummary = async (
             },
 
 
+            leetcodeRating: { current: lcCurrent, previous: lcPrevious, change: lcCurrent != null && lcPrevious != null ? Math.round(lcCurrent - lcPrevious) : null },
             codeforcesRating: {
                 current:
                     currentMonthCodeforcesRating,
