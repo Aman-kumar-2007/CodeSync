@@ -19,7 +19,10 @@ import Leaderboard from "./components/Leaderboard"
 import StudentProfile from "./components/StudentProfile"
 import Contests from "./components/Contests"
 import Analytics from "./components/Analytics"
-import Settings from "./components/Settings"
+import Settings, {
+    applyAccent,
+    applyTheme
+} from "./components/Settings"
 import Notifications from "./components/Notifications"
 import PublicStudentProfile from "./components/PublicStudentProfile"
 
@@ -29,6 +32,15 @@ import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
 
 const API_BASE_URL = "https://codesync-su2x.onrender.com"
+
+applyTheme(
+    localStorage.getItem("codesync-theme") || "light"
+)
+
+applyAccent(
+    localStorage.getItem("codesync-accent") || "purple"
+)
+
 
 function App() {
     const [currentPage, setCurrentPage] = useState(() =>

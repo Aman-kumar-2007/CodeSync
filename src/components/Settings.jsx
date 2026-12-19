@@ -1163,7 +1163,7 @@ function LogoutModal({ profile, onCancel, onConfirm }) {
 /* THEME HELPERS                                                 */
 /* ============================================================= */
 
-function applyAccent(accentId) {
+export function applyAccent(accentId) {
     const selected =
         ACCENT_COLORS.find(
             (color) => color.id === accentId
@@ -1202,7 +1202,7 @@ function applyAccent(accentId) {
 }
 
 
-function applyTheme(theme) {
+export function applyTheme(theme) {
     const root =
         document.documentElement
 
