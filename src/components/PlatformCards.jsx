@@ -1,3 +1,4 @@
+import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import {
     Code2,
     Trophy,
@@ -5,24 +6,22 @@ import {
     ExternalLink,
 } from "lucide-react"
 
-function PlatformCards({ profile }) {
-    const platforms = profile?.platforms || {}
-
-    const leetcode =
-        platforms.leetcode ||
-        platforms.LEETCODE ||
-        {}
-
-    const codeforces =
-        platforms.codeforces ||
-        platforms.CODEFORCES ||
-        {}
-
-    const github =
-        platforms.github ||
-        platforms.GITHUB ||
-        {}
-
+function PlatformCards({ profile, onConnect }) {
+    const platforms = connectedPlatforms(profile?.platforms)
+    const leetcode = platforms.LEETCODE || {}
+    const codeforces = platforms.CODEFORCES || {}
+    const github = platforms.GITHUB || {}
+    const gfg = platforms.GFG || {}
+    const count = Object.keys(platforms).length
+    if (!count) return (
+        <section className="px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
+            <div className="rounded-2xl border border-border bg-card p-6">
+                <h3 className="font-semibold">Connect a coding platform</h3>
+                <p className="mt-1 text-sm text-muted-foreground">Connect your accounts to track coding progress.</p>
+                <button type="button" onClick={onConnect} className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Connect platforms</button>
+            </div>
+        </section>
+    )
     const easy =
         leetcode.easySolved ??
         leetcode.easy_solved ??
@@ -63,15 +62,16 @@ function PlatformCards({ profile }) {
 
     return (
         <section className="px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
-            <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className={`grid min-w-0 grid-cols-1 gap-4 ${platformGrid(count)}`}>
 
                 {/* ================================================= */}
                 {/* LEETCODE                                         */}
                 {/* ================================================= */}
 
+                {platforms.LEETCODE && (
                 <div className="min-h-[230px] min-w-0 rounded-2xl border border-[#f59e0b]/30 bg-card p-4 sm:p-5">
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
 
                         <div className="flex items-center gap-3">
 
@@ -92,11 +92,11 @@ function PlatformCards({ profile }) {
                             type="button"
                             onClick={() =>
                                 openProfile(
-                                    leetcode.profileUrl
+                                    profileUrl("LEETCODE", leetcode)
                                 )
                             }
                             disabled={
-                                !leetcode.profileUrl
+                                !profileUrl("LEETCODE", leetcode)
                             }
                             className="flex items-center gap-1.5 text-sm font-semibold text-[#c084fc] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -189,15 +189,16 @@ function PlatformCards({ profile }) {
 
                     </div>
 
-                </div>
+                </div>)}
 
                 {/* ================================================= */}
                 {/* CODEFORCES                                       */}
                 {/* ================================================= */}
 
+                {platforms.CODEFORCES && (
                 <div className="min-h-[230px] min-w-0 rounded-2xl border border-[#2196f3]/30 bg-card p-4 sm:p-5">
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
 
                         <div className="flex items-center gap-3">
 
@@ -218,11 +219,11 @@ function PlatformCards({ profile }) {
                             type="button"
                             onClick={() =>
                                 openProfile(
-                                    codeforces.profileUrl
+                                    profileUrl("CODEFORCES", codeforces)
                                 )
                             }
                             disabled={
-                                !codeforces.profileUrl
+                                !profileUrl("CODEFORCES", codeforces)
                             }
                             className="flex items-center gap-1.5 text-sm font-semibold text-[#2196f3] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -300,15 +301,16 @@ function PlatformCards({ profile }) {
 
                     </div>
 
-                </div>
+                </div>)}
 
                 {/* ================================================= */}
                 {/* GITHUB                                            */}
                 {/* ================================================= */}
 
+                {platforms.GITHUB && (
                 <div className="min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
 
                         <div className="flex items-center gap-3">
 
@@ -329,11 +331,11 @@ function PlatformCards({ profile }) {
                             type="button"
                             onClick={() =>
                                 openProfile(
-                                    github.profileUrl
+                                    profileUrl("GITHUB", github)
                                 )
                             }
                             disabled={
-                                !github.profileUrl
+                                !profileUrl("GITHUB", github)
                             }
                             className="flex items-center gap-1.5 text-sm font-semibold text-emerald-400 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -355,36 +357,32 @@ function PlatformCards({ profile }) {
                             </p>
                         </div>
 
-                        {/* Repository chart and count */}
-                        <div className="min-w-0 w-full">
-                            <div className="flex h-[80px] w-full items-end gap-1 overflow-hidden sm:max-w-full">
-
-                                {[
-                                    18, 28, 42, 35, 55,
-                                    48, 62, 51, 44, 58,
-                                    68, 52, 72, 60, 78,
-                                    65, 82, 57, 70, 88,
-                                ].map((height, index) => (
-                                    <div
-                                        key={index}
-                                        className="min-w-0 flex-1 rounded-t-sm bg-emerald-500/80"
-                                        style={{ height: `${height}%` }}
-                                    />
-                                ))}
-
-                            </div>
-
-                            <p className="mt-4 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm text-muted-foreground sm:text-base">
-                                <span>Total Repositories</span>
-                                <span className="font-mono font-bold text-foreground">
-                                    {github.repositories ?? 0}
-                                </span>
-                            </p>
+                        <div className="min-w-0 rounded-xl border border-border bg-muted/25 p-4">
+                            <p className="font-mono text-3xl font-bold">{github.repositories ?? 0}</p>
+                            <p className="mt-2 text-sm text-muted-foreground">Total Repositories</p>
                         </div>
 
                     </div>
 
-                </div>
+                </div>)}
+
+                {platforms.GFG && (
+                    <div className="min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500"><Code2 size={24}/></div>
+                                <h3 className="text-lg font-bold text-emerald-500">GeeksforGeeks</h3>
+                            </div>
+                            <button type="button" onClick={() => openProfile(profileUrl("GFG", gfg))} className="flex items-center gap-1.5 text-sm font-semibold text-emerald-500">View Profile <ExternalLink size={15}/></button>
+                        </div>
+                        <div className="mt-6 flex flex-wrap items-center justify-between gap-5">
+                            <div><p className="font-mono text-5xl font-bold">{gfg.solved ?? 0}</p><p className="mt-2 text-sm text-muted-foreground">Problems Solved</p></div>
+                            <div className="grid min-w-[140px] grid-cols-2 gap-3 sm:flex-1">
+                                {["basic","easy","medium","hard"].map(d => <div key={d} className="rounded-lg bg-muted/30 p-2"><p className="text-xs capitalize text-muted-foreground">{d}</p><p className="font-mono font-semibold">{gfg[d+"Solved"] ?? 0}</p></div>)}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
             </div>
         </section>

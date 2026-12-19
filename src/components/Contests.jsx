@@ -1,3 +1,4 @@
+import { connectedPlatforms } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
 import { getCachedData, setCachedData } from "../utils/pageCache"
@@ -739,9 +740,9 @@ function SelectedDateContests({
    MAIN PAGE
    ========================================================= */
 
-function Contests() {
+function Contests({ connectedAccounts = null }) {
     const [searchQuery, setSearchQuery] = useState("")
-    const [selectedPlatform, setSelectedPlatform] =
+    const [preferredPlatform, setSelectedPlatform] =
         useState("All Platforms")
 
     const [selectedView, setSelectedView] =
@@ -758,6 +759,16 @@ function Contests() {
 
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState("")
+
+    const accounts = connectedPlatforms(connectedAccounts)
+    const historyPlatforms = connectedAccounts === null
+        ? [...new Set(pastContests.map(c => c.platform))]
+        : [accounts.LEETCODE && "LeetCode", accounts.CODEFORCES && "Codeforces"].filter(Boolean)
+    const visibleOptions = selectedView === "Upcoming" ? platformOptions :
+        platformOptions.filter(p => p.label === "All Platforms" ? historyPlatforms.length > 1 : historyPlatforms.includes(p.label))
+    const selectedPlatform = visibleOptions.some(p => p.label === preferredPlatform)
+        ? preferredPlatform : visibleOptions[0]?.label || "All Platforms"
+    const historyKey = historyPlatforms.join(",")
 
     useEffect(() => {
         let cancelled = false
@@ -899,8 +910,9 @@ function Contests() {
     const filteredPastContests = useMemo(() => {
         return pastContests.filter((contest) => {
             const matchesPlatform =
-                selectedPlatform === "All Platforms" ||
-                contest.platform === selectedPlatform
+                historyPlatforms.includes(contest.platform) && (
+                    selectedPlatform === "All Platforms" ||
+                    contest.platform === selectedPlatform)
 
             const matchesSearch =
                 contest.name
@@ -909,22 +921,18 @@ function Contests() {
 
             return matchesPlatform && matchesSearch
         })
-    }, [pastContests, selectedPlatform, searchQuery])
+    }, [pastContests, selectedPlatform, searchQuery, historyKey])
 
-    const pastStats = useMemo(() => {
-        if (filteredPastContests.length === 0) {
-            return {
-                total: 0,
-                currentRating: null,
-            }
-        }
-
-        return {
-            total: filteredPastContests.length,
-            currentRating:
-                filteredPastContests[0]?.rating ?? null,
-        }
-    }, [filteredPastContests])
+    const scopedHistory = pastContests.filter(c => historyPlatforms.includes(c.platform) &&
+        (selectedPlatform === "All Platforms" || c.platform === selectedPlatform))
+    const ratingPlatforms = historyPlatforms.filter(name => selectedPlatform === "All Platforms" || selectedPlatform === name)
+    const pastStats = { total: scopedHistory.length }
+    const ratings = ratingPlatforms.map(name => {
+        const account = name === "LeetCode" ? accounts.LEETCODE : accounts.CODEFORCES
+        const recent = scopedHistory.filter(c => c.platform === name && c.rating != null)
+            .sort((a,b) => (b.date + b.time).localeCompare(a.date + a.time))[0]
+        return { name, rating: account?.rating ?? recent?.rating ?? null }
+    })
 
 
     if (loading) {
@@ -1033,7 +1041,7 @@ function Contests() {
 
             <div className="mb-5 flex flex-col justify-between gap-3 md:flex-row md:items-center">
                 <div className="flex flex-wrap items-center gap-2">
-                    {platformOptions.map((platform) => {
+                    {visibleOptions.map((platform) => {
                         const Icon = platform.icon
                         const active =
                             selectedPlatform === platform.label
@@ -1067,9 +1075,11 @@ function Contests() {
                         return (
                             <button
                                 key={view}
-                                onClick={() =>
+                                onClick={() => {
                                     setSelectedView(view)
-                                }
+                                    setSelectedPlatform("All Platforms")
+                                    setSelectedDate(null)
+                                }}
                                 className={`rounded-md px-4 py-1.5 text-xs font-medium transition-all duration-200 ${active
                                     ? "bg-primary text-primary-foreground shadow-sm"
                                     : "text-muted-foreground hover:text-foreground"
@@ -1178,7 +1188,7 @@ function Contests() {
             ) : (
                 <div>
                     {/* Past Header */}
-                    <div className="mb-5 flex items-end justify-between">
+                    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
                         <div>
                             <div className="flex items-center gap-2">
                                 <div className="h-5 w-1 rounded-full bg-primary" />
@@ -1210,7 +1220,7 @@ function Contests() {
                     </div>
 
                     {/* Performance Stats */}
-                    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {historyPlatforms.length > 0 && <div className={`mb-5 grid grid-cols-1 gap-3 ${ratings.length === 2 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                         {/* Contests */}
                         <div className="rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/30">
                             <div className="flex items-center justify-between">
@@ -1233,31 +1243,24 @@ function Contests() {
                             </p>
                         </div>
 
-                        {/* Current Rating */}
-                        <div className="rounded-xl border border-border bg-card p-4 transition-all hover:border-blue-400/30">
-                            <div className="flex items-center justify-between">
-                                <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                    Current Rating
-                                </span>
-
-                                <BarChart3
-                                    size={14}
-                                    className="text-blue-400"
-                                />
+                        {ratings.map(({name, rating}) => (
+                            <div key={name} className="rounded-xl border border-border bg-card p-4">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">{name} Rating</span>
+                                    <BarChart3 size={14} className={name === "LeetCode" ? "text-orange-400" : "text-blue-400"}/>
+                                </div>
+                                <p className="mt-2 font-mono text-xl font-bold">{rating == null ? "—" : Math.round(rating)}</p>
+                                <p className="mt-1 text-[9px] text-muted-foreground">{rating == null ? "Not rated yet" : "Current contest rating"}</p>
                             </div>
+                        ))}
+                    </div>}
 
-                            <p className="mt-2 font-mono text-xl font-bold">
-                                {pastStats.currentRating ?? "—"}
-                            </p>
-
-                            <p className="mt-1 text-[9px] text-muted-foreground">
-                                Current contest rating
-                            </p>
-                        </div>
-                    </div>
+                    {!filteredPastContests.length && <div className="mb-4 rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+                        {!historyPlatforms.length ? "Connect LeetCode or Codeforces from your profile to track contest history." : searchQuery ? "No contests match your search." : "No contest history yet."}
+                    </div>}
 
                     {/* Past Contest Table */}
-                    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                    {filteredPastContests.length > 0 && <div className="overflow-hidden rounded-2xl border border-border bg-card">
                         {/* Table Header */}
                         <div className="hidden grid-cols-[minmax(0,1.7fr)_120px_120px_130px_90px] items-center border-b border-border bg-secondary/30 px-5 py-3 lg:grid">
                             <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1448,7 +1451,7 @@ function Contests() {
                                 <ChevronRight size={16} />
                             </button>
                         </div>
-                    </div>
+                    </div>}
                 </div>
             )}
         </section>

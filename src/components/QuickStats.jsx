@@ -1,44 +1,20 @@
+import { connectedPlatforms } from "../utils/platforms"
 import {
     Code2,
     Trophy,
     Flame,
     Medal,
-    CalendarDays,
+    GitBranch,
 } from "lucide-react"
 
 function QuickStats({ profile }) {
-    const platforms = profile?.platforms || {}
-
-    const problemsSolved =
-        profile?.solved ?? 0
-
-    const currentStreak =
-        profile?.currentStreak ?? 0
-
-    const rank =
-        profile?.rank ?? null
-
-    const cfRating =
-        platforms.CODEFORCES?.rating ?? null
-
-    const activeDays = new Set(
-        (profile?.activity || [])
-            .filter((item) => {
-                return (
-                    (item.problemCount ?? 0) > 0 ||
-                    (item.submissionCount ?? 0) > 0 ||
-                    (item.contributionCount ?? 0) > 0
-                )
-            })
-            .map((item) => item.activityDate)
-    ).size
-
+    const platforms = connectedPlatforms(profile?.platforms)
+    const hasCoding = Boolean(platforms.LEETCODE || platforms.CODEFORCES || platforms.GFG)
+    const problemsSolved = profile?.solved ?? 0
+    const currentStreak = profile?.currentStreak ?? 0
+    const rank = profile?.rank ?? null
     const stats = [
-        {
-            label: "Problems Solved",
-            value: problemsSolved,
-            icon: Code2,
-        },
+        ...(hasCoding ? [{ label: "Problems Solved", value: problemsSolved, icon: Code2 }] : []),
         {
             label: "Streak",
             value: `${currentStreak}d`,
@@ -49,11 +25,12 @@ function QuickStats({ profile }) {
             value: rank ? `#${rank}` : "—",
             icon: Medal,
         },
-        {
-            label: "CF Rating",
-            value: cfRating ?? "—",
-            icon: Trophy,
-        },
+        ...(platforms.CODEFORCES
+            ? [{ label: "CF Rating", value: platforms.CODEFORCES.rating ?? "—", icon: Trophy }]
+            : platforms.LEETCODE
+                ? [{ label: "LC Rating", value: platforms.LEETCODE.rating == null ? "—" : Math.round(platforms.LEETCODE.rating), icon: Trophy }]
+                : []),
+        ...(!hasCoding && platforms.GITHUB ? [{ label: "Contributions", value: platforms.GITHUB.contributions ?? 0, icon: GitBranch }] : []),
     ]
 
     return (

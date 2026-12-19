@@ -1,3 +1,4 @@
+import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import {
     useEffect,
     useState,
@@ -28,7 +29,7 @@ import {
 } from "lucide-react"
 
 import { supabase } from "../lib/supabase"
-import { getCachedData, setCachedData } from "../utils/pageCache"
+import { getCachedData, setCachedData, clearCachedData } from "../utils/pageCache"
 
 
 const API_BASE_URL = "https://codesync-su2x.onrender.com"
@@ -106,7 +107,7 @@ function ProfileLoading() {
 /* MAIN COMPONENT                                                */
 /* ============================================================= */
 
-function StudentProfile() {
+function StudentProfile({ onPlatformsChanged }) {
 
     const [profile, setProfile] = useState(null)
 
@@ -160,7 +161,7 @@ function StudentProfile() {
     /* FETCH PROFILE                                             */
     /* ========================================================= */
 
-    const fetchProfile = async () => {
+    const fetchProfile = async (platformChanged = false) => {
 
         // Show cached profile immediately, then refresh in background.
         let cached = null
@@ -177,10 +178,14 @@ function StudentProfile() {
             }
 
             const cacheKey = `student_profile_${session.user.id}`
-            cached = getCachedData(
-                cacheKey,
-                10 * 60 * 1000
-            )
+            if (platformChanged) {
+                clearCachedData(cacheKey)
+                clearCachedData("analytics")
+                clearCachedData(`contests_${session.user.id}`)
+                clearCachedData("leaderboard")
+                clearCachedData(`leaderboard_${session.user.id}`)
+            }
+            cached = platformChanged ? null : getCachedData(cacheKey, 10 * 60 * 1000)
 
             if (cached) {
                 setProfile(cached.profile || null)
@@ -195,7 +200,7 @@ function StudentProfile() {
                 )
                 setLoading(false)
             } else {
-                setLoading(true)
+                if (!platformChanged) setLoading(true)
             }
 
             setError("")
@@ -254,6 +259,7 @@ function StudentProfile() {
                 social,
                 email,
             })
+            if (platformChanged) onPlatformsChanged?.(normalizedProfile)
 
         } catch (error) {
             console.error(
@@ -721,7 +727,7 @@ function StudentProfile() {
                 )
             }
 
-            await fetchProfile()
+            await fetchProfile(true)
         } catch (error) {
             console.error("Platform disconnect error:", error)
             setError(error.message || "Failed to disconnect platform.")
@@ -775,7 +781,7 @@ function StudentProfile() {
                 const timer = setInterval(async () => {
                     if (popup.closed || Date.now() - startedAt > 120000) {
                         clearInterval(timer)
-                        await fetchProfile()
+                        await fetchProfile(true)
                         return
                     }
 
@@ -793,13 +799,10 @@ function StudentProfile() {
                         const github =
                             profileResult?.data?.platforms?.GITHUB
 
-                        if (github?.username) {
+                        if (github?.username && !profile?.platforms?.GITHUB?.username) {
                             clearInterval(timer)
                             if (!popup.closed) popup.close()
-                            setProfile((prev) => ({
-                                ...prev,
-                                platforms: profileResult.data.platforms || {},
-                            }))
+                            await fetchProfile(true)
                         }
                     } catch {
                         // Keep polling until timeout or popup close.
@@ -902,8 +905,10 @@ function StudentProfile() {
                 )
             }
 
-            closePlatformModal()
-            await fetchProfile()
+            setPlatformModal(null)
+            setPlatformUsername("")
+            setPlatformVerification(null)
+            await fetchProfile(true)
         } catch (error) {
             console.error("Platform verification error:", error)
             setError(error.message || "Verification failed.")
@@ -1238,6 +1243,10 @@ function StudentProfile() {
     ]
 
 
+    const accounts = connectedPlatforms(profile.platforms)
+    const connectedConfig = platformConfig.filter(p => accounts[p.id])
+    const unconnectedConfig = platformConfig.filter(p => !accounts[p.id])
+
     const socialPlatforms = [
         {
             id: "LINKEDIN",
@@ -1559,54 +1568,34 @@ function StudentProfile() {
                     />
 
 
-                    <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
-                        {platformConfig.map(
-                            (platform) => {
-
-                                const Icon =
-                                    platform.icon
-
-
-                                const platformKey =
-                                    normalizePlatform(
-                                        platform.id
-                                    )
-
-
-                                const account =
-                                    profile.platforms?.[
-                                    platformKey
-                                    ]
-
-
-                                return (
-                                    <CodingAccountCard
-                                        key={
-                                            platform.id
-                                        }
-                                        platform={
-                                            platform
-                                        }
-                                        account={
-                                            account
-                                        }
-                                        Icon={
-                                            Icon
-                                        }
-                                        onConnect={() =>
-                                            handlePlatformConnect(platform)
-                                        }
-                                        onDisconnect={() =>
-                                            handlePlatformDisconnect(platform.id)
-                                        }
-                                        platformAction={platformAction}
-                                    />
-                                )
-                            }
-                        )}
-
+                    <div className={`mt-6 grid grid-cols-1 gap-4 ${platformGrid(connectedConfig.length)}`}>
+                        {connectedConfig.map(platform => (
+                            <CodingAccountCard
+                                key={platform.id}
+                                platform={platform}
+                                account={accounts[platform.id]}
+                                Icon={platform.icon}
+                                onConnect={() => handlePlatformConnect(platform)}
+                                onDisconnect={() => handlePlatformDisconnect(platform.id)}
+                                platformAction={platformAction}
+                            />
+                        ))}
+                        {!connectedConfig.length && <p className="text-sm text-muted-foreground">No coding accounts connected yet.</p>}
                     </div>
+                    {unconnectedConfig.length > 0 && (
+                        <div className="mt-6 border-t border-border pt-4">
+                            <h3 className="mb-3 text-sm font-semibold">Connect more platforms</h3>
+                            <div className="flex flex-wrap gap-2">
+                                {unconnectedConfig.map(platform => (
+                                    <button type="button" key={platform.id} onClick={() => handlePlatformConnect(platform)}
+                                        className="flex items-center gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-sm transition hover:border-primary/40">
+                                        <platform.icon size={16} className={platform.iconClass}/>
+                                        {platform.name}<Link2 size={14} className="text-muted-foreground"/>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                 </section>
 
@@ -2429,7 +2418,7 @@ function CodingAccountCard({
     const connected = Boolean(account?.username)
 
     return (
-        <div className="rounded-xl border border-border bg-[#0d131f] p-5 transition-all duration-200 hover:border-primary/25">
+        <div className="rounded-xl border border-border bg-card p-5 transition-all duration-200 hover:border-primary/25">
             <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
                     <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${platform.bgClass} ${platform.iconClass}`}>
@@ -2456,7 +2445,7 @@ function CodingAccountCard({
                             @{account.username}
                         </span>
                         <a
-                            href={account.profileUrl || platform.buildUrl(account.username)}
+                            href={profileUrl(platform.id, account)}
                             target="_blank"
                             rel="noreferrer"
                             className="text-muted-foreground transition-colors hover:text-foreground"
@@ -2466,7 +2455,7 @@ function CodingAccountCard({
                         </a>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-2 gap-2">
+                    <div className={`mt-4 grid gap-2 ${platform.id === "GITHUB" || account.rating != null ? "grid-cols-2" : "grid-cols-1"}`}>
                         <div className="rounded-lg border border-border bg-secondary/40 p-2.5">
                             <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
                                 {platform.id === "GITHUB" ? "Contributions" : "Solved"}
@@ -2476,7 +2465,12 @@ function CodingAccountCard({
                             </p>
                         </div>
 
-                        {account.rating !== null && account.rating !== undefined && (
+                        {platform.id === "GITHUB" ? (
+                            <div className="rounded-lg border border-border bg-secondary/40 p-2.5">
+                                <p className="text-[9px] uppercase tracking-wider text-muted-foreground">Repositories</p>
+                                <p className="mt-1 text-sm font-bold">{account.repositories ?? 0}</p>
+                            </div>
+                        ) : account.rating != null && (
                             <div className="rounded-lg border border-border bg-secondary/40 p-2.5">
                                 <p className="text-[9px] uppercase tracking-wider text-muted-foreground">Rating</p>
                                 <p className="mt-1 text-sm font-bold">{account.rating}</p>

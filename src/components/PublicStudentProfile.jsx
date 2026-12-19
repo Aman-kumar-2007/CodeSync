@@ -1,3 +1,4 @@
+import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router"
 
@@ -166,7 +167,7 @@ const PublicStudentProfile = () => {
         student.streak || {}
 
     const platforms =
-        student.platforms || {}
+        connectedPlatforms(student.platforms)
 
     const social =
         student.social || {}
@@ -244,7 +245,7 @@ const PublicStudentProfile = () => {
                 "—",
 
             profileUrl:
-                leetcode.profileUrl,
+                profileUrl("LEETCODE", leetcode),
 
             icon: Code2,
 
@@ -275,7 +276,7 @@ const PublicStudentProfile = () => {
                 "—",
 
             profileUrl:
-                codeforces.profileUrl,
+                profileUrl("CODEFORCES", codeforces),
 
             icon: Hash,
 
@@ -299,13 +300,13 @@ const PublicStudentProfile = () => {
                 gfg.solved || 0,
 
             secondaryLabel:
-                "Problems",
+                "Easy",
 
             secondaryValue:
-                gfg.solved || 0,
+                gfg.easySolved || 0,
 
             profileUrl:
-                gfg.profileUrl,
+                profileUrl("GFG", gfg),
 
             icon: GraduationCap,
 
@@ -335,7 +336,7 @@ const PublicStudentProfile = () => {
                 github.contributions || 0,
 
             profileUrl:
-                github.profileUrl,
+                profileUrl("GITHUB", github),
 
             icon: Code2,
 
@@ -348,7 +349,7 @@ const PublicStudentProfile = () => {
             border:
                 "border-purple-500/20",
         },
-    ]
+    ].filter(platform => Boolean(platform.username))
 
 
     // =====================================================
@@ -720,8 +721,9 @@ const PublicStudentProfile = () => {
                     />
 
 
-                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className={`grid grid-cols-1 gap-4 ${platformGrid(platformCards.length)}`}>
 
+                        {!platformCards.length && <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">No connected coding platforms.</p>}
                         {platformCards.map(
                             (platform) => {
 
@@ -771,7 +773,7 @@ const PublicStudentProfile = () => {
                                                                 "noopener,noreferrer"
                                                             )
                                                         }
-                                                        className="rounded-lg p-2 text-[var(--muted-foreground)] opacity-0 transition-all group-hover:opacity-100 hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
+                                                        className="rounded-lg p-2 text-[var(--muted-foreground)] transition-all hover:bg-[var(--secondary)] hover:text-[var(--foreground)]"
                                                         title={`Open ${platform.name}`}
                                                     >
 
@@ -849,6 +851,7 @@ const PublicStudentProfile = () => {
 
                     <CodingHeatmap
                         activityData={student.activity || []}
+                        connectedAccounts={platforms}
                     />
 
                 </section>

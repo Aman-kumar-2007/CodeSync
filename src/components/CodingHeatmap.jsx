@@ -1,3 +1,4 @@
+import { connectedPlatforms, heatmapOptions } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
 import { Activity, ChevronDown } from "lucide-react"
@@ -55,9 +56,12 @@ function getGithubDisplayRange(activityData, today) {
 function CodingHeatmap({
     activityData: externalActivityData = null,
     loading: externalLoading = false,
+    connectedAccounts = null,
 }) {
-    const [selectedPlatform, setSelectedPlatform] =
-        useState("All Platforms")
+    const [preferredPlatform, setSelectedPlatform] = useState("All Platforms")
+    const options = useMemo(() => connectedAccounts === null ? platforms : heatmapOptions(connectedAccounts), [connectedAccounts])
+    const accounts = useMemo(() => connectedPlatforms(connectedAccounts), [connectedAccounts])
+    const selectedPlatform = options.includes(preferredPlatform) ? preferredPlatform : (options[0] || "All Platforms")
 
     const [isOpen, setIsOpen] = useState(false)
     const [hoveredDay, setHoveredDay] = useState(null)
@@ -158,7 +162,8 @@ function CodingHeatmap({
             }
 
             if (selectedPlatform === "All Platforms") {
-                return activity.total || 0
+                return connectedAccounts === null ? activity.total || 0 :
+                    ["LEETCODE", "CODEFORCES", "GFG"].reduce((sum, key) => sum + (accounts[key] ? Number(activity[key] || 0) : 0), 0)
             }
 
             const platformKey = {
@@ -248,7 +253,7 @@ function CodingHeatmap({
         }
 
         return result
-    }, [activityData, selectedPlatform])
+    }, [activityData, selectedPlatform, accounts, connectedAccounts])
 
 
 
@@ -284,15 +289,17 @@ function CodingHeatmap({
                                 ? "Activity"
                                 : "Submissions",
         }
-    }, [months])
+    }, [months, selectedPlatform])
 
     const formatDate = (date) => {
-        return date.toLocaleDateString("en-US", {
+        return date.toLocaleDateString("en-IN", {
             month: "short",
             day: "numeric",
             year: "numeric",
         })
     }
+
+    if (!options.length) return null
 
     return (
         <section className="min-w-0 px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
@@ -311,12 +318,12 @@ function CodingHeatmap({
                     </div>
 
                     <p className="mt-1 text-xs text-muted-foreground">
-                        Your activity across coding and development platforms.
+                        Activity across connected platforms.
                     </p>
                 </div>
 
                 {/* Dropdown */}
-                <div className="relative">
+                {options.length > 1 ? <div className="relative">
                     <button
                         onClick={() =>
                             setIsOpen(!isOpen)
@@ -338,7 +345,7 @@ function CodingHeatmap({
 
                     {isOpen && (
                         <div className="absolute right-0 top-full z-50 mt-2 w-[165px] overflow-hidden rounded-lg border border-border bg-card p-1 shadow-xl">
-                            {platforms.map(
+                            {options.map(
                                 (platform) => (
                                     <button
                                         key={platform}
@@ -362,7 +369,7 @@ function CodingHeatmap({
                             )}
                         </div>
                     )}
-                </div>
+                </div> : <span className="text-xs font-medium text-muted-foreground">{selectedPlatform}</span>}
             </div>
 
             {/* Card */}

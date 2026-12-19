@@ -1,3 +1,4 @@
+import { connectedPlatforms, profileUrl } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
 import {
@@ -535,7 +536,7 @@ function PlatformBreakdown({ platforms }) {
             icon: Code2,
             color: "#22c55e",
         },
-    ].filter(p => platformMap.has(p.key))
+    ].filter(p => connectedPlatforms(platforms)[p.key])
 
     return (
         <div className="lg:col-span-3">
@@ -554,17 +555,11 @@ function PlatformBreakdown({ platforms }) {
             </div>
 
             <div className={`grid grid-cols-1 gap-4 ${platformData.length > 1 ? "md:grid-cols-2" : ""}`}>
-                {!platformData.length && <p className="text-sm text-muted-foreground">No connected platform data yet.</p>}
+                {!platformData.length && <p className="text-sm text-muted-foreground">Connect a coding platform from your profile to view analytics.</p>}
                 {platformData.map((platform) => {
                     const Icon = platform.icon
                     const data = platformMap.get(platform.key)
-                    const username = encodeURIComponent(data?.username || "")
-                    const profileUrl = username && ({
-                        LEETCODE: `https://leetcode.com/u/${username}/`,
-                        CODEFORCES: `https://codeforces.com/profile/${username}`,
-                        GITHUB: `https://github.com/${username}`,
-                        GFG: `https://www.geeksforgeeks.org/user/${username}/`,
-                    })[platform.key]
+                    const url = profileUrl(platform.key, data)
 
                     return (
                         <div
@@ -604,7 +599,7 @@ function PlatformBreakdown({ platforms }) {
                                         </h3>
                                     </div>
 
-                                    {profileUrl && <a href={profileUrl} target="_blank" rel="noopener noreferrer"
+                                    {url && <a href={url} target="_blank" rel="noopener noreferrer"
                                         className="flex items-center gap-1.5 text-xs font-semibold transition-opacity hover:opacity-70"
                                         style={{
                                             color: platform.color,
@@ -996,6 +991,13 @@ function Analytics() {
 
                 const finalAnalytics = {
                     ...analyticsData,
+                    platforms: profileData?.platforms == null ? analyticsData.platforms : Object.entries(connectedPlatforms(profileData.platforms)).map(([platform, account]) => ({
+                        platform, username: account.username, problemsSolved: account.solved,
+                        easySolved: account.easySolved, mediumSolved: account.mediumSolved, hardSolved: account.hardSolved,
+                        basicSolved: account.basicSolved, currentRating: account.rating, maxRating: account.maxRating,
+                        contests: account.contests, contributions: account.contributions, repositories: account.repositories,
+                        ...(analyticsData.platforms || []).find(p => p.platform === platform),
+                    })),
 
                     summary: {
                         ...analyticsData.summary,
@@ -1067,6 +1069,12 @@ function Analytics() {
         )
     }
 
+    const accounts = connectedPlatforms(analytics?.platforms)
+    const hasCoding = Boolean(accounts.LEETCODE || accounts.CODEFORCES || accounts.GFG)
+    const hasRated = Boolean(accounts.LEETCODE || accounts.CODEFORCES)
+    const hasDifficulty = Boolean(accounts.LEETCODE || accounts.GFG)
+    const statCount = 2 + Number(hasCoding) + 2 * Number(hasRated)
+    const statGrid = statCount >= 5 ? "xl:grid-cols-5" : statCount === 3 ? "md:grid-cols-3" : "md:grid-cols-2"
     const codeforcesRating = Number(analytics?.platforms?.find(
         (p) => p.platform === "CODEFORCES"
     )?.currentRating) || 0
@@ -1085,7 +1093,7 @@ function Analytics() {
 
     const ratingChange = analytics?.growth?.[ratingPlatform === "LeetCode" ? "leetcodeRating" : "codeforcesRating"]?.change
     const github = analytics?.platforms?.find(p => p.platform === "GITHUB")
-        ?? (analytics?.githubConnected ? {} : null)
+
 
     return (
         <section className="w-full min-w-0 px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-7">
@@ -1134,30 +1142,30 @@ function Analytics() {
             </div>
 
             {/* Stats */}
-            <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-5">
+            <div className={`mb-5 grid grid-cols-2 gap-3 ${statGrid}`}>
 
                 {/* Problems Solved */}
-                <StatCard
+                {hasCoding && <StatCard
                     icon={Code2}
                     label="Problems Solved"
                     value={
                         analytics?.summary?.totalProblemsSolved ?? 0
                     }
                     iconClass="bg-emerald-500/10 text-emerald-400"
-                />
+                />}
 
                 {/* Contests */}
-                <StatCard
+                {hasRated && <StatCard
                     icon={Trophy}
                     label="Contests"
                     value={
                         analytics?.summary?.totalContests ?? 0
                     }
                     iconClass="bg-amber-500/10 text-amber-400"
-                />
+                />}
 
                 {/* Current Rating */}
-                <StatCard
+                {hasRated && <StatCard
                     icon={BarChart3}
                     label="Current Rating"
                     value={currentRating !== null ? Math.round(currentRating) : "—"}
@@ -1169,7 +1177,7 @@ function Analytics() {
                                 : "Not rated yet"
                     }
                     iconClass="bg-blue-500/10 text-blue-400"
-                />
+                />}
 
                 {/* Global Rank */}
                 <StatCard
@@ -1205,19 +1213,15 @@ function Analytics() {
                 />
             </div>
 
-            <div className="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
-                <DifficultyDistribution
-                    difficultyData={difficultyData}
-                />
+            {hasCoding && (
+                <div className="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
+                    {hasDifficulty && <DifficultyDistribution difficultyData={difficultyData} />}
+                    <ActivityChart activity={analytics?.activity} />
+                    {hasRated && <RatingChart rating={analytics?.rating} platforms={analytics?.platforms} />}
+                    <div className={hasDifficulty && hasRated ? "" : "xl:col-span-2"}><TopicProgress data={analytics?.topicProgress || []} /></div>
+                </div>
+            )}
 
-                <ActivityChart activity={analytics?.activity} />
-
-                <RatingChart rating={analytics?.rating} platforms={analytics?.platforms} />
-
-                <TopicProgress
-                    data={analytics?.topicProgress || []}
-                />
-            </div>
         </section>
     )
 }

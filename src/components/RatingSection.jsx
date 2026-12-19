@@ -1,3 +1,4 @@
+import { connectedPlatforms, platformGrid } from "../utils/platforms"
 import { useMemo } from "react"
 
 import {
@@ -237,6 +238,7 @@ function RatingCard({
 
 function RatingProgress({
     analytics,
+    platforms,
     loading = false,
     error = "",
 }) {
@@ -270,27 +272,16 @@ function RatingProgress({
             }))
         }, [ratingData.monthly])
 
-    const leetcodePlatform =
-        (
-            analytics?.platforms || []
-        ).find(
-            (platform) =>
-                platform.platform ===
-                "LEETCODE"
-        )
-
-    const codeforcesPlatform =
-        (
-            analytics?.platforms || []
-        ).find(
-            (platform) =>
-                platform.platform ===
-                "CODEFORCES"
-        )
+    const accounts = connectedPlatforms(platforms ?? analytics?.platforms)
+    const leetcodePlatform = accounts.LEETCODE && (analytics?.platforms || []).find(p => p.platform === "LEETCODE")
+    const codeforcesPlatform = accounts.CODEFORCES && (analytics?.platforms || []).find(p => p.platform === "CODEFORCES")
+    const count = Number(Boolean(accounts.LEETCODE)) + Number(Boolean(accounts.CODEFORCES))
+    if (!count) return null
+    const grid = `grid grid-cols-1 gap-5 ${platformGrid(count)}`
 
     if (loading) {
         return (
-            <section className="px-8 pt-7">
+            <section className="px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
 
                 <div className="mb-4">
 
@@ -304,9 +295,9 @@ function RatingProgress({
 
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <div className={grid}>
 
-                    {[1, 2].map((item) => (
+                    {Array.from({length: count}, (_, i) => i).map((item) => (
                         <div
                             key={item}
                             className="h-[330px] rounded-2xl border border-border bg-card p-5 animate-pulse"
@@ -353,7 +344,7 @@ function RatingProgress({
 
     if (error) {
         return (
-            <section className="px-8 pt-7">
+            <section className="px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
 
                 <div className="mb-4">
 
@@ -385,7 +376,7 @@ function RatingProgress({
     }
 
     return (
-        <section className="px-8 pt-7">
+        <section className="px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
 
             {/* Section Header */}
             <div className="mb-4">
@@ -410,41 +401,41 @@ function RatingProgress({
             </div>
 
             {/* Rating Cards */}
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className={grid}>
 
-                <RatingCard
+                {accounts.LEETCODE && <RatingCard
                     platform="LeetCode"
                     data={leetcodeData}
                     currentRating={
-                        leetcodePlatform?.currentRating ??
+                        leetcodePlatform?.currentRating ?? accounts.LEETCODE?.rating ??
                         null
                     }
                     maxRating={
-                        leetcodePlatform?.maxRating ??
+                        leetcodePlatform?.maxRating ?? accounts.LEETCODE?.maxRating ??
                         null
                     }
                     color="#f59e0b"
                     icon={
                         <TrendingUp size={20} />
                     }
-                />
+                />}
 
-                <RatingCard
+                {accounts.CODEFORCES && <RatingCard
                     platform="Codeforces"
                     data={codeforcesData}
                     currentRating={
-                        codeforcesPlatform?.currentRating ??
+                        codeforcesPlatform?.currentRating ?? accounts.CODEFORCES?.rating ??
                         null
                     }
                     maxRating={
-                        codeforcesPlatform?.maxRating ??
+                        codeforcesPlatform?.maxRating ?? accounts.CODEFORCES?.maxRating ??
                         null
                     }
                     color="#2196f3"
                     icon={
                         <Trophy size={20} />
                     }
-                />
+                />}
 
             </div>
 
