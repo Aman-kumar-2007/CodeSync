@@ -5,14 +5,14 @@ const { readDailyActivity } = require("./dailyActivity.service")
 // ACTIVITY AGGREGATION
 // =========================================================
 
-const aggregateActivity = (rows = []) => {
+const aggregateActivity = (rows = [], now = new Date()) => {
     const weekly = {}
     const monthly = {}
     const yearly = {}
 
     const todayKey = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
-    }).format(new Date())
+    }).format(now)
 
     const today = new Date(`${todayKey}T00:00:00Z`)
 
@@ -60,9 +60,10 @@ const aggregateActivity = (rows = []) => {
     // =====================================================
 
     for (const row of rows) {
-        const dateKey = row.activity_date
-        const submissions =
-            row.submission_count || 0
+        const dateKey = String(row.activity_date || "").slice(0, 10)
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey > todayKey ||
+            row.platform === "GITHUB") continue
+        const submissions = Number(row.submission_count) || 0
 
         // Weekly
         if (weekly[dateKey]) {
@@ -112,6 +113,7 @@ const aggregateActivity = (rows = []) => {
     const monthlyData = monthOrder.map(
         (label, index) => ({
             label,
+            month: index + 1,
             submissions:
                 monthly[index + 1] || 0,
         })
@@ -156,7 +158,9 @@ const aggregateActivity = (rows = []) => {
         ),
 
         monthly: monthlyData,
-
+        currentMonth: Number(todayKey.slice(5, 7)),
+        currentYear: Number(todayKey.slice(0, 4)),
+        asOf: todayKey,
         yearly: yearlyData,
     }
 }
@@ -167,7 +171,7 @@ const aggregateActivity = (rows = []) => {
 // =========================================================
 
 const aggregateRatingHistory = (
-    rows = []
+    rows = [], now = new Date()
 ) => {
 
     const sortedRows = [...rows].sort(
@@ -190,19 +194,32 @@ const aggregateRatingHistory = (
                 "LEETCODE"
         )
 
-    const now = new Date()
+    const todayKey = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(now)
+    const today = new Date(todayKey + "T00:00:00+05:30")
 
     // =====================================================
     // WEEKLY
     // =====================================================
 
+    // Four consecutive seven-day windows, oldest first, ending today (IST).
+    // Use the actual most recent recorded rating at each cutoff, never
+    // manufacture ratings for weeks before the first contest.
+    const dayMs = 86400000
+    const localDate = value => new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(value)
     const weekly = Array.from({ length: 4 }, (_, i) => {
-        const endDate = new Date(now)
-        endDate.setUTCDate(endDate.getUTCDate() - (3 - i) * 7)
+        const windowEnd = new Date(today.getTime() - (3 - i) * 7 * dayMs)
+        const windowStart = new Date(windowEnd.getTime() - 6 * dayMs)
+        const cutoff = new Date(Math.min(now.getTime(), windowEnd.getTime() + dayMs - 1))
         return {
             label: `Week ${i + 1}`,
-            codeforces: getRatingAtOrBefore(codeforcesRows, endDate),
-            leetcode: getRatingAtOrBefore(leetcodeRows, endDate),
+            startDate: localDate(windowStart),
+            endDate: localDate(windowEnd),
+            codeforces: getRatingAtOrBefore(codeforcesRows, cutoff),
+            leetcode: getRatingAtOrBefore(leetcodeRows, cutoff),
         }
     })
 
@@ -927,9 +944,10 @@ const getAnalyticsSummary = async (
     // AGGREGATED ACTIVITY
     // =====================================================
 
+    const connectedPlatforms = new Set((accounts || []).map(account => account.platform))
     const aggregatedActivity =
         aggregateActivity(
-            activity
+            activity.filter(row => connectedPlatforms.has(row.platform))
         )
 
 
@@ -939,7 +957,7 @@ const getAnalyticsSummary = async (
 
     const aggregatedRating =
         aggregateRatingHistory(
-            ratingHistory
+            ratingHistory.filter(row => connectedPlatforms.has(row.platform))
         )
 
 
@@ -1130,6 +1148,8 @@ const getAnalyticsSummary = async (
     const lcPrevious = getRatingAtOrBefore(lcRows, previousMonth.end)
 
     return {
+        analyticsVersion: 2,
+        githubConnected: connectedPlatforms.has("GITHUB"),
 
         summary: {
             totalProblemsSolved,

@@ -34,6 +34,15 @@ import {
 } from "../utils/pageCache"
 
 const PERIODS = ["Weekly", "Monthly", "Yearly"]
+const MONTHS = ["January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"]
+const currentIndiaMonth = () => Number(new Intl.DateTimeFormat("en", {
+    month: "numeric", timeZone: "Asia/Kolkata"
+}).format(new Date()))
+const isWeeklyRating = rows => Array.isArray(rows) && rows.length === 4 &&
+    rows.every((row, i) => row.label === `Week ${i + 1}`)
+const formatChartDate = date => new Date(date + "T00:00:00Z")
+    .toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })
 
 function AnalyticsLoading() {
     return (
@@ -98,9 +107,11 @@ function StatCard({
                     {value}
                 </p>
 
-                <p className="mt-1 text-[9px] text-emerald-400">
-                    {subtitle}
-                </p>
+                {subtitle && (
+                    <p className="mt-1 text-[9px] text-emerald-400">
+                        {subtitle}
+                    </p>
+                )}
             </div>
         </div>
     )
@@ -163,6 +174,11 @@ function ChartTooltip({ active, payload, label }) {
             <p className="mb-1.5 text-[9px] font-semibold text-slate-300">
                 {label}
             </p>
+            {payload[0]?.payload?.startDate && payload[0]?.payload?.endDate && (
+                <p className="mb-2 text-[9px] text-slate-400">
+                    {formatChartDate(payload[0].payload.startDate)} – {formatChartDate(payload[0].payload.endDate)}
+                </p>
+            )}
 
             {payload.map((item) => (
                 <div
@@ -198,12 +214,16 @@ function ActivityChart({ activity }) {
         return activity[period.toLowerCase()] || []
     }, [activity, period])
 
-    const total = useMemo(() => {
-        return data.reduce(
-            (sum, item) => sum + (Number(item.submissions) || 0),
-            0
-        );
-    }, [data]);
+    const defaultMonth = activity?.currentMonth || currentIndiaMonth()
+    const [chosenMonth, setChosenMonth] = useState(null)
+    const month = chosenMonth ?? defaultMonth
+    const monthly = period === "Monthly"
+    const total = monthly
+        ? Number(data[month - 1]?.submissions) || 0
+        : data.reduce((sum, item) => sum + (Number(item.submissions) || 0), 0)
+    const totalLabel = monthly
+        ? `${MONTHS[month - 1]} submissions`
+        : period === "Weekly" ? "This week" : "Total across years"
 
     return (
         <AnalyticsCard>
@@ -231,7 +251,7 @@ function ActivityChart({ activity }) {
             <div className="mb-4 flex items-end justify-between">
                 <div>
                     <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
-                        Total in selected period
+                        {totalLabel}
                     </p>
 
                     <p className="mt-1 font-mono text-lg font-bold text-emerald-400">
@@ -239,10 +259,23 @@ function ActivityChart({ activity }) {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                    Submissions
-                </div>
+                {monthly ? (
+                    <select
+                        aria-label="Select month"
+                        value={month}
+                        onChange={event => setChosenMonth(Number(event.target.value))}
+                        className="max-w-[135px] rounded-lg border border-border bg-secondary px-2 py-1.5 text-xs text-foreground"
+                    >
+                        {MONTHS.map((name, index) => (
+                            <option key={name} value={index + 1}>{name}</option>
+                        ))}
+                    </select>
+                ) : (
+                    <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        Submissions
+                    </div>
+                )}
             </div>
 
             <div className="h-[270px]">
@@ -293,7 +326,12 @@ function ActivityChart({ activity }) {
                             fill="#34d399"
                             radius={[5, 5, 0, 0]}
                             maxBarSize={30}
-                        />
+                        >
+                            {monthly && data.map((row, index) => (
+                                <Cell key={row.label} fill="#34d399"
+                                    fillOpacity={index + 1 === month ? 1 : 0.45} />
+                            ))}
+                        </Bar>
                     </BarChart>
                 </ResponsiveContainer>
             </div>
@@ -313,8 +351,12 @@ function RatingChart({ rating, platforms }) {
         const selectedData =
             rating[period.toLowerCase()] || []
 
+        // Old API responses contain Mon–Sun. Never display those as weeks.
+        // Only actual four-week history is accepted.
+        if (period === "Weekly" && !isWeeklyRating(selectedData)) return []
         return selectedData
     }, [rating, period])
+    const legacyWeekly = period === "Weekly" && !isWeeklyRating(rating?.weekly)
 
     const hasCF = platforms?.some(p => p.platform === "CODEFORCES") && data.some(p => p.codeforces != null)
     const hasLC = platforms?.some(p => p.platform === "LEETCODE") && data.some(p => p.leetcode != null)
@@ -363,7 +405,9 @@ function RatingChart({ rating, platforms }) {
                 {!hasCF && !hasLC ? (
                     <div className="flex h-full items-center justify-center">
                         <p className="text-sm text-muted-foreground">
-                            No rating data available
+                            {legacyWeekly
+                                ? "Weekly rating history unavailable. Refresh after the backend update."
+                                : "No rating data available"}
                         </p>
                     </div>
                 ) : (
@@ -388,6 +432,7 @@ function RatingChart({ rating, platforms }) {
 
                             <XAxis
                                 dataKey="label"
+                                interval={period === "Weekly" ? 0 : undefined}
                                 tick={{
                                     fill: "#7d8495",
                                     fontSize: 9,
@@ -880,31 +925,29 @@ function Analytics() {
         let cancelled = false
 
         const fetchAnalytics = async () => {
-            const cached = getCachedData(
-                "analytics",
-                10 * 60 * 1000
-            )
-
-            // Show cached data immediately
-            if (cached) {
-                setAnalytics(cached.analytics)
-                setGlobalRank(cached.globalRank)
-                setLoading(false)
-            } else {
-                setLoading(true)
-            }
-
+            let cached = null
             try {
                 setError("")
-
                 const {
                     data: { session },
                 } = await supabase.auth.getSession()
 
-                if (!session?.access_token) {
-                    throw new Error(
-                        "Authentication session not found."
-                    )
+                if (!session?.access_token || !session?.user?.id) {
+                    throw new Error("Authentication session not found.")
+                }
+
+                const stored = getCachedData("analytics", 10 * 60 * 1000)
+                if (stored?.userId === session.user.id &&
+                    stored?.analytics?.analyticsVersion === 2 &&
+                    isWeeklyRating(stored.analytics.rating?.weekly)) {
+                    cached = stored
+                    if (!cancelled) {
+                        setAnalytics(cached.analytics)
+                        setGlobalRank(cached.globalRank)
+                        setLoading(false)
+                    }
+                } else if (!cancelled) {
+                    setLoading(true)
                 }
 
                 const headers = {
@@ -917,12 +960,12 @@ function Analytics() {
                 ] = await Promise.all([
                     fetch(
                         "https://codesync-su2x.onrender.com/api/analytics",
-                        { headers }
+                        { headers, cache: "no-store" }
                     ),
 
                     fetch(
                         "https://codesync-su2x.onrender.com/api/profile/me",
-                        { headers }
+                        { headers, cache: "no-store" }
                     ),
                 ])
 
@@ -976,10 +1019,14 @@ function Analytics() {
                     setGlobalRank(finalGlobalRank)
 
                     // Save fresh data
-                    setCachedData("analytics", {
-                        analytics: finalAnalytics,
-                        globalRank: finalGlobalRank,
-                    })
+                    if (finalAnalytics.analyticsVersion === 2 &&
+                        isWeeklyRating(finalAnalytics.rating?.weekly)) {
+                        setCachedData("analytics", {
+                            userId: session.user.id,
+                            analytics: finalAnalytics,
+                            globalRank: finalGlobalRank,
+                        })
+                    }
                 }
             } catch (error) {
                 console.error(
@@ -1037,6 +1084,8 @@ function Analytics() {
         : leetcodeRating > 0 ? "LeetCode" : null
 
     const ratingChange = analytics?.growth?.[ratingPlatform === "LeetCode" ? "leetcodeRating" : "codeforcesRating"]?.change
+    const github = analytics?.platforms?.find(p => p.platform === "GITHUB")
+        ?? (analytics?.githubConnected ? {} : null)
 
     return (
         <section className="w-full min-w-0 px-4 pb-6 pt-5 sm:px-6 sm:pb-8 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-7">
@@ -1048,7 +1097,7 @@ function Analytics() {
 
                 <div className="absolute bottom-0 left-[35%] h-16 w-16 rounded-full bg-indigo-500/[0.04] blur-2xl" />
 
-                <div className="relative flex items-center justify-between gap-6">
+                <div className="relative flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-3">
                             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
@@ -1071,30 +1120,16 @@ function Analytics() {
                         </div>
                     </div>
 
-                    <div className="hidden items-center gap-6 md:flex">
-                        <div className="text-right">
+                    {github && (
+                        <div className="shrink-0 text-right">
                             <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
-                                Total Problems
+                                GitHub Contributions
                             </p>
-
-                            <p className="font-mono text-lg font-bold">
-                                {analytics?.summary?.totalProblemsSolved ??
-                                    0}
-                            </p>
-                        </div>
-
-                        <div className="h-8 w-px bg-border" />
-
-                        <div className="text-right">
-                            <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
-                                This Month (Recorded)
-                            </p>
-
                             <p className="font-mono text-lg font-bold text-emerald-400">
-                                {analytics?.growth?.problemsSolved?.current ?? 0}
+                                {github.contributions ?? "—"}
                             </p>
                         </div>
-                    </div>
+                    )}
                 </div>
             </div>
 
@@ -1108,11 +1143,6 @@ function Analytics() {
                     value={
                         analytics?.summary?.totalProblemsSolved ?? 0
                     }
-                    subtitle={
-                        analytics?.growth?.problemsSolved
-                            ? `${analytics.growth.problemsSolved.current ?? 0} recorded solves this month`
-                            : "No monthly data"
-                    }
                     iconClass="bg-emerald-500/10 text-emerald-400"
                 />
 
@@ -1122,11 +1152,6 @@ function Analytics() {
                     label="Contests"
                     value={
                         analytics?.summary?.totalContests ?? 0
-                    }
-                    subtitle={
-                        analytics?.growth?.contests
-                            ? `${analytics.growth.contests.current ?? 0} contests this month`
-                            : "No monthly data"
                     }
                     iconClass="bg-amber-500/10 text-amber-400"
                 />
