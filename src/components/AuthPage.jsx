@@ -1,3 +1,4 @@
+import { toast } from "../feedback/store"
 import { useState } from "react"
 import {
     Code2,
@@ -41,7 +42,7 @@ function AuthPage({ onLogin }) {
         const identifier = formData.email.trim()
 
         if (!identifier) {
-            alert("Email or username is required.")
+            toast.warning("Email or username is required.")
             return
         }
 
@@ -61,19 +62,20 @@ function AuthPage({ onLogin }) {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ username: identifier, password }),
                 })
-                if (response.status === 429) return alert("Try again in a minute.")
-                if (response.status === 401) return alert("Invalid username or password.")
+                if (response.status === 429) return toast.warning("Try again in a minute.")
+                if (response.status === 401) return toast.error("Invalid username or password.")
                 if (!response.ok) throw new Error()
                 const tokens = await response.json()
                 if (!tokens.access_token || !tokens.refresh_token) throw new Error()
                 result = await supabase.auth.setSession(tokens)
             }
             if (result.error || !result.data?.session) {
-                return alert("Sign-in failed. Check your credentials and try again.")
+                return toast.error("Sign-in failed. Check your credentials and try again.")
             }
             onLogin?.()
+            toast.success("Signed in successfully.")
         } catch {
-            alert("Sign-in unavailable. Please try again.")
+            toast.error("Sign-in unavailable. Please try again.")
         } finally {
             setSigningIn(false)
         }
@@ -86,6 +88,7 @@ function AuthPage({ onLogin }) {
 
         if (!email || !email.includes("@")) {
             setResetError("Enter the email address linked to your CodeSync account.")
+            toast.error("Enter the email address linked to your CodeSync account.")
             return
         }
 
@@ -99,24 +102,26 @@ function AuthPage({ onLogin }) {
 
             // Avoid revealing whether an account exists for this email.
             setResetMessage("If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.")
+            toast.success("If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.")
         } catch (error) {
 
             setResetError("Could not send the reset email. Please try again.")
+            toast.error("Could not send the reset email. Please try again.")
         } finally {
             setResetSending(false)
         }
     }
 
     const handleGoogleLogin = async () => {
-        const { data, error } = await supabase.auth.signInWithOAuth({
-            provider: "google",
-            options: {
-                redirectTo: window.location.origin,
-            },
-        });
-
-        if (error) {
-            console.error("OAuth error:", error);
+        try {
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: "google",
+                options: { redirectTo: window.location.origin },
+            })
+            if (error) throw error
+        } catch (error) {
+            console.error("OAuth error:", error)
+            toast.error("Could not start Google sign-in. Please try again.")
         }
     }
 

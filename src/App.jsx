@@ -1,3 +1,4 @@
+import { toast, clearFeedback } from "./feedback/store"
 import { useEffect, useState, useRef } from "react"
 import { trackProgress } from "./motion/progress"
 import { Routes, Route } from "react-router"
@@ -600,6 +601,7 @@ function App() {
     /* ========================================================= */
 
     const clearUserState = () => {
+        clearFeedback()
         const userId = activeUserRef.current
         activeUserRef.current = null
         recoveryRef.current = null
@@ -701,9 +703,10 @@ function App() {
             const { error } = await supabase.auth.signOut({ scope: "local" })
             if (error) throw error
             clearUserState()
+            toast.success("Signed out successfully.")
         } catch (error) {
             console.error("Logout error:", error)
-            alert("Unable to sign out. Please try again.")
+            toast.error("Unable to sign out. Please try again.")
         }
     }
 
@@ -720,7 +723,7 @@ function App() {
                 clearUserState()
             } catch (error) {
                 console.warn("Could not clear recovery session:", error)
-                alert("Unable to sign out. Please try again.")
+                toast.error("Unable to sign out. Please try again.")
             }
         }
 

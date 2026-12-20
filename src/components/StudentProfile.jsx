@@ -1,3 +1,4 @@
+import { toast, confirmAction } from "../feedback/store"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import {
     useEffect,
@@ -461,6 +462,7 @@ function StudentProfile({ onPlatformsChanged }) {
 
 
             setEditOpen(false)
+            toast.success("Profile updated successfully.")
 
         } catch (error) {
 
@@ -469,7 +471,7 @@ function StudentProfile({ onPlatformsChanged }) {
                 error
             )
 
-            setError(
+            toast.error(
                 error.message ||
                 "Failed to update profile."
             )
@@ -510,7 +512,7 @@ function StudentProfile({ onPlatformsChanged }) {
             ].includes(file.type)
         ) {
 
-            setError(
+            toast.error(
                 "Only JPG, PNG and WEBP images are allowed."
             )
 
@@ -523,7 +525,7 @@ function StudentProfile({ onPlatformsChanged }) {
             5 * 1024 * 1024
         ) {
 
-            setError(
+            toast.error(
                 "Profile photo must be smaller than 5MB."
             )
 
@@ -602,6 +604,7 @@ function StudentProfile({ onPlatformsChanged }) {
                     ...prev,
                     avatar,
                 }))
+                toast.success("Profile photo updated.")
 
             }
 
@@ -612,7 +615,7 @@ function StudentProfile({ onPlatformsChanged }) {
                 error
             )
 
-            setError(
+            toast.error(
                 error.message ||
                 "Failed to upload profile photo."
             )
@@ -632,7 +635,7 @@ function StudentProfile({ onPlatformsChanged }) {
     const handleRemovePhoto = async () => {
         if (!profile?.avatar) return
 
-        if (!window.confirm("Remove your profile photo?")) {
+        if (!await confirmAction("Remove your profile photo?", {title:"Remove photo", confirmLabel:"Remove", danger:true})) {
             return
         }
 
@@ -670,9 +673,10 @@ function StudentProfile({ onPlatformsChanged }) {
                 ...prev,
                 avatar: null,
             }))
+            toast.success("Profile photo removed.")
         } catch (error) {
             console.error("Profile photo remove error:", error)
-            setError(error.message || "Failed to remove profile photo.")
+            toast.error(error.message || "Failed to remove profile photo.")
         } finally {
             setUploadingPhoto(false)
         }
@@ -692,7 +696,7 @@ function StudentProfile({ onPlatformsChanged }) {
     }
 
     const handlePlatformDisconnect = async (platformId) => {
-        if (!window.confirm(`Disconnect your ${platformId} account?`)) {
+        if (!await confirmAction(`Disconnect your ${platformId} account?`, {title:"Disconnect platform", confirmLabel:"Disconnect", danger:true})) {
             return
         }
 
@@ -728,9 +732,10 @@ function StudentProfile({ onPlatformsChanged }) {
             }
 
             await fetchProfile(true)
+            toast.success("Platform disconnected.")
         } catch (error) {
             console.error("Platform disconnect error:", error)
-            setError(error.message || "Failed to disconnect platform.")
+            toast.error(error.message || "Failed to disconnect platform.")
         } finally {
             setPlatformAction("")
         }
@@ -803,6 +808,7 @@ function StudentProfile({ onPlatformsChanged }) {
                             clearInterval(timer)
                             if (!popup.closed) popup.close()
                             await fetchProfile(true)
+                            toast.success("GitHub connected successfully.")
                         }
                     } catch {
                         // Keep polling until timeout or popup close.
@@ -817,7 +823,7 @@ function StudentProfile({ onPlatformsChanged }) {
             setPlatformVerification(null)
         } catch (error) {
             console.error("Platform connect error:", error)
-            setError(error.message || "Failed to connect platform.")
+            toast.error(error.message || "Failed to connect platform.")
         }
     }
 
@@ -864,9 +870,10 @@ function StudentProfile({ onPlatformsChanged }) {
                 code: result.verificationCode,
                 instructions: result.instructions,
             })
+            toast.info("Verification code generated.")
         } catch (error) {
             console.error("Platform verification start error:", error)
-            setError(error.message || "Unable to start verification.")
+            toast.error(error.message || "Unable to start verification.")
         } finally {
             setPlatformSaving(false)
         }
@@ -909,9 +916,10 @@ function StudentProfile({ onPlatformsChanged }) {
             setPlatformUsername("")
             setPlatformVerification(null)
             await fetchProfile(true)
+            toast.success("Platform verified successfully.")
         } catch (error) {
             console.error("Platform verification error:", error)
-            setError(error.message || "Verification failed.")
+            toast.error(error.message || "Verification failed.")
         } finally {
             setPlatformSaving(false)
         }
@@ -1047,6 +1055,7 @@ function StudentProfile({ onPlatformsChanged }) {
 
             setConnectModal(null)
             setConnectValue("")
+            toast.success("Social account saved.")
 
         } catch (error) {
 
@@ -1055,7 +1064,7 @@ function StudentProfile({ onPlatformsChanged }) {
                 error
             )
 
-            setError(
+            toast.error(
                 error.message ||
                 "Failed to save social account."
             )
@@ -1071,6 +1080,7 @@ function StudentProfile({ onPlatformsChanged }) {
     const disconnectSocial = async (
         platformId
     ) => {
+        if (!await confirmAction("Disconnect this social account?", {title:"Disconnect social account",confirmLabel:"Disconnect",danger:true})) return
 
         try {
 
@@ -1121,6 +1131,7 @@ function StudentProfile({ onPlatformsChanged }) {
                 result.data?.social ||
                 {}
             )
+            toast.success("Social account disconnected.")
 
         } catch (error) {
 
@@ -1129,7 +1140,7 @@ function StudentProfile({ onPlatformsChanged }) {
                 error
             )
 
-            setError(
+            toast.error(
                 error.message ||
                 "Failed to remove social account."
             )

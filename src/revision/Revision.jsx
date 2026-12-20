@@ -1,3 +1,4 @@
+import { toast, confirmAction, getToasts } from "../feedback/store";
 import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Plus,
@@ -46,7 +47,6 @@ export default function Revision({ section, go, userId }) {
   const [data, setData] = useState(null),
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
-    [message, notice] = useState(""),
     [modal, openModal] = useState(null);
   const [platform, choose] = useState("All Platforms"),
     [filter, setFilter] = useState(empty),
@@ -65,12 +65,14 @@ export default function Revision({ section, go, userId }) {
     openModal(null);
     if (section !== 1) setFilter(empty);
   }, [section]);
-  async function run(op, input) {
+  async function run(op, input, manual = false) {
     if (guard.current) return false;
     guard.current = true;
     lock(true);
     fail("");
-    notice("");
+    const progress = op === "import" || op === "sync" || manual ? toast.loading(op === "import" ? "Importing questions…" : "Refreshing revision workspace…") : null;
+    const report = message => toast.success(message, progress ? {id:progress} : undefined);
+    let savedChange = false;
     try {
       if (op) {
         if (op === "import") {
@@ -81,29 +83,44 @@ export default function Revision({ section, go, userId }) {
               throw Error("Batch too large. Split the file.");
             const r = await request(op, part);
             n += r.added;
+            savedChange = true;
           }
-          notice(n + " added · " + (input.length - n) + " duplicates skipped");
+          report(n + " added · " + (input.length - n) + " duplicates skipped");
           if (n) reset();
         } else {
           const result = await request(op, input);
+          savedChange = true;
           if (op === "sheet_members")
-            notice(
+            report(
               result.changed +
                 (input.present
                   ? " questions added to sheet."
                   : " questions removed from sheet."),
             );
           if (op === "sync")
-            notice(
+            report(
               "Library refreshed. Use Sync now in the extension for new LeetCode questions.",
             );
           if (op === "settings")
-            notice("Settings saved. Your revision plan is up to date.");
+            report("Settings saved. Your revision plan is up to date.");
+          if (op === "edit") report(
+            input.deleted === true ? "Question moved to Deleted." :
+            input.deleted === false ? "Question restored." :
+            typeof input.star === "boolean" ? (input.star ? "Marked as important." : "Removed importance mark.") :
+            typeof input.saved === "boolean" ? (input.saved ? "Question bookmarked." : "Bookmark removed.") :
+            "Question updated."
+          );
+          if (op === "rate") report(input.outcome === "Move" ? "Revision rescheduled." :
+            input.outcome === "Skip" ? "Revision skipped." : "Revision result saved.");
+          if (op === "sheet") report(input.remove ? "Sheet deleted." : input.id ? "Sheet renamed." : "Sheet created.");
+          if (op === "practice") report("Practice questions selected.");
+          if (op === "google/disconnect") report("Google Calendar disconnected.");
         }
         openModal(null);
       }
       const next = await request();
       setData(next);
+      if (manual && !op) report("Revision workspace refreshed.");
       if (op === "rate" && data?.today === next.today && data?.prefs?.daily > 0 && next.prefs.daily === data.prefs.daily) {
         // Celebrations are optional presentation only, so they cannot make a saved revision fail.
         try {
@@ -124,8 +141,10 @@ export default function Revision({ section, go, userId }) {
       return true;
     } catch (e) {
       fail(e.message);
+      if (op || manual) toast.error(savedChange ? "Some changes were saved. Refresh to check the latest results. " + e.message : e.message, progress ? {id:progress} : undefined);
       return false;
     } finally {
+      if (progress && getToasts().some(item => item.id === progress && item.type === "loading")) toast.dismiss(progress);
       lock(false);
       guard.current = false;
     }
@@ -135,11 +154,8 @@ export default function Revision({ section, go, userId }) {
     const status = callback.searchParams.get("calendar");
     run().then((ok) => {
       if (ok && status) {
-        notice(
-          status === "connected"
-            ? "Calendar connected. Your schedule will sync shortly."
-            : "Calendar connection was not completed. Please reconnect.",
-        );
+        if (status === "connected") toast.success("Calendar connected. Your schedule will sync shortly.");
+        else toast.warning("Calendar connection was not completed. Please reconnect.");
         callback.searchParams.delete("calendar");
         window.history.replaceState(window.history.state, "", callback);
       }
@@ -203,7 +219,7 @@ export default function Revision({ section, go, userId }) {
     go,
     busy,
     error,
-    notice,
+    notice: toast.success,
     run,
     open: (q, mode = "edit") => {
       fail("");
@@ -227,15 +243,17 @@ export default function Revision({ section, go, userId }) {
       const { load } = await import("./files");
       const rows = await load(f);
       if (
-        confirm(
+        await confirmAction(
           "Import " +
             rows.length +
             " questions? Existing questions are skipped.",
+          {title:"Import questions",confirmLabel:"Import"},
         )
       )
         await run("import", rows);
     } catch (e) {
       fail(e.message);
+      toast.error(e.message);
     }
   };
   return (
@@ -262,7 +280,8 @@ export default function Revision({ section, go, userId }) {
                   onClick={() =>
                     import("./files")
                       .then((m) => m.save(filtered, fmt))
-                      .catch((e) => fail(e.message))
+                      .then(() => toast.success("Export prepared."))
+                      .catch((e) => toast.error(e.message))
                   }
                 >
                   <Download />
@@ -283,7 +302,7 @@ export default function Revision({ section, go, userId }) {
             </>
           )}
           <button
-            onClick={() => run()}
+            onClick={() => run(undefined, undefined, true)}
             disabled={busy}
             aria-label="Refresh"
             title="Refresh"
@@ -294,17 +313,16 @@ export default function Revision({ section, go, userId }) {
           </button>
         </div>
       </header>
-      {(error || message) && (
+      {error && (
         <div
           className={"sr-message " + (error ? "sr-message-error" : "")}
           role={error ? "alert" : "status"}
         >
-          {error || message}
+          {error}
           <button
             aria-label="Dismiss"
             onClick={() => {
               fail("");
-              notice("");
             }}
           >
             <X />

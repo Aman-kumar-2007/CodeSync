@@ -1,3 +1,4 @@
+import { toast, confirmAction } from "../feedback/store"
 import { useEffect, useState } from "react"
 import {
     Bell,
@@ -209,13 +210,14 @@ function Notifications() {
                         : notification
                 )
             )
+            toast.success("Notification marked as read.")
         } catch (error) {
             console.error(
                 "Mark notification read error:",
                 error
             )
 
-            setError(
+            toast.error(
                 error.message ||
                 "Failed to update notification."
             )
@@ -262,13 +264,14 @@ function Notifications() {
                         new Date().toISOString(),
                 }))
             )
+            toast.success("All notifications marked as read.")
         } catch (error) {
             console.error(
                 "Mark all notifications error:",
                 error
             )
 
-            setError(
+            toast.error(
                 error.message ||
                 "Failed to update notifications."
             )
@@ -280,6 +283,7 @@ function Notifications() {
 
     const clearAll = async () => {
         if (notifications.length === 0) return
+        if (!await confirmAction("Clear all notifications?", {title:"Clear notifications",confirmLabel:"Clear all",danger:true})) return
 
         try {
             setActionLoading(true)
@@ -309,13 +313,14 @@ function Notifications() {
             }
 
             setNotifications([])
+            toast.success("Notifications cleared.")
         } catch (error) {
             console.error(
                 "Clear notifications error:",
                 error
             )
 
-            setError(
+            toast.error(
                 error.message ||
                 "Failed to clear notifications."
             )

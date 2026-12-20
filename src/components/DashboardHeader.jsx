@@ -1,3 +1,4 @@
+import { toast, getToasts } from "../feedback/store"
 import {
     Pencil,
     GraduationCap,
@@ -21,6 +22,8 @@ function DashboardHeader({
     const [syncing, setSyncing] = useState(false)
 
     const handleSync = async () => {
+        if (syncing) return
+        const id = toast.loading("Synchronizing connected platforms…")
         try {
             setSyncing(true)
 
@@ -41,7 +44,7 @@ function DashboardHeader({
 
             const payload = await response.json()
             if (response.status === 429) {
-                alert(payload.message || "Sync already running. Try again in a minute.")
+                toast.warning(payload.message || "Sync already running. Try again in a minute.", { id })
                 return
             }
             const synced = payload.result?.synced
@@ -53,7 +56,8 @@ function DashboardHeader({
 
             if (!synced.length && failed.length) {
                 invalidateUserCaches(session.user.id)
-                alert("Sync incomplete for: " + failed.map(item => item.platform).join(", ") + ". Refreshing available data.")
+                const message = "Sync incomplete for: " + failed.map(item => item.platform).join(", ") + ". Refreshing available data."
+                if (!rememberSync(session.user.id, message, "warning")) { toast.warning(message, { id }); await new Promise(resolve => setTimeout(resolve, 1200)) }
                 window.location.reload()
                 return
             }
@@ -62,20 +66,22 @@ function DashboardHeader({
             invalidateUserCaches(session.user.id)
 
             if (failed.length) {
-                alert("Synced: " + synced.map(item => item.platform).join(", ") +
-                    ". Failed: " + failed.map(item => item.platform).join(", "))
+                const message = "Synced: " + synced.map(item => item.platform).join(", ") +
+                    ". Failed: " + failed.map(item => item.platform).join(", ")
+                if (!rememberSync(session.user.id, message, "warning")) { toast.warning(message, { id }); await new Promise(resolve => setTimeout(resolve, 1200)) }
             } else if (!synced.length) {
-                alert("No verified platforms to sync.")
+                toast.info("No verified platforms to sync.", { id })
                 return
             } else {
-                if (!rememberSync(session.user.id)) alert("Platform data synced successfully.")
+                if (!rememberSync(session.user.id)) { toast.success("Platform data synced successfully.", { id }); await new Promise(resolve => setTimeout(resolve, 1200)) }
             }
             window.location.reload()
         } catch (error) {
             console.error("Manual sync error:", error)
-            alert("Sync failed. Please try again.")
+            toast.error("Sync failed. Please try again.", { id })
         } finally {
             setSyncing(false)
+            if (getToasts().some(item => item.id === id && item.type === "loading")) toast.dismiss(id)
         }
     }
 

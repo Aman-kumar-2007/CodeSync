@@ -1,3 +1,4 @@
+import { toast } from "../feedback/store"
 import { useState } from "react"
 import { ArrowLeft, Code2, Eye, EyeOff, LockKeyhole, CheckCircle2 } from "lucide-react"
 import { supabase } from "../lib/supabase"
@@ -18,10 +19,12 @@ export default function ResetPassword({ onBackToLogin, onPasswordUpdated, recove
 
         if (password.length < 8) {
             setError("Password must be at least 8 characters long.")
+            toast.error("Password must be at least 8 characters long.")
             return
         }
         if (password !== confirmPassword) {
             setError("Passwords do not match.")
+            toast.error("Passwords do not match.")
             return
         }
 
@@ -42,9 +45,11 @@ export default function ResetPassword({ onBackToLogin, onPasswordUpdated, recove
             if (updateError) throw updateError
 
             setSuccess(true)
+            toast.success("Password updated successfully.")
         } catch (err) {
             console.error("Password update failed:", err)
             setError(err.message || "Could not update password. Request a new reset link and try again.")
+            toast.error(err.message || "Could not update password. Request a new reset link and try again.")
         } finally {
             setSaving(false)
         }

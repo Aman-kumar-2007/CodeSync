@@ -1,3 +1,4 @@
+import { toast } from "../feedback/store"
 import { useEffect, useState } from "react"
 import { supabase } from "../lib/supabase"
 import {
@@ -240,11 +241,13 @@ function Settings({
                 ...DEFAULT_NOTIFICATIONS,
                 ...result.data,
             })
+            toast.success("Notification preferences saved.")
         } catch (error) {
             console.error(
                 "Notification preferences update error:",
                 error
             )
+            toast.error(error.message || "Could not update notification preferences.")
         } finally {
             setNotificationsSaving(false)
         }
@@ -535,11 +538,7 @@ function Settings({
                                         active={
                                             theme === "light"
                                         }
-                                        onClick={() =>
-                                            setTheme(
-                                                "light"
-                                            )
-                                        }
+                                        onClick={() => { if (theme !== "light") { setTheme("light"); toast.success("Theme changed."); } }}
                                     />
 
 
@@ -549,11 +548,7 @@ function Settings({
                                         active={
                                             theme === "dark"
                                         }
-                                        onClick={() =>
-                                            setTheme(
-                                                "dark"
-                                            )
-                                        }
+                                        onClick={() => { if (theme !== "dark") { setTheme("dark"); toast.success("Theme changed."); } }}
                                     />
 
 
@@ -564,11 +559,7 @@ function Settings({
                                             theme ===
                                             "system"
                                         }
-                                        onClick={() =>
-                                            setTheme(
-                                                "system"
-                                            )
-                                        }
+                                        onClick={() => { if (theme !== "system") { setTheme("system"); toast.success("Theme changed."); } }}
                                     />
 
                                 </div>
@@ -624,11 +615,7 @@ function Settings({
                                                     accent ===
                                                     color.id
                                                 }
-                                                onClick={() =>
-                                                    setAccent(
-                                                        color.id
-                                                    )
-                                                }
+                                                onClick={() => { if (accent !== color.id) { setAccent(color.id); toast.success("Accent changed."); } }}
                                             />
                                         )
                                     )}

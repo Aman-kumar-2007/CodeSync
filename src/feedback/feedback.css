@@ -1,0 +1,57 @@
+.cs-toast-stack {
+    position: fixed; z-index: 10000; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+    width: min(370px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 9px; pointer-events: none;
+    max-height: calc(100dvh - 32px); overflow-y: auto; overflow-x: hidden; padding: 3px; scrollbar-width: thin;
+}
+.cs-toast {
+    --toast-accent: var(--primary); position: relative; pointer-events: auto; display: flex; align-items: flex-start; gap: 11px;
+    border: 1px solid var(--border); border-left: 3px solid var(--toast-accent); border-radius: 12px;
+    background: var(--card); color: var(--foreground); box-shadow: 0 8px 25px #0003; padding: 13px 11px 13px 14px;
+    animation: cs-toast-in 240ms cubic-bezier(.2,.75,.25,1); overflow-wrap: anywhere; isolation: isolate;
+}
+.cs-toast-success { --toast-accent: #10b981; }
+.cs-toast-error { --toast-accent: #ef4444; }
+.cs-toast-warning { --toast-accent: #d97706; }
+html[data-theme="dark"] .cs-toast-warning { --toast-accent: #fbbf24; }
+.cs-toast-info { --toast-accent: #3b82f6; }
+.cs-toast-icon { flex: 0 0 20px; margin-top: 2px; color: var(--toast-accent); }
+.cs-toast-copy { flex: 1; min-width: 0; }
+.cs-toast-copy strong { display: block; font-size: 13px; line-height: 1.4; font-weight: 650; }
+.cs-toast-copy p { font-size: 12px; line-height: 1.5; margin: 3px 0 0; color: var(--muted-foreground); }
+.cs-toast-close { flex: 0 0 26px; padding: 5px; border: none; border-radius: 6px; color: var(--muted-foreground); background: transparent; cursor: pointer; }
+.cs-toast-close:hover { background: var(--muted); color: var(--foreground); }
+.cs-toast-spin { animation: cs-toast-spin 900ms linear infinite; }
+.cs-toast-closing { animation: cs-toast-out 180ms ease-in both; pointer-events: none; }
+.cs-toast-confetti { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.cs-toast-confetti i { position: absolute; width: 6px; height: 9px; border-radius: 2px; background: var(--particle-color); animation: cs-toast-confetti 860ms cubic-bezier(.05,.45,.35,1) both; }
+@keyframes cs-toast-confetti { 0%{transform:translate(0,0) rotate(0);opacity:0} 12%{opacity:1} 75%{opacity:.9} 100%{transform:translate(var(--particle-x),var(--particle-y)) rotate(var(--particle-r));opacity:0} }
+@keyframes cs-toast-in { from { opacity:0; transform:translateX(16px) scale(.98) } to { opacity:1; transform:none } }
+@keyframes cs-toast-out { to { opacity:0; transform:translateX(12px) scale(.98) } }
+@keyframes cs-toast-spin { to{ transform:rotate(360deg) } }
+.cs-confirm {
+    position: fixed; inset: 0; margin: auto; max-width: calc(100vw - 28px); width: 420px; border: 1px solid var(--border); border-radius: 18px;
+    background: var(--card); color: var(--foreground); padding: 0; box-shadow: 0 22px 70px #0005;
+    overflow: auto; max-height: calc(100dvh - 28px); animation: cs-confirm-in 180ms ease-out;
+}
+.cs-confirm::backdrop { background:#080b16a0; backdrop-filter:blur(3px); }
+.cs-confirm-form { padding: 22px; display: flex; flex-direction: column; gap: 11px; }
+.cs-confirm-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: color-mix(in srgb,var(--primary) 13%,transparent); color:var(--primary); }
+.cs-confirm-danger { background: #ef44441c; color:#ef4444; }
+.cs-confirm h2 { font-size:18px; line-height:1.35; font-weight:700; margin:0; }
+.cs-confirm p { font-size:13px; line-height:1.6; margin:0; color:var(--muted-foreground); }
+.cs-confirm input { width:100%; border:1px solid var(--border); border-radius:9px; background:var(--background); color:var(--foreground); padding:10px 12px; font-size:14px; }
+.cs-confirm-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:10px; }
+.cs-confirm-actions button { padding:9px 16px; border-radius:9px; font-size:13px; font-weight:600; cursor:pointer; }
+.cs-confirm-cancel { border:1px solid var(--border); background:var(--secondary); color:var(--foreground); }
+.cs-confirm-submit { border:1px solid transparent; background:var(--primary); color:var(--primary-foreground); }
+.cs-confirm-submit-danger { background:#dc2626; color:white; }
+.cs-confirm button:disabled { opacity:.5; cursor:not-allowed; }
+.cs-confirm button:focus-visible,.cs-toast button:focus-visible,.cs-confirm input:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+@keyframes cs-confirm-in { from{opacity:0;transform:translateY(7px) scale(.98)} to{opacity:1;transform:none} }
+@media(max-width:600px) { .cs-toast-stack { top:max(10px,env(safe-area-inset-top)); left:10px; right:10px; width:auto; max-height:calc(100dvh - 20px); } }
+@media(prefers-reduced-motion:reduce) { .cs-toast,.cs-toast-spin,.cs-confirm,.cs-toast-confetti i { animation:none!important; } .cs-toast-confetti { display:none; } }
+
+/* Keep the shared close control compact even inside Smart Revision dialogs. */
+.cs-toast .cs-toast-close { display:grid; place-items:center; min-width:26px; max-width:26px; padding:5px; border:0; border-radius:6px; background:transparent; color:var(--muted-foreground); }
+.cs-toast .cs-toast-close:hover { background:var(--muted); color:var(--foreground); }
+.cs-toast .cs-toast-copy p { color:var(--muted-foreground); margin:3px 0 0; }

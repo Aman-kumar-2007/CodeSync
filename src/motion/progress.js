@@ -54,9 +54,9 @@ export function feedback(message, userId = null, celebrate = false) {
     window.dispatchEvent(new CustomEvent("codesync:motion-feedback", { detail: { message, userId, celebrate } }))
 }
 
-export function rememberSync(userId) {
+export function rememberSync(userId, message = "Platforms synced successfully.", type = "success") {
     try {
-        sessionStorage.setItem("codesync_motion_sync", JSON.stringify({ userId, timestamp: Date.now() }))
+        sessionStorage.setItem("codesync_motion_sync", JSON.stringify({ userId, message, type, timestamp: Date.now() }))
         return true
     } catch { return false }
 }

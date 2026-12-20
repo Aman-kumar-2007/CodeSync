@@ -1,3 +1,4 @@
+import { toast } from "../feedback/store"
 import {sections,icons,pageFor} from "../revision/nav"
 import { useEffect, useRef, useState } from "react"
 import { supabase } from "../lib/supabase"
@@ -290,6 +291,7 @@ function Topbar({
       } = await supabase.auth.getSession()
 
       if (!session?.access_token) {
+        toast.error("Your session has expired. Please sign in again.")
         return
       }
 
@@ -326,7 +328,9 @@ function Topbar({
             : notification
         )
       )
+      toast.success("Notification marked as read.")
     } catch (error) {
+      toast.error(error.message || "Could not update notification.")
       console.error(
         "Topbar mark notification error:",
         error

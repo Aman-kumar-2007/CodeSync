@@ -1,3 +1,4 @@
+import { toast } from "../feedback/store"
 import { connectedPlatforms } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
@@ -301,8 +302,11 @@ function ContestCard({ contest }) {
                     <button
                         onClick={() => {
                             const calendarUrl = createGoogleCalendarUrl(contest)
-                            window.open(calendarUrl, "_blank")
-                            setReminded(true)
+                            const calendar = window.open(calendarUrl, "_blank")
+                            if (calendar) {
+                                setReminded(true)
+                                toast.info("Google Calendar opened. Save the event there to receive reminders.")
+                            } else toast.warning("Allow popups to open Google Calendar.")
                         }}
                         className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary text-muted-foreground transition-all duration-200 hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
                     >

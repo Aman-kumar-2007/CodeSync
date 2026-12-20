@@ -1,3 +1,4 @@
+import { toast, confirmAction, copyText } from "../feedback/store"
 import { useEffect, useRef, useState } from "react"
 import {
     Code2,
@@ -144,7 +145,7 @@ function ProfileSetup({ onComplete }) {
         } = await supabase.auth.getSession()
 
         if (error || !session?.access_token) {
-            alert(
+            toast.error(
                 "Your session has expired. Please login again."
             )
             return null
@@ -244,7 +245,7 @@ function ProfileSetup({ onComplete }) {
                 },
             }))
 
-            alert(
+            toast.error(
                 error.message ||
                 "Unable to start verification."
             )
@@ -313,6 +314,7 @@ function ProfileSetup({ onComplete }) {
                 },
             }))
 
+            toast.success("Platform verified successfully.")
             if (data.username) {
                 setFormData((prev) => ({
                     ...prev,
@@ -334,7 +336,7 @@ function ProfileSetup({ onComplete }) {
                 },
             }))
 
-            alert(
+            toast.error(
                 error.message ||
                 "Verification failed."
             )
@@ -346,6 +348,7 @@ function ProfileSetup({ onComplete }) {
     // =====================================================
 
     const handleDisconnect = async (platform) => {
+        if (!await confirmAction("Disconnect this platform account?", {title:"Disconnect platform",confirmLabel:"Disconnect",danger:true})) return
         try {
             if (
                 platform === "github" &&
@@ -416,13 +419,14 @@ function ProfileSetup({ onComplete }) {
                 ...prev,
                 [platform]: "",
             }))
+            toast.success("Platform disconnected.")
         } catch (error) {
             console.error(
                 `${platform} disconnect error:`,
                 error
             )
 
-            alert(
+            toast.error(
                 error.message ||
                 "Failed to disconnect account."
             )
@@ -520,7 +524,7 @@ function ProfileSetup({ onComplete }) {
             )
 
             if (!popup) {
-                alert(
+                toast.error(
                     "Popup was blocked. Please allow popups for CodeSync."
                 )
                 return
@@ -549,6 +553,7 @@ function ProfileSetup({ onComplete }) {
                             )
 
                         if (verified) {
+                            toast.success("GitHub connected successfully.")
                             clearInterval(
                                 githubPollRef.current
                             )
@@ -579,7 +584,7 @@ function ProfileSetup({ onComplete }) {
                 error
             )
 
-            alert(
+            toast.error(
                 error.message ||
                 "Unable to connect GitHub."
             )
@@ -597,12 +602,12 @@ function ProfileSetup({ onComplete }) {
             formData.password !==
             formData.confirmPassword
         ) {
-            alert("Passwords do not match.")
+            toast.warning("Passwords do not match.")
             return
         }
 
         if (formData.password.length < 8) {
-            alert(
+            toast.error(
                 "Password must be at least 8 characters."
             )
             return
@@ -611,7 +616,7 @@ function ProfileSetup({ onComplete }) {
         if (
             formData.username.trim().length < 3
         ) {
-            alert(
+            toast.error(
                 "Username must be at least 3 characters."
             )
             return
@@ -623,7 +628,7 @@ function ProfileSetup({ onComplete }) {
         } = await supabase.auth.getUser()
 
         if (userError || !user) {
-            alert(
+            toast.error(
                 "Your session has expired. Please login again."
             )
             return
@@ -656,7 +661,7 @@ function ProfileSetup({ onComplete }) {
                 verification[platform].status !==
                 "verified"
             ) {
-                alert(
+                toast.error(
                     `${platformNames[platform]} account is not verified. Please verify it before completing setup.`
                 )
 
@@ -672,7 +677,7 @@ function ProfileSetup({ onComplete }) {
                     item.status === "loading"
             )
         ) {
-            alert(
+            toast.error(
                 "Please wait for account verification to finish."
             )
 
@@ -704,7 +709,7 @@ function ProfileSetup({ onComplete }) {
             })
 
         if (passwordError) {
-            alert(passwordError.message)
+            toast.error(passwordError.message)
             return
         }
 
@@ -733,7 +738,7 @@ function ProfileSetup({ onComplete }) {
                 studentProfileError
             )
 
-            alert(
+            toast.error(
                 studentProfileError.message ||
                 "Failed to save student profile."
             )
@@ -764,7 +769,7 @@ function ProfileSetup({ onComplete }) {
                 profileError
             )
 
-            alert(profileError.message)
+            toast.error(profileError.message)
             return
         }
 
@@ -806,7 +811,7 @@ function ProfileSetup({ onComplete }) {
             )
         }
 
-        alert(
+        toast.success(
             "Account setup completed successfully."
         )
 
@@ -1515,9 +1520,7 @@ function PlatformCard({
                                 <button
                                     type="button"
                                     onClick={() =>
-                                        navigator.clipboard?.writeText(
-                                            verification.code
-                                        )
+                                        copyText(verification.code, "Verification code copied.")
                                     }
                                     className="flex items-center gap-1 text-[8px] text-muted-foreground hover:text-[#111827]"
                                 >

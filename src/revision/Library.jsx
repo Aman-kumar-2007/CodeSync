@@ -1,3 +1,4 @@
+import { confirmAction } from "../feedback/store";
 import { useState, useEffect, useRef } from "react";
 import {
   Search,
@@ -397,10 +398,11 @@ export function Library({ ctx }) {
                         <button
                           className="danger"
                           disabled={busy}
-                          onClick={() => {
+                          onClick={async () => {
                             if (
-                              confirm(
+                              await confirmAction(
                                 "Remove this question from Smart Revision? You can restore it from Deleted.",
+                                {title:"Remove question",confirmLabel:"Remove",danger:true},
                               )
                             ) {
                               setMenu(null);
@@ -659,8 +661,8 @@ export function Dialog({ ctx, modal: { q, mode } }) {
               <button
                 className="danger"
                 disabled={busy}
-                onClick={() =>
-                  confirm("Move this question to Deleted?") &&
+                onClick={async () =>
+                  await confirmAction("Move this question to Deleted?", {title:"Delete question",confirmLabel:"Delete",danger:true}) &&
                   edit(q, { deleted: true })
                 }
               >

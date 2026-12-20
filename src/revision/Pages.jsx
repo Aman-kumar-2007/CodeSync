@@ -1,3 +1,4 @@
+import { toast, confirmAction, promptText, copyText } from "../feedback/store";
 import { useEffect, useState, useRef } from "react";
 import { Count } from "../motion/Motion";
 import {
@@ -747,8 +748,8 @@ export function Sheets({ ctx }) {
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() => {
-                    const name = prompt("Rename sheet", s.name);
+                  onClick={async () => {
+                    const name = await promptText("Enter a new name for this sheet.", s.name, {title:"Rename sheet",label:"Sheet name"});
                     if (name) run("sheet", { id: s.id, name });
                   }}
                 >
@@ -756,9 +757,10 @@ export function Sheets({ ctx }) {
                 </button>
                 <button
                   disabled={busy}
-                  onClick={() =>
-                    confirm(
+                  onClick={async () =>
+                    await confirmAction(
                       "Delete this sheet? Questions will stay in your library.",
+                      {title:"Delete sheet",confirmLabel:"Delete",danger:true},
                     ) && run("sheet", { id: s.id, remove: true })
                   }
                 >
@@ -793,22 +795,25 @@ export function Settings({ ctx }) {
       window.location.assign(url);
     } catch (e) {
       setCalendarMessage(e.message);
+      toast.error(e.message);
     } finally {
       setCalendarBusy(false);
     }
   }
   async function connect(method) {
     if (pending) return;
+    if (method === "DELETE" && !await confirmAction("Revoke this browser’s extension access?", {title:"Revoke access",confirmLabel:"Revoke",danger:true})) return;
     setPending(true);
     setPair(null);
     try {
       const r = await request("lc-import/code", null, method);
       if (method === "POST") {
         setPair(r);
+        toast.info("Pairing code generated. Use it within five minutes.");
         setTimeout(() => setPair((old) => (old === r ? null : old)), 300000);
       } else notice("Device access revoked.");
     } catch (e) {
-      notice(e.message);
+      toast.error(e.message);
     } finally {
       setPending(false);
     }
@@ -960,7 +965,7 @@ export function Settings({ ctx }) {
             {data.google && (
               <button
                 disabled={busy || calendarBusy}
-                onClick={() => run("google/disconnect", {})}
+                onClick={async () => { if (await confirmAction("Stop synchronizing your revision schedule to Google Calendar?", {title:"Disconnect calendar",confirmLabel:"Disconnect",danger:true})) run("google/disconnect", {}); }}
               >
                 Disconnect
               </button>
@@ -1028,10 +1033,7 @@ export function Settings({ ctx }) {
               />
               <button
                 onClick={() =>
-                  navigator.clipboard
-                    .writeText(pair.code)
-                    .then(() => notice("Code copied."))
-                    .catch(() => notice("Select and copy manually."))
+                  copyText(pair.code, "Pairing code copied.")
                 }
               >
                 <Copy />

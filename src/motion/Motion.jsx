@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { CheckCircle2, Trophy, X } from "lucide-react"
+import { toast } from "../feedback/store"
 
 const query = "(prefers-reduced-motion: reduce)"
 const reduced = () => typeof window === "undefined" || typeof window.matchMedia !== "function" || typeof window.requestAnimationFrame !== "function" || window.matchMedia(query).matches
@@ -75,14 +75,11 @@ export function usePageMotion(page) {
 }
 
 export function MotionFeedback({ userId }) {
-    const [item, setItem] = useState(null)
-    const reduce = useReducedMotion()
-    const previousUser = useRef(userId)
     useEffect(() => {
-        if (previousUser.current !== userId) { setItem(null); previousUser.current = userId }
         const receive = event => {
             const value = event.detail
-            if (value?.message && (!value.userId || value.userId === userId)) setItem({ ...value, time: performance.now() })
+            if (value?.message && (!value.userId || value.userId === userId))
+                toast.success(value.message, { celebrate: value.celebrate })
         }
         window.addEventListener("codesync:motion-feedback", receive)
         try {
@@ -90,25 +87,10 @@ export function MotionFeedback({ userId }) {
             if (saved && userId) {
                 sessionStorage.removeItem("codesync_motion_sync")
                 if (saved.userId === userId && Date.now() - saved.timestamp < 120000)
-                    setItem({ message: "Platforms synced successfully", time: performance.now() })
+                    toast[saved.type === "warning" ? "warning" : "success"](saved.message || "Platforms synced successfully.")
             }
         } catch {}
         return () => window.removeEventListener("codesync:motion-feedback", receive)
     }, [userId])
-    useEffect(() => {
-        if (!item) return
-        const timeout = setTimeout(() => setItem(null), 4500)
-        return () => clearTimeout(timeout)
-    }, [item])
-    if (!item) return null
-    return <div className="cs-feedback" key={item.time}>
-        {item.celebrate && !reduce && <div className="cs-confetti" aria-hidden="true">{Array.from({length: 18}, (_, i) =>
-            <i key={i} style={{"--particle-x": `${Math.cos(i * 2.4) * (70 + (i % 4) * 30)}px`, "--particle-y": `${-40 - (i % 6) * 19}px`, "--particle-r": `${180 + i * 43}deg`, "--particle-color": ["#fbbf24", "#34d399", "#818cf8", "#fb7185"][i % 4]}}/>
-        )}</div>}
-        <div className="cs-feedback-card" role="status">
-            {item.celebrate ? <Trophy size={19} className="text-primary" /> : <CheckCircle2 size={19} className="text-emerald-500"/>}
-            <span>{item.message}</span>
-            <button type="button" aria-label="Dismiss message" onClick={() => setItem(null)}><X size={16}/></button>
-        </div>
-    </div>
+    return null
 }

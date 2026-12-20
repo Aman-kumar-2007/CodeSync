@@ -1,3 +1,4 @@
+import { toast, confirmAction, copyText } from "../feedback/store"
 import { useState, useEffect, useCallback } from "react";
 import { Copy, RefreshCw, ExternalLink, Search, Globe as Chrome, BookOpen } from "lucide-react";
 import { supabase } from "../lib/supabase";
@@ -61,15 +62,16 @@ export default function LeetCodeImport() {
     return () => subscription.unsubscribe();
   }, []);
   async function connect(method) {
+    if (method === "DELETE" && !await confirmAction("Revoke this extension’s access?", {title:"Revoke access",confirmLabel:"Revoke",danger:true})) return;
     setBusy(true);
     setMessage("");
     setPair(null);
     try {
       const result = await request("code", method);
-      if (method === "POST") setPair(result);
-      else setMessage("Extension access revoked.");
+      if (method === "POST") { setPair(result); toast.info("Pairing code generated. Use it within five minutes."); }
+      else toast.success("Extension access revoked.");
     } catch (e) {
-      setMessage(e.message);
+      toast.error(e.message);
     } finally {
       setBusy(false);
     }
@@ -127,14 +129,7 @@ export default function LeetCodeImport() {
             />
             <button
               className={btn}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(pair.code);
-                  setMessage("Code copied.");
-                } catch {
-                  setMessage("Select and copy the code manually.");
-                }
-              }}
+              onClick={() => copyText(pair.code, "Pairing code copied.")}
             >
               <Copy size={14} />
               Copy code
