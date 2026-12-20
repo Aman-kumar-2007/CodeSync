@@ -4,6 +4,7 @@ import {
     RefreshCw,
 } from "lucide-react"
 import { useState } from "react"
+import { rememberSync } from "../motion/progress"
 import { supabase } from "../lib/supabase"
 
 const API_BASE_URL = "https://codesync-su2x.onrender.com"
@@ -67,7 +68,7 @@ function DashboardHeader({
                 alert("No verified platforms to sync.")
                 return
             } else {
-                alert("Platform data synced successfully.")
+                if (!rememberSync(session.user.id)) alert("Platform data synced successfully.")
             }
             window.location.reload()
         } catch (error) {
@@ -108,7 +109,7 @@ function DashboardHeader({
         "CSE"
 
     return (
-        <section className="px-4 pb-5 pt-5 sm:px-6 md:px-8 md:pb-6 md:pt-7">
+        <section className="cs-enter px-4 pb-5 pt-5 sm:px-6 md:px-8 md:pb-6 md:pt-7">
             <div
                 className="
                     relative
@@ -194,7 +195,8 @@ function DashboardHeader({
                             type="button"
                             onClick={handleSync}
                             disabled={syncing}
-                            className="
+                            className={`
+                            ${syncing ? "cs-sync-busy" : ""}
                             flex items-center gap-2
                             rounded-lg
                             border border-primary/50
@@ -205,7 +207,7 @@ function DashboardHeader({
                             transition-colors
                             hover:bg-primary/10
                             disabled:opacity-50
-                             "
+                             `}
                         >
                             <RefreshCw
                                 size={14}

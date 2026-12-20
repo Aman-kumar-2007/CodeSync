@@ -1,3 +1,4 @@
+import { Count } from "../motion/Motion"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import {
     Code2,
@@ -62,14 +63,14 @@ function PlatformCards({ profile, onConnect }) {
 
     return (
         <section className="px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
-            <div className={`grid min-w-0 grid-cols-1 gap-4 ${platformGrid(count)}`}>
+            <div className={`cs-stagger grid min-w-0 grid-cols-1 gap-4 ${platformGrid(count)}`}>
 
                 {/* ================================================= */}
                 {/* LEETCODE                                         */}
                 {/* ================================================= */}
 
                 {platforms.LEETCODE && (
-                <div className="min-h-[230px] min-w-0 rounded-2xl border border-[#f59e0b]/30 bg-card p-4 sm:p-5">
+                <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-[#f59e0b]/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
 
@@ -111,7 +112,7 @@ function PlatformCards({ profile, onConnect }) {
                         <div>
 
                             <p className="font-mono text-5xl font-bold">
-                                {leetcodeTotal}
+                                <Count value={leetcodeTotal} />
                             </p>
 
                             <p className="mt-2 text-sm text-muted-foreground">
@@ -135,7 +136,7 @@ function PlatformCards({ profile, onConnect }) {
 
                                 <div className="h-1.5 rounded-full bg-muted">
                                     <div
-                                        className="h-full rounded-full bg-emerald-400"
+                                        className="cs-fill h-full rounded-full bg-emerald-400"
                                         style={{
                                             width: `${(easy / maxDifficulty) * 100}%`,
                                         }}
@@ -156,7 +157,7 @@ function PlatformCards({ profile, onConnect }) {
 
                                 <div className="h-1.5 rounded-full bg-muted">
                                     <div
-                                        className="h-full rounded-full bg-amber-400"
+                                        className="cs-fill h-full rounded-full bg-amber-400"
                                         style={{
                                             width: `${(medium / maxDifficulty) * 100}%`,
                                         }}
@@ -177,7 +178,7 @@ function PlatformCards({ profile, onConnect }) {
 
                                 <div className="h-1.5 rounded-full bg-muted">
                                     <div
-                                        className="h-full rounded-full bg-red-400"
+                                        className="cs-fill h-full rounded-full bg-red-400"
                                         style={{
                                             width: `${(hard / maxDifficulty) * 100}%`,
                                         }}
@@ -196,7 +197,7 @@ function PlatformCards({ profile, onConnect }) {
                 {/* ================================================= */}
 
                 {platforms.CODEFORCES && (
-                <div className="min-h-[230px] min-w-0 rounded-2xl border border-[#2196f3]/30 bg-card p-4 sm:p-5">
+                <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-[#2196f3]/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
 
@@ -238,9 +239,7 @@ function PlatformCards({ profile, onConnect }) {
                         <div>
 
                             <p className="font-mono text-3xl font-bold leading-none">
-                                {codeforces.solved ??
-                                    codeforces.problemsSolved ??
-                                    0}
+                                <Count value={codeforces.solved ?? codeforces.problemsSolved ?? 0} />
                             </p>
 
                             <p className="mt-2 text-xs text-muted-foreground">
@@ -252,9 +251,7 @@ function PlatformCards({ profile, onConnect }) {
                         <div>
 
                             <p className="font-mono text-3xl font-bold leading-none text-[#2196f3]">
-                                {codeforces.rating ??
-                                    codeforces.currentRating ??
-                                    "—"}
+                                <Count value={codeforces.rating ?? codeforces.currentRating ?? "—"} />
                             </p>
 
                             <p className="mt-2 text-xs text-muted-foreground">
@@ -308,7 +305,7 @@ function PlatformCards({ profile, onConnect }) {
                 {/* ================================================= */}
 
                 {platforms.GITHUB && (
-                <div className="min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
+                <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
 
@@ -349,7 +346,7 @@ function PlatformCards({ profile, onConnect }) {
                         {/* Contributions */}
                         <div className="min-w-0">
                             <p className="font-mono text-5xl font-bold leading-none sm:text-5xl">
-                                {github.contributions ?? 0}
+                                <Count value={github.contributions ?? 0} />
                             </p>
 
                             <p className="mt-3 text-sm text-muted-foreground sm:text-base">
@@ -358,7 +355,7 @@ function PlatformCards({ profile, onConnect }) {
                         </div>
 
                         <div className="min-w-0 rounded-xl border border-border bg-muted/25 p-4">
-                            <p className="font-mono text-3xl font-bold">{github.repositories ?? 0}</p>
+                            <p className="font-mono text-3xl font-bold"><Count value={github.repositories ?? 0} /></p>
                             <p className="mt-2 text-sm text-muted-foreground">Total Repositories</p>
                         </div>
 
@@ -367,7 +364,7 @@ function PlatformCards({ profile, onConnect }) {
                 </div>)}
 
                 {platforms.GFG && (
-                    <div className="min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
+                    <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
                                 <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500"><Code2 size={24}/></div>
@@ -376,7 +373,7 @@ function PlatformCards({ profile, onConnect }) {
                             <button type="button" onClick={() => openProfile(profileUrl("GFG", gfg))} className="flex items-center gap-1.5 text-sm font-semibold text-emerald-500">View Profile <ExternalLink size={15}/></button>
                         </div>
                         <div className="mt-6 flex flex-wrap items-center justify-between gap-5">
-                            <div><p className="font-mono text-5xl font-bold">{gfg.solved ?? 0}</p><p className="mt-2 text-sm text-muted-foreground">Problems Solved</p></div>
+                            <div><p className="font-mono text-5xl font-bold"><Count value={gfg.solved ?? 0} /></p><p className="mt-2 text-sm text-muted-foreground">Problems Solved</p></div>
                             <div className="grid min-w-[140px] grid-cols-2 gap-3 sm:flex-1">
                                 {["basic","easy","medium","hard"].map(d => <div key={d} className="rounded-lg bg-muted/30 p-2"><p className="text-xs capitalize text-muted-foreground">{d}</p><p className="font-mono font-semibold">{gfg[d+"Solved"] ?? 0}</p></div>)}
                             </div>

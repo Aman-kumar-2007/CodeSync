@@ -1,0 +1,83 @@
+/* CSS and native browser animation only. All translated layers are decorative. */
+@keyframes cs-rise { from { opacity: .35; translate: 0 7px; } to { opacity: 1; translate: 0 0; } }
+@keyframes cs-fill { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes cs-pop { 0% { opacity: .45; scale: .94; } 70% { scale: 1.03; } 100% { opacity: 1; scale: 1; } }
+@keyframes cs-ember { 0%, 100% { opacity: .36; transform: scale(.88, .72) rotate(-7deg); } 45% { opacity: .9; transform: scale(1.02, 1) rotate(5deg); } 72% { opacity: .55; transform: scale(.93, .86) rotate(-4deg); } }
+@keyframes cs-cell-reveal { from { opacity: .5; scale: .78; } to { opacity: 1; scale: 1; } }
+@keyframes cs-confetti { 0% { transform: translate(0,0) rotate(0); opacity: 0; } 12% { opacity: 1; } 75% { opacity: .9; } 100% { transform: translate(var(--particle-x),var(--particle-y)) rotate(var(--particle-r)); opacity: 0; } }
+@keyframes cs-notice { from { opacity: 0; translate: 0 12px; } to { opacity: 1; translate: 0 0; } }
+.cs-app, .cs-app main, .cs-app aside, .cs-app [class~="bg-card"], .cs-app .sr section, .cs-app .sr article {
+    transition-property: background-color, border-color, color, box-shadow, margin, translate, transform;
+    transition-duration: 180ms;
+    transition-timing-function: ease-out;
+}
+.cs-enter { animation: cs-rise 340ms cubic-bezier(.2,.75,.25,1) backwards; }
+.cs-stagger > :is(div,article) { animation: cs-rise 360ms cubic-bezier(.2,.75,.25,1) backwards; }
+.cs-stagger > :nth-child(2) { animation-delay: 55ms; }
+.cs-stagger > :nth-child(3) { animation-delay: 110ms; }
+.cs-stagger > :nth-child(n+4) { animation-delay: 165ms; }
+.cs-fill { transform-origin: left center; animation: cs-fill 620ms cubic-bezier(.2,.75,.25,1) backwards; }
+.cs-count { font-variant-numeric: tabular-nums; }
+.cs-streak { color: #f59e0b; animation: cs-pop 500ms ease-out; }
+.cs-nav-marker { position: absolute; left: 0; top: 50%; height: 20px; width: 2px; transform: translateY(-50%); border-radius: 999px; background: var(--primary); pointer-events: none; }
+.cs-nav-active { transform-origin: center; animation: cs-pop 200ms ease-out; }
+.cs-nav button { transition: background-color 160ms ease, color 160ms ease; }
+.cs-nav button svg { transition: transform 180ms ease; }
+.cs-nav button[aria-current="page"] svg { transform: scale(1.08); }
+.cs-rank-number { display: inline-block; animation: cs-pop 240ms ease-out; }
+.cs-notification { animation: cs-rise 240ms ease-out backwards; }
+.cs-sync-busy { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 25%, transparent); }
+.cs-heat-cell { position: relative; isolation: isolate; }
+.cs-heat-cell-active::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    inset: 2px 3px 1px;
+    border-radius: 65% 35% 58% 42% / 78% 68% 32% 22%;
+    transform-origin: center bottom;
+    background: radial-gradient(ellipse at 50% 85%, #fff6c3 5%, #fcd34d 30%, #fb923c 62%, #f97316 83%, transparent 88%);
+    opacity: .48;
+}
+.cs-heat-visible .cs-heat-cell-active {
+    animation: cs-cell-reveal 280ms ease-out backwards;
+    animation-delay: var(--cell-delay, 0ms);
+}
+.cs-heat-visible .cs-heat-cell-active::after {
+    animation: cs-ember 820ms ease-in-out 2 both;
+    animation-delay: var(--cell-delay, 0ms);
+}
+.cs-heat-cell-active:hover::after, .cs-heat-cell-active:focus-visible::after {
+    animation: cs-ember 680ms ease-in-out infinite;
+    opacity: .85;
+}
+.cs-heat-cell:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.cs-app .sr .sr-metrics > article, .cs-app .sr .sr-kanban-card { transition: translate 180ms ease, box-shadow 180ms ease, border-color 180ms ease; }
+.cs-app .sr .sr-metrics > article { animation: cs-rise 320ms ease-out backwards; }
+.cs-app .sr .sr-metrics > article:nth-child(2) { animation-delay: 50ms; }
+.cs-app .sr .sr-metrics > article:nth-child(3) { animation-delay: 100ms; }
+.cs-app .sr .sr-metrics > article:nth-child(n+4) { animation-delay: 150ms; }
+.cs-app .sr .sr-message { animation: cs-notice 220ms ease-out; }
+.cs-app .sr progress::-webkit-progress-value { transition: width 400ms ease; }
+.cs-app .sr progress::-moz-progress-bar { transition: width 400ms ease; }
+.cs-feedback { position: fixed; z-index: 80; bottom: max(18px, env(safe-area-inset-bottom)); right: 18px; max-width: calc(100vw - 36px); }
+.cs-feedback-card { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); padding: 12px 14px; color: var(--foreground); background: var(--card); border-radius: 12px; box-shadow: 0 14px 36px #0002; font-size: 13px; font-weight: 600; animation: cs-notice 220ms ease-out; }
+.cs-feedback-card > svg { flex-shrink: 0; }
+.cs-feedback-card button { color: var(--muted-foreground); padding: 5px; margin-left: 6px; cursor: pointer; border-radius: 6px; }
+.cs-feedback-card button:hover { background: var(--muted); color: var(--foreground); }
+.cs-confetti { pointer-events: none; position: absolute; left: 50%; top: 0; }
+.cs-confetti i { position: absolute; width: 6px; height: 9px; border-radius: 2px; background: var(--particle-color); animation: cs-confetti 900ms cubic-bezier(.05,.45,.35,1) both; }
+@media (hover: hover) and (pointer: fine) {
+    .cs-lift { transition: translate 200ms ease, box-shadow 200ms ease, border-color 200ms ease, background-color 180ms ease; }
+    .cs-lift:hover { translate: 0 -3px; box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 12%, transparent); }
+    .cs-app .sr .sr-metrics > article:hover, .cs-app .sr .sr-kanban-card:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--primary) 36%, var(--border)); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cs-app *, .cs-app *::before, .cs-app *::after, .cs-heat-cell, .cs-heat-cell::after, .cs-feedback *, .cs-enter, .cs-stagger > * {
+        animation: none !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    .cs-lift:hover, .cs-app .sr .sr-metrics > article:hover, .cs-app .sr .sr-kanban-card:hover { translate: none; }
+    .cs-confetti { display: none; }
+}

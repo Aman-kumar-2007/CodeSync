@@ -73,7 +73,7 @@ function TopicProgress({ data = [] }) {
 
                                     <div className="h-2 overflow-hidden rounded-full bg-secondary">
                                         <div
-                                            className={`h-full rounded-full transition-all duration-700 ${topic.color}`}
+                                            className={`cs-fill h-full rounded-full transition-all duration-700 ${topic.color}`}
                                             style={{
                                                 width: `${Math.min(
                                                     topic.solved,

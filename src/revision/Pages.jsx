@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { Count } from "../motion/Motion";
 import {
   Shuffle,
   Copy,
@@ -71,7 +72,7 @@ export function Metrics({ values }) {
               </span>
               <small>{label}</small>
             </div>
-            <b>{v}</b>
+            <b><Count value={v} /></b>
           </article>
         );
       })}

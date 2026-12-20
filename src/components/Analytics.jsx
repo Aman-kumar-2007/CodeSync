@@ -1,3 +1,4 @@
+import { Count, useReducedMotion } from "../motion/Motion"
 import { connectedPlatforms, profileUrl } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
@@ -83,7 +84,7 @@ function StatCard({
     iconClass,
 }) {
     return (
-        <div className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:bg-secondary/40">
+        <div className="cs-enter group relative overflow-hidden rounded-2xl border border-border bg-card p-4 transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:bg-secondary/40">
             <div className="absolute -right-8 -top-8 h-20 w-20 rounded-full bg-primary/5 blur-2xl transition-all duration-300 group-hover:bg-primary/10" />
 
             <div className="relative">
@@ -105,7 +106,7 @@ function StatCard({
                 </p>
 
                 <p className="mt-1 font-mono text-2xl font-bold tracking-tight">
-                    {value}
+                    <Count value={value} />
                 </p>
 
                 {subtitle && (
@@ -125,7 +126,7 @@ function StatCard({
 function AnalyticsCard({ children, className = "" }) {
     return (
         <div
-            className={`relative overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-300 hover:border-primary/20 ${className}`}
+            className={`cs-enter relative overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-300 hover:border-primary/20 ${className}`}
         >
             <div className="pointer-events-none absolute -right-16 -top-16 h-32 w-32 rounded-full bg-primary/[0.025] blur-3xl" />
 
@@ -207,6 +208,7 @@ function ChartTooltip({ active, payload, label }) {
    ========================================================= */
 
 function ActivityChart({ activity }) {
+    const reduceMotion = useReducedMotion()
     const [period, setPeriod] = useState("Weekly")
 
     const data = useMemo(() => {
@@ -322,6 +324,8 @@ function ActivityChart({ activity }) {
                         />
 
                         <Bar
+                            isAnimationActive={!reduceMotion}
+                            animationDuration={500}
                             dataKey="submissions"
                             name="Submissions"
                             fill="#34d399"
@@ -344,6 +348,7 @@ function ActivityChart({ activity }) {
    ========================================================= */
 
 function RatingChart({ rating, platforms }) {
+    const reduceMotion = useReducedMotion()
     const [period, setPeriod] = useState("Monthly")
 
     const data = useMemo(() => {
@@ -460,6 +465,8 @@ function RatingChart({ rating, platforms }) {
                             />
 
                             {hasCF && <Line
+                                isAnimationActive={!reduceMotion}
+                                animationDuration={550}
                                 type="monotone"
                                 dataKey="codeforces"
                                 name="Codeforces"
@@ -477,6 +484,8 @@ function RatingChart({ rating, platforms }) {
                             />}
 
                             {hasLC && <Line
+                                isAnimationActive={!reduceMotion}
+                                animationDuration={550}
                                 type="monotone"
                                 dataKey="leetcode"
                                 name="LeetCode"
@@ -795,7 +804,7 @@ function DifficultyBar({ label, value, color }) {
 
             <div className="h-2 overflow-hidden rounded-full bg-secondary">
                 <div
-                    className="h-full rounded-full transition-all duration-700"
+                    className="cs-fill h-full rounded-full transition-all duration-700"
                     style={{
                         width: `${percentage}%`,
                         backgroundColor: color,

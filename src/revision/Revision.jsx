@@ -22,6 +22,7 @@ import {
   Settings,
 } from "./Pages";
 import { request } from "./api";
+import { feedback } from "../motion/progress";
 import "./revision.css";
 const empty = {
   text: "",
@@ -41,7 +42,7 @@ const pages = [
   Analytics,
   Settings,
 ];
-export default function Revision({ section, go }) {
+export default function Revision({ section, go, userId }) {
   const [data, setData] = useState(null),
     [busy, lock] = useState(false),
     [error, fail] = useState(""),
@@ -103,6 +104,22 @@ export default function Revision({ section, go }) {
       }
       const next = await request();
       setData(next);
+      if (op === "rate" && data?.today === next.today && data?.prefs?.daily > 0 && next.prefs.daily === data.prefs.daily) {
+        // Celebrations are optional presentation only, so they cannot make a saved revision fail.
+        try {
+          const before = analyze(data).done;
+          const after = analyze(next).done;
+          if (before < next.prefs.daily && after >= next.prefs.daily) {
+            const key = "codesync_motion_revision_" + userId;
+            let show = true;
+            try {
+              if (userId && localStorage.getItem(key) === next.today) show = false;
+              if (userId && show) localStorage.setItem(key, next.today);
+            } catch {}
+            if (show) feedback("Daily revision target completed!", userId, true);
+          }
+        } catch {}
+      }
       saved.current = Date.now();
       return true;
     } catch (e) {
@@ -222,7 +239,7 @@ export default function Revision({ section, go }) {
     }
   };
   return (
-    <div className="sr">
+    <div className="sr cs-revision">
       <header className="sr-page-header">
         <div className="sr-tools">
           {section === 1 && (

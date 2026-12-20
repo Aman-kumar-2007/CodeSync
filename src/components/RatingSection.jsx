@@ -1,3 +1,4 @@
+import { useReducedMotion } from "../motion/Motion"
 import { connectedPlatforms, platformGrid } from "../utils/platforms"
 import { useMemo } from "react"
 
@@ -62,8 +63,9 @@ function RatingCard({
               validData[0].rating
             : null
 
+    const reduceMotion = useReducedMotion()
     return (
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div className="cs-enter cs-lift rounded-2xl border border-border bg-card p-5">
 
             {/* Header */}
             <div className="flex items-start justify-between">
@@ -175,6 +177,8 @@ function RatingCard({
                             />
 
                             <Line
+                                isAnimationActive={!reduceMotion}
+                                animationDuration={550}
                                 type="monotone"
                                 dataKey="rating"
                                 stroke={color}

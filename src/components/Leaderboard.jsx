@@ -93,7 +93,7 @@ function PodiumCard({ student, position }) {
     return (
         <div
             className={`
-                group relative flex flex-col items-center
+                cs-enter group relative flex flex-col items-center
                 rounded-2xl border bg-card px-5 text-center
                 transition-all duration-300 hover:-translate-y-2
                 ${style.border}
@@ -891,7 +891,7 @@ function Leaderboard() {
                                                         }
                                                     `}
                                                 >
-                                                    {student.rank}
+                                                    <span key={student.rank} className="cs-rank-number">{student.rank}</span>
                                                 </span>
                                             </div>
 

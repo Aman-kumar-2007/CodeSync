@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react"
+import { trackProgress } from "./motion/progress"
 import { Routes, Route } from "react-router"
 
 import AuthPage from "./components/AuthPage"
@@ -392,6 +393,7 @@ function App() {
                 /* ------------------------------------------------ */
 
                 if (activeUserRef.current !== session.user.id) return
+                trackProgress(session.user.id, normalizedProfile)
                 setProfile((previous) => ({
                     ...normalizedProfile,
 
@@ -578,6 +580,7 @@ function App() {
 
     function onPlatformsChanged(nextProfile) {
         if (nextProfile.userId !== activeUserRef.current) return
+        trackProgress(nextProfile.userId, nextProfile)
         setProfile(previous => ({ ...previous, ...nextProfile }))
         try {
             localStorage.setItem(getProfileCacheKey(nextProfile.userId), JSON.stringify(nextProfile))
@@ -928,6 +931,7 @@ function App() {
                 path="*"
                 element={
                     <Layout
+                        userId={activeUserRef.current}
                         activePage={
                             activePage
                         }
@@ -1039,7 +1043,7 @@ function App() {
 
                         {section>=0 && (
                             <Suspense fallback={<div className="p-6 text-primary">Loading Smart Revision…</div>}>
-                              <Revision key={activeUserRef.current} section={section} go={i=>setActivePage(pageFor(i))}/>
+                              <Revision key={activeUserRef.current} userId={activeUserRef.current} section={section} go={i=>setActivePage(pageFor(i))}/>
                             </Suspense>
                         )}
 

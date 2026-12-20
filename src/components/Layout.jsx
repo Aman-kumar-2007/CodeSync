@@ -1,13 +1,15 @@
 import { useState } from "react"
+import { MotionFeedback, usePageMotion } from "../motion/Motion"
 import Sidebar from "./Sidebar"
 import Topbar from "./Topbar"
 
-function Layout({ children, activePage, setActivePage, onLogout, profile }) {
+function Layout({ children, activePage, setActivePage, onLogout, profile, userId }) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
+    const pageRef = usePageMotion(activePage)
     return (
-        <div className="min-h-screen w-full overflow-x-clip bg-background text-foreground">
+        <div className="cs-app min-h-screen w-full overflow-x-clip bg-background text-foreground">
             <Sidebar
                 activePage={activePage}
                 setActivePage={setActivePage}
@@ -30,7 +32,8 @@ function Layout({ children, activePage, setActivePage, onLogout, profile }) {
                     sidebarCollapsed={sidebarCollapsed}
                     onMenuClick={() => setMobileSidebarOpen(true)}
                 />
-                {children}
+                <div ref={pageRef}>{children}</div>
+                <MotionFeedback userId={userId} />
             </main>
         </div>
     )

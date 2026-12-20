@@ -1,6 +1,7 @@
 import {sections,icons,indexFor,pageFor} from "../revision/nav"
 import {Brain,ChevronDown} from "lucide-react"
-import { memo, useState } from "react"
+import { memo, useState, useRef, useLayoutEffect } from "react"
+import { useReducedMotion } from "../motion/Motion"
 import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
 
@@ -118,6 +119,21 @@ function Sidebar({
     }
 
     const [avatarError, setAvatarError] = useState(false);
+    const asideRef = useRef(null)
+    const lastIndicator = useRef(null)
+    const reduceMotion = useReducedMotion()
+    useLayoutEffect(() => {
+        const aside = asideRef.current
+        const marker = aside?.querySelector("[data-nav-indicator]")
+        if (!marker) { lastIndicator.current = null; return }
+        const y = marker.getBoundingClientRect().top - aside.getBoundingClientRect().top
+        const previous = lastIndicator.current
+        lastIndicator.current = y
+        if (reduceMotion || previous == null || Math.abs(previous - y) > 500 || !marker.animate) return
+        const animation = marker.animate([{ translate: `0 ${previous - y}px` }, { translate: "0 0" }], { duration: 220, easing: "cubic-bezier(.2,.75,.25,1)" })
+        return () => animation.cancel()
+    }, [activePage, collapsed, expanded, mobileOpen, reduceMotion])
+
 
     return (
         <>
@@ -128,9 +144,9 @@ function Sidebar({
             {mobileOpen && (
                 <button type="button" aria-label="Close navigation menu" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-[55] bg-black/40 md:hidden" />
             )}
-            <aside
+            <aside ref={asideRef}
                 className={`
-                    fixed
+                    cs-nav fixed
                     left-0
                     top-0
                     z-[60]
@@ -227,12 +243,12 @@ function Sidebar({
                                 else if(current<0){setExpanded(true);navigateTo(pageFor(0))}
                                 else setExpanded(v=>!v)
                               }}
-                              className={`flex items-center w-full gap-3 text-sm rounded-xl font-medium py-2.5 ${collapsed&&!mobileOpen?'justify-center':'px-3'} ${current>=0?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted'}`}>
-                              <span className="w-7 flex justify-center"><Brain size={17}/></span>
+                              aria-current={current>=0&&(collapsed&&!mobileOpen||!expanded)?"page":undefined} className={`relative flex items-center w-full gap-3 text-sm rounded-xl font-medium py-2.5 ${collapsed&&!mobileOpen?'justify-center':'px-3'} ${current>=0?'bg-primary/10 text-primary':'text-muted-foreground hover:bg-muted'}`}>
+                              {current>=0&&(collapsed&&!mobileOpen||!expanded)&&<span data-nav-indicator className="cs-nav-marker"/>}<span className="w-7 flex justify-center"><Brain size={17}/></span>
                               {(!collapsed||mobileOpen)&&<>Smart Revision<ChevronDown className={`ml-auto ${expanded&&current>=0?'':'-rotate-90'}`} size={14}/></>}</button>
                               {expanded&&current>=0&&(!collapsed||mobileOpen)&&<div className="ml-6 border-l border-border pl-2 my-1">
                                {sections.map((name,i)=>{const Glyph=icons[i];return <button key={name} onClick={()=>navigateTo(pageFor(i))}
-                               className={`flex w-full items-center gap-2 text-xs px-2 py-2 rounded-lg ${current===i?'bg-primary/10 text-primary font-semibold':'text-muted-foreground hover:bg-muted'}`}><Glyph size={14}/>{name}</button>})}
+                               aria-current={current===i?"page":undefined} className={`relative flex w-full items-center gap-2 text-xs px-2 py-2 rounded-lg ${current===i?'bg-primary/10 text-primary font-semibold':'text-muted-foreground hover:bg-muted'}`}>{current===i&&<span data-nav-indicator className="cs-nav-marker"/>}<Glyph size={14}/>{name}</button>})}
                               </div>}
                             </div>
                             const Icon = item.icon
@@ -254,6 +270,7 @@ function Sidebar({
                                             ? item.label
                                             : undefined
                                     }
+                                    aria-current={isActive ? "page" : undefined}
                                     className={`
                                         group
                                         relative
@@ -278,9 +295,9 @@ function Sidebar({
                                     {/* Active line */}
 
                                     {isActive && (
-                                        <span
+                                        <span data-nav-indicator
                                             className="
-                                                absolute
+                                                cs-nav-active absolute
                                                 left-0
                                                 top-1/2
                                                 h-5
@@ -376,6 +393,7 @@ function Sidebar({
                                 ? "Settings"
                                 : undefined
                         }
+                        aria-current={activePage === "Settings" ? "page" : undefined}
                         className={`
                             relative
                             flex
@@ -397,7 +415,7 @@ function Sidebar({
                         `}
                     >
                         {activePage === "Settings" && (
-                            <span
+                            <span data-nav-indicator
                                 className="
                                     absolute
                                     left-0

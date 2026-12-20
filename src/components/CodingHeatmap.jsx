@@ -1,3 +1,4 @@
+import { Count, useVisibleOnce } from "../motion/Motion"
 import { connectedPlatforms, heatmapOptions } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
@@ -58,6 +59,7 @@ function CodingHeatmap({
     loading: externalLoading = false,
     connectedAccounts = null,
 }) {
+    const [heatRef, visible] = useVisibleOnce()
     const [preferredPlatform, setSelectedPlatform] = useState("All Platforms")
     const options = useMemo(() => connectedAccounts === null ? platforms : heatmapOptions(connectedAccounts), [connectedAccounts])
     const accounts = useMemo(() => connectedPlatforms(connectedAccounts), [connectedAccounts])
@@ -302,7 +304,7 @@ function CodingHeatmap({
     if (!options.length) return null
 
     return (
-        <section className="min-w-0 px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
+        <section ref={heatRef} className="min-w-0 px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
             {/* Header */}
             <div className="mb-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
@@ -376,7 +378,8 @@ function CodingHeatmap({
             <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-6">
                 {/* Oldest to newest; GitHub may span 13 partial calendar months. */}
                 <div
-                    className="w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 hide-scrollbar"
+                    key={selectedPlatform}
+                    className={`w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 hide-scrollbar ${visible ? "cs-heat-visible" : ""}`}
                     aria-label="Coding activity by month; scroll horizontally to view all months"
                 >
                     <div
@@ -466,7 +469,8 @@ function CodingHeatmap({
                                                                         }
                                                                     >
                                                                         <div
-                                                                            className={`h-[14px] w-[14px] cursor-pointer rounded-[3px] transition-all duration-150 hover:scale-110 hover:ring-1 hover:ring-foreground/40 ${intensityClasses[intensity]}`}
+                                                                            className={`cs-heat-cell h-[14px] w-[14px] cursor-pointer rounded-[3px] transition-all duration-150 hover:scale-110 hover:ring-1 hover:ring-foreground/40 ${intensityClasses[intensity]} ${intensity > 0 ? "cs-heat-cell-active" : ""}`}
+                                                                            style={{ "--cell-delay": `${(monthIndex % 12) * 38 + weekIndex * 12 + dayIndex * 6}ms` }}
                                                                         />
 
                                                                         {/* Tooltip */}
@@ -518,7 +522,7 @@ function CodingHeatmap({
                     <div className="flex items-center">
                         <div className="pr-8">
                             <p className="font-mono text-xl font-bold">
-                                {stats.total}
+                                <Count value={stats.total} />
                             </p>
 
                             <p className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -530,7 +534,7 @@ function CodingHeatmap({
 
                         <div className="pl-8">
                             <p className="font-mono text-xl font-bold">
-                                {stats.activeDays}
+                                <Count value={stats.activeDays} />
                             </p>
 
                             <p className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground">

@@ -466,7 +466,7 @@ function Notifications() {
                                                     )
                                                 }
                                             }}
-                                            className={`flex w-full gap-4 px-5 py-5 text-left transition-all hover:bg-secondary/40 ${!notification.isRead
+                                            className={`cs-notification flex w-full gap-4 px-5 py-5 text-left transition-all hover:bg-secondary/40 ${!notification.isRead
                                                     ? "bg-primary/[0.025]"
                                                     : ""
                                                 }`}

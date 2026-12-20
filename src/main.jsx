@@ -2,6 +2,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter } from "react-router"
 import "./index.css"
+import "./motion/motion.css"
 import App from "./App.jsx"
 
 // Apply the saved theme before React renders the application.
