@@ -1,3 +1,4 @@
+const { platformFetch: fetch, settleAll: waitForAllSyncTasks } = require("../syncTransport") // CodeSync sync reliability
 const { saveDailyActivity } = require("../dailyActivity.service")
 
 const GITHUB_API = "https://api.github.com"

@@ -27,29 +27,27 @@ const runPlatformSync = async () => {
     let successful = 0
     let partial = 0
     let failed = 0
+    let skipped = 0
 
     try {
-        const {
-            data: accounts,
-            error,
-        } = await supabase
-            .from("platform_accounts")
-            .select("user_id")
-            .eq("verification_status", "VERIFIED")
-
-        if (error) {
-            throw new Error(
-                `Failed to load platform accounts: ${error.message}`
-            )
+        // Keyset pagination: stable ordering, no PostgREST default row cap truncation.
+        const users = new Set()
+        let cursor = null
+        while (true) {
+            let query = supabase.from("platform_accounts")
+                .select("id,user_id").eq("verification_status", "VERIFIED")
+                .order("id", { ascending: true })
+                .limit(500)
+            if (cursor !== null) query = query.gt("id", cursor)
+            const { data: accounts, error } = await query
+            if (error) throw new Error("Failed to load platform accounts: " + error.message)
+            if (!accounts?.length) break
+            for (const account of accounts) if (account.user_id) users.add(account.user_id)
+            const nextCursor = accounts[accounts.length - 1].id
+            if (!nextCursor || nextCursor === cursor) throw new Error("Account pagination did not advance")
+            cursor = nextCursor
         }
-
-        const userIds = [
-            ...new Set(
-                (accounts || [])
-                    .map((account) => account.user_id)
-                    .filter(Boolean)
-            ),
-        ]
+        const userIds = [...users]
 
         console.log(
             `[Platform Sync] Users queued: ${userIds.length}`
@@ -86,7 +84,7 @@ const runPlatformSync = async () => {
                     return
                 }
 
-                if (result.value === null) return
+                if (result.value === null) { skipped++; return }
                 const syncResult = result.value
                 const platformFailures =
                     syncResult.failed || []
@@ -108,7 +106,7 @@ const runPlatformSync = async () => {
             `[Platform Sync] Finished. ` +
             `Successful: ${successful}, ` +
             `Partial: ${partial}, ` +
-            `Failed: ${failed}`
+            `Failed: ${failed}, Skipped: ${skipped}`
         )
     } catch (error) {
         console.error(

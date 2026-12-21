@@ -1,3 +1,4 @@
+const { platformFetch: fetch, settleAll: waitForAllSyncTasks } = require("../syncTransport") // CodeSync sync reliability
 const {
     saveDailyActivity,
     getIndiaDate,

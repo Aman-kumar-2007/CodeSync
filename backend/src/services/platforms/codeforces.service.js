@@ -1,3 +1,4 @@
+const { platformFetch: fetch, settleAll: waitForAllSyncTasks } = require("../syncTransport") // CodeSync sync reliability
 const {
     saveDailyActivity,
     getIndiaDate,
@@ -88,7 +89,7 @@ const getCodeforcesSubmissions = async (username) => {
 
 const getCodeforcesStats = async (username) => {
     const [user, ratingHistory, submissions] =
-        await Promise.all([
+        await waitForAllSyncTasks([
             getCodeforcesUser(username),
             getCodeforcesRatingHistory(username),
             getCodeforcesSubmissions(username),

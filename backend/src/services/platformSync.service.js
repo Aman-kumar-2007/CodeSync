@@ -1,3 +1,4 @@
+const { settleAll } = require("./syncTransport")
 const supabase = require("../config/supabase")
 
 const {
@@ -70,7 +71,7 @@ const syncUserPlatforms = async (userId) => {
 
                 case "CODEFORCES": {
 
-                    await Promise.all([
+                    await settleAll([
                         saveCodeforcesStats(userId),
 
                         saveCodeforcesProblemActivity(
@@ -371,7 +372,10 @@ const syncUserPlatforms = async (userId) => {
         )
 
 
-    if (synced.length) require("../achievements/service").record(userId)
+    if (synced.length) {
+        try { await require("../achievements/service").record(userId) }
+        catch (error) { console.warn("[Sync] Achievement update failed:", error.message) }
+    }
 
     return {
         synced,
