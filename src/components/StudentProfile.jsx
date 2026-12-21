@@ -1,3 +1,4 @@
+import { Collection } from "../achievements/Achievements"
 import { toast, confirmAction } from "../feedback/store"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import {
@@ -1565,6 +1566,8 @@ function StudentProfile({ onPlatformsChanged }) {
 
                 </section>
 
+
+                <Collection />
 
                 {/* ================================================= */}
                 {/* CONNECTED CODING ACCOUNTS                       */}

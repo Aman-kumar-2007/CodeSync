@@ -116,6 +116,7 @@ export default function Revision({ section, go, userId }) {
           if (op === "practice") report("Practice questions selected.");
           if (op === "google/disconnect") report("Google Calendar disconnected.");
         }
+        if (["edit","rate","sheet_members"].includes(op)) window.dispatchEvent(new Event("codesync:recheck-badges"));
         openModal(null);
       }
       const next = await request();

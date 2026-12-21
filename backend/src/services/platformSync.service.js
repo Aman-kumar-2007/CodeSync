@@ -371,6 +371,8 @@ const syncUserPlatforms = async (userId) => {
         )
 
 
+    if (synced.length) require("../achievements/service").record(userId)
+
     return {
         synced,
         failed,

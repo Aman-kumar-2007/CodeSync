@@ -185,7 +185,9 @@ router.post(
         syncing.delete(u);
       }
     } else check(false);
-    res.json(await apply(u, op, input));
+    const result = await apply(u, op, input);
+    if (["rate", "sheet_members", "edit"].includes(op)) require("../achievements/service").record(u);
+    res.json(result);
   }),
 );
 module.exports = router;

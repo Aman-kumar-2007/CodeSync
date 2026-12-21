@@ -1,0 +1,509 @@
+.aw-panel {
+  margin-bottom: 20px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: clamp(15px, 2vw, 24px);
+  font-size: 13px;
+  min-width: 0;
+}
+.aw-panel.aw-public {
+  margin: 20px 0 0;
+}
+.aw-panel h2,
+.aw-panel h3,
+.aw-panel p,
+.aw-dialog h2,
+.aw-dialog p {
+  margin: 0;
+}
+.aw-panel h2,
+.aw-head,
+.aw-actions,
+.aw-filters,
+.aw-line,
+.aw-pins > div,
+.aw-btn,
+.aw-progress small,
+.aw-dialog a,
+.aw-dialog button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aw-head,
+.aw-actions,
+.aw-filters,
+.aw-panel h2 {
+  flex-wrap: wrap;
+}
+.aw-head {
+  justify-content: space-between;
+}
+.aw-panel h2 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.aw-panel h2 > svg {
+  color: var(--primary);
+}
+.aw-panel h2 span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.aw-panel p,
+.aw-panel small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.aw-head p {
+  margin-top: 4px;
+}
+.aw-panel p[role="alert"] {
+  color: #e35465;
+  margin: 12px 0;
+}
+.aw-pins,
+.aw-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.aw-pins > div,
+.aw-grid article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  padding: 12px;
+}
+.aw-pins > div {
+  min-height: 70px;
+  background: color-mix(in srgb, var(--primary) 4%, var(--card));
+}
+.aw-pins > div.aw-empty {
+  border-style: dashed;
+  color: var(--muted-foreground);
+  justify-content: center;
+  background: transparent;
+}
+.aw-pins strong {
+  font-weight: 650;
+}
+.aw-btn,
+.aw-filters select,
+.aw-icon {
+  min-height: 34px;
+  justify-content: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-weight: 550;
+  font-size: 12px;
+  padding: 6px 10px;
+  color: var(--foreground);
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.aw-icon {
+  margin-left: auto;
+  padding: 6px;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+}
+.aw-btn:hover,
+.aw-icon:hover,
+.aw-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 11%, var(--card));
+  border-color: var(--primary);
+}
+.aw-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.aw-btn svg {
+  width: 15px;
+  height: 15px;
+}
+.aw-filters {
+  margin-top: 20px;
+  gap: 7px;
+}
+.aw-filters select {
+  max-width: 100%;
+}
+.aw-grid article {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px;
+}
+.aw-grid article.aw-owned {
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--hue) 7%, var(--card)),
+    var(--card) 68%
+  );
+  border-color: color-mix(in srgb, var(--hue) 32%, var(--border));
+}
+.aw-grid h3 {
+  font-weight: 700;
+  line-height: 1.3;
+  font-size: 14px;
+  margin-top: 3px;
+}
+.aw-grid article > p {
+  flex: 1;
+}
+.aw-grid .aw-actions {
+  gap: 6px;
+}
+.aw-progress progress {
+  appearance: none;
+  background: var(--border);
+  width: 100%;
+  height: 5px;
+  display: block;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 7px;
+  accent-color: var(--primary);
+}
+.aw-progress progress::-webkit-progress-bar {
+  background: var(--border);
+}
+.aw-progress progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.aw-progress progress::-moz-progress-bar {
+  background: var(--primary);
+}
+.aw-expand {
+  margin: 16px auto 0;
+}
+.aw-emblem,
+.aw-emblem > span {
+  display: grid;
+  place-items: center;
+  clip-path: polygon(50% 0, 94% 24%, 94% 76%, 50% 100%, 6% 76%, 6% 24%);
+}
+.aw-emblem {
+  width: 46px;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  background: linear-gradient(
+    130deg,
+    #fff,
+    var(--hue) 35%,
+    color-mix(in srgb, var(--hue) 55%, #101322) 78%,
+    #fff
+  );
+}
+.aw-emblem > span {
+  width: 90%;
+  height: 90%;
+  background: radial-gradient(
+    circle at 50% 10%,
+    color-mix(in srgb, var(--hue) 32%, #0e1021),
+    #0e1021 80%
+  );
+  color: var(--hue);
+}
+.aw-emblem svg {
+  width: 56%;
+  height: 56%;
+}
+.aw-locked {
+  filter: grayscale(1);
+  opacity: 0.58;
+}
+.aw-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 32px 28px 20px;
+  border-radius: 24px;
+  text-align: center;
+  max-width: calc(100vw - 28px);
+  width: 430px;
+  max-height: 94dvh;
+  overflow: auto;
+  color: #f4f6ff;
+  border: 1px solid color-mix(in srgb, var(--hue) 60%, #121628);
+  background:
+    radial-gradient(
+      ellipse at 50% 22%,
+      color-mix(in srgb, var(--hue) 16%, #111525),
+      transparent 65%
+    ),
+    #0e1121;
+  box-shadow:
+    0 20px 100px #0009,
+    0 0 65px color-mix(in srgb, var(--hue) 16%, transparent);
+  isolation: isolate;
+}
+.aw-dialog[open] {
+  animation: aw-in 0.46s cubic-bezier(0.17, 0.86, 0.22, 1.15) both;
+}
+.aw-dialog::backdrop {
+  background: #050816b3;
+  backdrop-filter: blur(7px);
+}
+.aw-dialog button,
+.aw-dialog a {
+  cursor: pointer;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 650;
+  min-height: 42px;
+  border-radius: 11px;
+  padding: 10px;
+}
+.aw-dialog .aw-x {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  padding: 8px;
+  min-height: 36px;
+  color: #bfc5d9;
+  z-index: 3;
+}
+.aw-label {
+  color: var(--hue);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 750;
+  padding: 0 12px;
+}
+.aw-stage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  margin: 23px auto 18px;
+  width: 150px;
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+.aw-stage:before,
+.aw-stage:after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  z-index: -1;
+  pointer-events: none;
+}
+.aw-stage:before {
+  background: repeating-conic-gradient(
+    from 15deg,
+    var(--hue) 0deg,
+    transparent 2deg,
+    transparent 14deg
+  );
+  opacity: 0.45;
+  animation: aw-spin 19s linear infinite;
+  mask-image: radial-gradient(circle, #0000 50%, #000 62%, #0000 72%);
+}
+.aw-stage:after {
+  inset: 1px;
+  box-shadow: 0 0 35px color-mix(in srgb, var(--hue) 35%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hue) 40%, transparent);
+  animation: aw-ring 1.15s ease-out both;
+}
+.aw-stage .aw-emblem {
+  width: 78%;
+  animation:
+    aw-medal 0.85s cubic-bezier(0.16, 0.85, 0.3, 1.18) both,
+    aw-float 3.4s 0.9s ease-in-out infinite;
+}
+.aw-stage.aw-small {
+  height: 0;
+  margin: 14px auto 0;
+  overflow: hidden;
+}
+.aw-grand .aw-stage:not(.aw-small) {
+  width: 176px;
+}
+.aw-dialog h2 {
+  font-size: clamp(24px, 5vw, 32px);
+  font-weight: 780;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  margin: 6px 0 10px;
+}
+.aw-dialog small {
+  color: var(--hue);
+  font-weight: 650;
+  font-size: 12px;
+}
+.aw-dialog p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #c2c9dc;
+  margin: 10px auto 20px;
+  max-width: 320px;
+}
+.aw-dialog .aw-primary {
+  color: #0b0d1a;
+  background: var(--hue);
+  width: 100%;
+}
+.aw-dialog .aw-secondary {
+  color: #e5e9ff;
+  flex: 1;
+  margin: 7px auto 0;
+}
+.aw-dialog .aw-secondary:hover,
+.aw-dialog .aw-x:hover {
+  background: #ffffff10;
+}
+.aw-dialog .aw-actions {
+  justify-content: center;
+  gap: 4px;
+}
+.aw-dialog img {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 15px 0;
+  border: 1px solid #ffffff24;
+  border-radius: 12px;
+}
+.aw-dialog :focus-visible,
+.aw-panel :focus-visible {
+  outline: 2px solid var(--hue, var(--primary));
+  outline-offset: 3px;
+}
+.aw-burst {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.aw-burst i {
+  position: absolute;
+  top: 35%;
+  left: 50%;
+  height: 9px;
+  width: 5px;
+  background: var(--hue);
+  animation: aw-particle 1.75s var(--delay) cubic-bezier(0.1, 0.58, 0.3, 1) both;
+}
+.aw-burst i:nth-child(3n) {
+  background: #fff;
+  border-radius: 50%;
+  height: 5px;
+}
+.aw-burst i:nth-child(5n) {
+  background: #ffce68;
+}
+@keyframes aw-particle {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  12% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(var(--angle));
+  }
+}
+@keyframes aw-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes aw-medal {
+  from {
+    opacity: 0;
+    transform: perspective(480px) rotateY(-115deg) scale(0.32);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes aw-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+@keyframes aw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes aw-float {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@media (max-width: 1120px) {
+  .aw-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .aw-pins {
+    grid-template-columns: repeat(auto-fit, minmax(min(192px, 100%), 1fr));
+  }
+}
+@media (max-width: 610px) {
+  .aw-grid {
+    grid-template-columns: 1fr;
+  }
+  .aw-pins {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .aw-pins > div {
+    min-height: 48px;
+    padding: 9px;
+  }
+  .aw-pins .aw-emblem {
+    width: 38px;
+  }
+  .aw-dialog {
+    padding: 30px 18px 18px;
+  }
+  .aw-dialog .aw-actions {
+    flex-direction: column;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aw-dialog[open],
+  .aw-dialog *,
+  .aw-dialog *:before,
+  .aw-dialog *:after {
+    animation: none !important;
+  }
+  .aw-burst {
+    display: none;
+  }
+}

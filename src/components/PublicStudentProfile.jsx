@@ -1,3 +1,4 @@
+import { FeaturedBadges } from "../achievements/Achievements"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router"
@@ -651,6 +652,8 @@ const PublicStudentProfile = () => {
 
                 </section>
 
+
+                <FeaturedBadges badges={student.featuredBadges} />
 
                 {/* ================================================= */}
                 {/* QUICK STATS                                       */}

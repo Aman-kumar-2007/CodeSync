@@ -1,6 +1,6 @@
 import { toast, clearFeedback } from "./feedback/store"
 import { useEffect, useState, useRef } from "react"
-import { trackProgress } from "./motion/progress"
+import { AchievementProvider } from "./achievements/Achievements"
 import { Routes, Route } from "react-router"
 
 import AuthPage from "./components/AuthPage"
@@ -394,7 +394,7 @@ function App() {
                 /* ------------------------------------------------ */
 
                 if (activeUserRef.current !== session.user.id) return
-                trackProgress(session.user.id, normalizedProfile)
+                window.dispatchEvent(new Event("codesync:recheck-badges"))
                 setProfile((previous) => ({
                     ...normalizedProfile,
 
@@ -581,7 +581,7 @@ function App() {
 
     function onPlatformsChanged(nextProfile) {
         if (nextProfile.userId !== activeUserRef.current) return
-        trackProgress(nextProfile.userId, nextProfile)
+        window.dispatchEvent(new Event("codesync:recheck-badges"))
         setProfile(previous => ({ ...previous, ...nextProfile }))
         try {
             localStorage.setItem(getProfileCacheKey(nextProfile.userId), JSON.stringify(nextProfile))
@@ -933,6 +933,7 @@ function App() {
             <Route
                 path="*"
                 element={
+                    <AchievementProvider key={activeUserRef.current} uid={activeUserRef.current} activePage={activePage} profile={profile}>
                     <Layout
                         userId={activeUserRef.current}
                         activePage={
@@ -1079,6 +1080,7 @@ function App() {
                         )}
 
                     </Layout>
+                    </AchievementProvider>
                 }
             />
 
