@@ -59,6 +59,8 @@ const platformInstructions = {
 }
 
 function ProfileSetup({ onComplete }) {
+    const submitLock = useRef(false)
+    const [submitting, setSubmitting] = useState(false)
     const [showPassword, setShowPassword] =
         useState(false)
 
@@ -597,6 +599,10 @@ function ProfileSetup({ onComplete }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault()
+        if (submitLock.current) return
+        submitLock.current = true
+        setSubmitting(true)
+        try {
 
         if (
             formData.password !==
@@ -783,7 +789,8 @@ function ProfileSetup({ onComplete }) {
             } =
                 await supabase.auth.getSession()
 
-            if (session?.access_token) {
+            if (session?.access_token && Object.values(verification).some(item => item.status === "verified")) {
+                try { sessionStorage.setItem(`codesync_initial_import_${user.id}`, String(Date.now())) } catch {}
                 fetch(
                     `${API_BASE_URL}/api/platform-sync/first-sync`,
                     {
@@ -817,6 +824,12 @@ function ProfileSetup({ onComplete }) {
 
         if (onComplete) {
             onComplete()
+        }
+        } catch (error) {
+            toast.error(error.message || "Unable to complete setup.")
+        } finally {
+            submitLock.current = false
+            setSubmitting(false)
         }
     }
 
@@ -1163,9 +1176,10 @@ function ProfileSetup({ onComplete }) {
                                     <div className="border-t border-[#dce1eb] pt-6">
                                         <button
                                             type="submit"
+                                            disabled={submitting}
                                             className="group flex h-[52px] w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 text-sm font-semibold text-white shadow-[0_10px_35px_rgba(99,102,241,0.22)] transition-all duration-200 hover:-translate-y-0.5"
                                         >
-                                            Complete Setup
+                                            {submitting ? "Setting up..." : "Complete Setup"}
 
                                             <ArrowRight
                                                 size={17}
@@ -1439,7 +1453,7 @@ function PlatformCard({
                         <div>
                             <p className="text-[10px] font-semibold text-violet-300">
                                 {isLoading
-                                    ? "Checking..."
+                                    ? (platform === "codeforces" ? "Checking Codeforces profile..." : "Checking...")
                                     : "Where to put the code?"}
                             </p>
 

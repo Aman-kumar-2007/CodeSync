@@ -1,3 +1,4 @@
+const { platformFetch } = require("./syncTransport")
 const supabase = require("../config/supabase")
 
 
@@ -6,8 +7,9 @@ const supabase = require("../config/supabase")
 // =====================================================
 
 const getCodeforcesUpcomingContests = async () => {
-    const response = await fetch(
-        "https://codeforces.com/api/contest.list?gym=false"
+    const response = await platformFetch(
+        "https://codeforces.com/api/contest.list?gym=false",
+        { signal: AbortSignal.timeout(20000) }
     )
 
     if (!response.ok) {

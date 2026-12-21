@@ -1,3 +1,5 @@
+import { connectedPlatforms, PLATFORM_NAMES } from "./utils/platforms"
+import { invalidateUserCaches } from "./utils/pageCache"
 import { toast, clearFeedback } from "./feedback/store"
 import { useEffect, useState, useRef } from "react"
 import { AchievementProvider } from "./achievements/Achievements"
@@ -71,6 +73,8 @@ function App() {
 
     const [profile, setProfile] = useState(null)
     const [profileLoading, setProfileLoading] = useState(true)
+    const [profileRefresh, setProfileRefresh] = useState(0)
+    const [importRunning, setImportRunning] = useState(false)
 
     // Keep visited pages mounted so their API state is not lost on navigation.
     const [visitedPages, setVisitedPages] = useState(
@@ -293,7 +297,7 @@ function App() {
             )
 
             // Show cached dashboard data immediately on return/reload.
-            if (cacheKey && !cacheKey.endsWith("undefined")) {
+            if (profileRefresh === 0 && cacheKey && !cacheKey.endsWith("undefined")) {
                 try {
                     const cached = JSON.parse(
                         localStorage.getItem(cacheKey) || "null"
@@ -311,7 +315,7 @@ function App() {
                 } catch {
                     setProfileLoading(true)
                 }
-            } else {
+            } else if (profileRefresh === 0) {
                 setProfileLoading(true)
             }
 
@@ -447,7 +451,7 @@ function App() {
         }
 
         fetchProfile()
-    }, [currentPage])
+    }, [currentPage, profileRefresh])
 
     useEffect(() => {
         setVisitedPages((previous) => {
@@ -458,6 +462,75 @@ function App() {
             return next
         })
     }, [activePage])
+
+    const syncUserId = profile?.userId
+    const connected = connectedPlatforms(profile?.platforms)
+    const missingPlatforms = Object.entries(connected).filter(([, item]) => item.statsReady === false).map(([key]) => key)
+    const hasMissing = missingPlatforms.length > 0
+    let importMarker = 0
+    try { importMarker = Number(sessionStorage.getItem(`codesync_initial_import_${syncUserId || activeUserRef.current}`)) || 0 } catch {}
+    const shouldPollImport = !!syncUserId && !!profile?.platforms &&
+        (hasMissing || importRunning || (importMarker > 0 && Date.now() - importMarker < 120000))
+
+    useEffect(() => {
+        if (currentPage !== "app" || !shouldPollImport) return
+        const userId = syncUserId
+        let canceled = false, timer, sawRunning = false, idleChecks = 0
+        const start = Date.now()
+        let signature = Object.entries(connected).map(([key, item]) => key + ":" + (item.statsReady !== false)).sort().join(",")
+        const controller = new AbortController()
+        const refresh = () => {
+            if (canceled || activeUserRef.current !== userId) return
+            invalidateUserCaches(userId)
+            setAnalytics(null)
+            setAnalyticsLoading(true)
+            setAnalyticsError("")
+            setActivityData([])
+            setActivityLoading(true)
+            setProfileRefresh(v => v + 1)
+            setPlatformRevision(v => v + 1)
+        }
+        const finish = () => {
+            if (canceled) return
+            try { sessionStorage.removeItem(`codesync_initial_import_${userId}`) } catch {}
+            setImportRunning(false)
+            if (sawRunning || importMarker) refresh()
+        }
+        const poll = async () => {
+            if (canceled || activeUserRef.current !== userId) return
+            try {
+                const { data: { session } } = await supabase.auth.getSession()
+                if (canceled || session?.user?.id !== userId) return
+                const response = await fetch(`${API_BASE_URL}/api/platform-sync/readiness`, {
+                    headers: { Authorization: `Bearer ${session.access_token}` },
+                    cache: "no-store",
+                    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+                })
+                const result = await response.json()
+                if (canceled || activeUserRef.current !== userId) return
+                if (!response.ok || !result.success) throw new Error("Status unavailable")
+                const next = result.platforms.map(item => item.platform + ":" + item.ready).sort().join(",")
+                if (next !== signature) { signature = next; refresh() }
+                if (result.running) { sawRunning = true; idleChecks = 0; setImportRunning(true) }
+                else {
+                    idleChecks++
+                    // The setup POST and readiness GET can arrive in either order.
+                    if (sawRunning || result.platforms.every(item => item.ready) || !importMarker || idleChecks >= 3) {
+                        finish()
+                        return
+                    }
+                    setImportRunning(true)
+                }
+            } catch {
+                if (canceled) return
+            }
+            if (Date.now() - start >= 120000) { finish(); return }
+            timer = setTimeout(poll, 4000)
+        }
+        if (importMarker) setImportRunning(true)
+        poll()
+        return () => { canceled = true; clearTimeout(timer); controller.abort() }
+    }, [currentPage, syncUserId, shouldPollImport])
 
     /* ========================================================= */
     /* SHARED ANALYTICS + ACTIVITY                              */
@@ -619,6 +692,8 @@ function App() {
         setActivePage("Dashboard")
         setVisitedPages(new Set(["Dashboard"]))
         setProfile(null)
+        setImportRunning(false)
+        setProfileRefresh(0)
         setAnalytics(null)
         setActivityData([])
         setAnalyticsError("")
@@ -691,6 +766,8 @@ function App() {
     /* ========================================================= */
 
     const handleSetupComplete = () => {
+        setProfileLoading(true)
+        setProfileRefresh(v => v + 1)
         setCurrentPage("app")
     }
 
@@ -762,6 +839,8 @@ function App() {
         return (
             <div className="min-h-screen bg-background animate-pulse">
                 <div className="space-y-8 p-8">
+                    {importMarker > 0 && Date.now() - importMarker < 120000 &&
+                        <p role="status" className="text-sm font-medium text-muted-foreground">Setting up your dashboard...</p>}
 
                     {/* Profile Header */}
 
@@ -963,26 +1042,36 @@ function App() {
                                             setActivePage={setActivePage}
                                         />
 
+                                        {(importRunning || hasMissing) && (
+                                            <div role="status" className="mx-4 my-4 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm sm:mx-6 md:mx-8">
+                                                <div className="font-semibold text-foreground">{importRunning ? "Importing your coding activity..." : "Some platform data is not synced yet"}</div>
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    {missingPlatforms.length > 0 ? missingPlatforms.map(key => PLATFORM_NAMES[key]).join(", ") + (importRunning ? " — waiting for data." : " — use Sync to try again.") : "Finishing your dashboard and activity history."}
+                                                </p>
+                                            </div>
+                                        )}
                                         <QuickStats
                                             profile={profile}
+                                            importing={importRunning}
                                         />
 
                                         <PlatformCards
                                             profile={profile}
                                             onConnect={() => setActivePage("Student Profile")}
+                                            importing={importRunning}
                                         />
 
                                         <RatingProgress
                                             analytics={analytics}
                                             platforms={profile?.platforms || {}}
-                                            loading={analyticsLoading}
+                                            loading={analyticsLoading || importRunning}
                                             error={analyticsError}
                                         />
 
                                         <CodingHeatmap
                                             activityData={activityData}
                                             connectedAccounts={profile?.platforms || {}}
-                                            loading={activityLoading}
+                                            loading={activityLoading || importRunning}
                                         />
                                     </>
                                 )}
@@ -1011,7 +1100,7 @@ function App() {
                                 className={activePage === "Student Profile" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Student Profile"}
                             >
-                                <StudentProfile onPlatformsChanged={onPlatformsChanged} />
+                                <StudentProfile onPlatformsChanged={onPlatformsChanged} liveProfile={profile} />
                             </div>
                         )}
 
@@ -1037,7 +1126,7 @@ function App() {
                                 className={activePage === "Analytics" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Analytics"}
                             >
-                                <Analytics key={platformRevision} />
+                                <Analytics key={platformRevision} importing={importRunning} />
                             </div>
                         )}
 

@@ -109,7 +109,7 @@ function ProfileLoading() {
 /* MAIN COMPONENT                                                */
 /* ============================================================= */
 
-function StudentProfile({ onPlatformsChanged }) {
+function StudentProfile({ onPlatformsChanged, liveProfile }) {
 
     const [profile, setProfile] = useState(null)
 
@@ -285,6 +285,23 @@ function StudentProfile({ onPlatformsChanged }) {
     useEffect(() => {
         fetchProfile()
     }, [])
+
+    // First-import refreshes from the dashboard update data without closing editors.
+    useEffect(() => {
+        if (!liveProfile?.userId || !liveProfile.platforms) return
+        setProfile(previous => previous?.userId === liveProfile.userId ? {
+            ...previous,
+            platforms: liveProfile.platforms,
+            solved: liveProfile.solved,
+            rank: liveProfile.rank,
+            score: liveProfile.score,
+            currentStreak: liveProfile.currentStreak,
+            maxStreak: liveProfile.maxStreak,
+            topics: liveProfile.topics,
+            activity: liveProfile.activity,
+        } : previous)
+    }, [liveProfile])
+
 
 
     /* ========================================================= */
@@ -1256,6 +1273,7 @@ function StudentProfile({ onPlatformsChanged }) {
 
 
     const accounts = connectedPlatforms(profile.platforms)
+    const pendingStats = Object.values(accounts).some(item => item.statsReady === false)
     const connectedConfig = platformConfig.filter(p => accounts[p.id])
     const unconnectedConfig = platformConfig.filter(p => !accounts[p.id])
 
@@ -1517,7 +1535,7 @@ function StudentProfile({ onPlatformsChanged }) {
                             bgClass="bg-amber-400/10"
                             label="Global Rank"
                             value={
-                                profile.rank
+                                !pendingStats && profile.rank
                                     ? `#${profile.rank}`
                                     : "—"
                             }
@@ -1532,7 +1550,7 @@ function StudentProfile({ onPlatformsChanged }) {
                             bgClass="bg-violet-400/10"
                             label="Score"
                             value={
-                                profile.score ?? 0
+                                pendingStats ? "—" : profile.score ?? 0
                             }
                             footer="Leaderboard score"
                             footerClass="text-muted-foreground"
@@ -1544,7 +1562,7 @@ function StudentProfile({ onPlatformsChanged }) {
                             iconClass="text-orange-400"
                             bgClass="bg-orange-400/10"
                             label="Max Streak"
-                            value={`${profile.maxStreak ?? 0} days`}
+                            value={pendingStats ? "—" : `${profile.maxStreak ?? 0} days`}
                             footer="All time"
                             footerClass="text-muted-foreground"
                         />
@@ -1556,9 +1574,9 @@ function StudentProfile({ onPlatformsChanged }) {
                             bgClass="bg-cyan-400/10"
                             label="Problems Solved"
                             value={
-                                profile.solved ?? 0
+                                pendingStats ? "—" : profile.solved ?? 0
                             }
-                            footer={`Current streak: ${profile.currentStreak ?? 0} days`}
+                            footer={pendingStats ? "Waiting for first sync" : `Current streak: ${profile.currentStreak ?? 0} days`}
                             footerClass="text-emerald-400"
                         />
 
@@ -2165,7 +2183,7 @@ function StudentProfile({ onPlatformsChanged }) {
                                             ) : (
                                                 <ShieldCheck size={15} />
                                             )}
-                                            Verify Account
+                                            {platformSaving ? "Checking profile..." : "Verify Account"}
                                         </button>
                                     </div>
                                 </div>
@@ -2475,14 +2493,14 @@ function CodingAccountCard({
                                 {platform.id === "GITHUB" ? "Contributions" : "Solved"}
                             </p>
                             <p className="mt-1 text-sm font-bold">
-                                {platform.id === "GITHUB" ? account.contributions ?? 0 : account.solved ?? 0}
+                                {account.statsReady === false ? "—" : platform.id === "GITHUB" ? account.contributions ?? 0 : account.solved ?? 0}
                             </p>
                         </div>
 
                         {platform.id === "GITHUB" ? (
                             <div className="rounded-lg border border-border bg-secondary/40 p-2.5">
                                 <p className="text-[9px] uppercase tracking-wider text-muted-foreground">Repositories</p>
-                                <p className="mt-1 text-sm font-bold">{account.repositories ?? 0}</p>
+                                <p className="mt-1 text-sm font-bold">{account.statsReady === false ? "—" : account.repositories ?? 0}</p>
                             </div>
                         ) : account.rating != null && (
                             <div className="rounded-lg border border-border bg-secondary/40 p-2.5">

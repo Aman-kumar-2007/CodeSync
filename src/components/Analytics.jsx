@@ -1,5 +1,6 @@
+import PlatformImportCard from "./PlatformImportCard"
 import { Count, useReducedMotion } from "../motion/Motion"
-import { connectedPlatforms, profileUrl } from "../utils/platforms"
+import { connectedPlatforms, profileUrl, analyticsSummaryLayout } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
 import {
@@ -23,6 +24,7 @@ import {
     BarChart3,
     Code2,
     Flame,
+    GitBranch,
     Trophy,
     ExternalLink,
 } from "lucide-react"
@@ -512,7 +514,7 @@ function RatingChart({ rating, platforms }) {
    PLATFORM BREAKDOWN
    ========================================================= */
 
-function PlatformBreakdown({ platforms }) {
+function PlatformBreakdown({ platforms, importing }) {
     const platformMap = new Map(
         (platforms || []).map((platform) => [
             platform.platform,
@@ -569,6 +571,7 @@ function PlatformBreakdown({ platforms }) {
                     const Icon = platform.icon
                     const data = platformMap.get(platform.key)
                     const url = profileUrl(platform.key, data)
+                    if (data?.statsReady === false) return <PlatformImportCard key={platform.key} platform={platform.key} importing={importing} />
 
                     return (
                         <div
@@ -896,7 +899,7 @@ function DifficultyDistribution({ difficultyData }) {
    MAIN ANALYTICS PAGE
    ========================================================= */
 
-function Analytics() {
+function Analytics({ importing = false }) {
     const [analytics, setAnalytics] = useState(null)
     const [globalRank, setGlobalRank] = useState(null)
     const [loading, setLoading] = useState(true)
@@ -1006,6 +1009,7 @@ function Analytics() {
                         basicSolved: account.basicSolved, currentRating: account.rating, maxRating: account.maxRating,
                         contests: account.contests, contributions: account.contributions, repositories: account.repositories,
                         ...(analyticsData.platforms || []).find(p => p.platform === platform),
+                        statsReady: account.statsReady,
                     })),
 
                     summary: {
@@ -1078,12 +1082,13 @@ function Analytics() {
         )
     }
 
-    const accounts = connectedPlatforms(analytics?.platforms)
-    const hasCoding = Boolean(accounts.LEETCODE || accounts.CODEFORCES || accounts.GFG)
-    const hasRated = Boolean(accounts.LEETCODE || accounts.CODEFORCES)
-    const hasDifficulty = Boolean(accounts.LEETCODE || accounts.GFG)
-    const statCount = 2 + Number(hasCoding) + 2 * Number(hasRated)
-    const statGrid = statCount >= 5 ? "xl:grid-cols-5" : statCount === 3 ? "md:grid-cols-3" : "md:grid-cols-2"
+    const { accounts, hasCoding, hasRated, hasDifficulty, hasGithub, statCount } = analyticsSummaryLayout(analytics?.platforms)
+    const codingPending = ["LEETCODE","CODEFORCES","GFG"].some(key => accounts[key]?.statsReady === false)
+    const anyPending = Object.values(accounts).some(account => account.statsReady === false)
+    const statGrid = ({
+        2: "md:grid-cols-2", 3: "md:grid-cols-3", 4: "lg:grid-cols-4",
+        5: "md:grid-cols-3 xl:grid-cols-5", 6: "md:grid-cols-3 2xl:grid-cols-6",
+    })[statCount] || "md:grid-cols-3"
     const codeforcesRating = Number(analytics?.platforms?.find(
         (p) => p.platform === "CODEFORCES"
     )?.currentRating) || 0
@@ -1137,16 +1142,6 @@ function Analytics() {
                         </div>
                     </div>
 
-                    {github && (
-                        <div className="shrink-0 text-right">
-                            <p className="text-[9px] uppercase tracking-wider text-muted-foreground">
-                                GitHub Contributions
-                            </p>
-                            <p className="font-mono text-lg font-bold text-emerald-400">
-                                {github.contributions ?? "—"}
-                            </p>
-                        </div>
-                    )}
                 </div>
             </div>
 
@@ -1158,8 +1153,15 @@ function Analytics() {
                     icon={Code2}
                     label="Problems Solved"
                     value={
-                        analytics?.summary?.totalProblemsSolved ?? 0
+                        codingPending ? "—" : analytics?.summary?.totalProblemsSolved ?? 0
                     }
+                    iconClass="bg-emerald-500/10 text-emerald-400"
+                />}
+
+                {hasGithub && <StatCard
+                    icon={GitBranch}
+                    label="GitHub Contributions"
+                    value={github?.statsReady === false ? "—" : github?.contributions ?? "—"}
                     iconClass="bg-emerald-500/10 text-emerald-400"
                 />}
 
@@ -1168,7 +1170,7 @@ function Analytics() {
                     icon={Trophy}
                     label="Contests"
                     value={
-                        analytics?.summary?.totalContests ?? 0
+                        codingPending ? "—" : analytics?.summary?.totalContests ?? 0
                     }
                     iconClass="bg-amber-500/10 text-amber-400"
                 />}
@@ -1177,7 +1179,7 @@ function Analytics() {
                 {hasRated && <StatCard
                     icon={BarChart3}
                     label="Current Rating"
-                    value={currentRating !== null ? Math.round(currentRating) : "—"}
+                    value={currentRating !== null && !codingPending ? Math.round(currentRating) : "—"}
                     subtitle={
                         ratingPlatform && ratingChange != null
                             ? `${ratingPlatform} · ${ratingChange >= 0 ? "+" : ""}${ratingChange} this month`
@@ -1193,7 +1195,7 @@ function Analytics() {
                     icon={Award}
                     label="Global Rank"
                     value={
-                        globalRank?.rank
+                        !anyPending && !importing && globalRank?.rank
                             ? `#${globalRank.rank}`
                             : "—"
                     }
@@ -1209,7 +1211,7 @@ function Analytics() {
                 <StatCard
                     icon={Flame}
                     label="Streak"
-                    value={`${analytics?.summary?.streak ?? 0} days`}
+                    value={anyPending || importing ? "—" : `${analytics?.summary?.streak ?? 0} days`}
                     subtitle="Keep the momentum"
                     iconClass="bg-orange-500/10 text-orange-400"
                 />
@@ -1217,12 +1219,13 @@ function Analytics() {
             </div>
 
             <div className="mb-5">
-                <PlatformBreakdown
-                    platforms={analytics?.platforms}
-                />
+                {(anyPending || importing) && <p role="status" className="mb-4 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
+                    {importing ? "Importing your coding activity. Available platform data will appear as it arrives." : "Some platform data is not synced yet. Use Sync on the dashboard to retry."}
+                </p>}
+                <PlatformBreakdown platforms={analytics?.platforms} importing={importing} />
             </div>
 
-            {hasCoding && (
+            {hasCoding && !importing && !codingPending && (
                 <div className="mb-5 grid grid-cols-1 gap-5 xl:grid-cols-2">
                     {hasDifficulty && <DifficultyDistribution difficultyData={difficultyData} />}
                     <ActivityChart activity={analytics?.activity} />

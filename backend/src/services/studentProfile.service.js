@@ -189,6 +189,7 @@ const getStudentProfile = async (username) => {
             statsMap.get(account.id) || {}
 
         platforms[account.platform] = {
+            statsReady: statsMap.has(account.id),
             username:
                 account.username,
 
@@ -347,9 +348,10 @@ const getStudentProfile = async (username) => {
                 leaderboardStudent?.score ||
                 0,
 
-            solved:
-                leaderboardStudent?.solved ||
-                0,
+            // Personal solved count must not wait for the shared leaderboard TTL.
+            solved: analytics?.summary?.totalProblemsSolved ??
+                Object.entries(platforms).filter(([key]) => key !== "GITHUB")
+                    .reduce((total, [, entry]) => total + (Number(entry.solved) || 0), 0),
         },
 
         streak: {

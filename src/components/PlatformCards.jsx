@@ -1,3 +1,4 @@
+import PlatformImportCard from "./PlatformImportCard"
 import { Count } from "../motion/Motion"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import {
@@ -7,7 +8,7 @@ import {
     ExternalLink,
 } from "lucide-react"
 
-function PlatformCards({ profile, onConnect }) {
+function PlatformCards({ profile, onConnect, importing = false }) {
     const platforms = connectedPlatforms(profile?.platforms)
     const leetcode = platforms.LEETCODE || {}
     const codeforces = platforms.CODEFORCES || {}
@@ -69,7 +70,8 @@ function PlatformCards({ profile, onConnect }) {
                 {/* LEETCODE                                         */}
                 {/* ================================================= */}
 
-                {platforms.LEETCODE && (
+                {platforms.LEETCODE?.statsReady === false && <PlatformImportCard platform="LEETCODE" importing={importing} />}
+                {platforms.LEETCODE && platforms.LEETCODE.statsReady !== false && (
                 <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-[#f59e0b]/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -196,7 +198,8 @@ function PlatformCards({ profile, onConnect }) {
                 {/* CODEFORCES                                       */}
                 {/* ================================================= */}
 
-                {platforms.CODEFORCES && (
+                {platforms.CODEFORCES?.statsReady === false && <PlatformImportCard platform="CODEFORCES" importing={importing} />}
+                {platforms.CODEFORCES && platforms.CODEFORCES.statsReady !== false && (
                 <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-[#2196f3]/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -304,7 +307,8 @@ function PlatformCards({ profile, onConnect }) {
                 {/* GITHUB                                            */}
                 {/* ================================================= */}
 
-                {platforms.GITHUB && (
+                {platforms.GITHUB?.statsReady === false && <PlatformImportCard platform="GITHUB" importing={importing} />}
+                {platforms.GITHUB && platforms.GITHUB.statsReady !== false && (
                 <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -363,7 +367,8 @@ function PlatformCards({ profile, onConnect }) {
 
                 </div>)}
 
-                {platforms.GFG && (
+                {platforms.GFG?.statsReady === false && <PlatformImportCard platform="GFG" importing={importing} />}
+                {platforms.GFG && platforms.GFG.statsReady !== false && (
                     <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">

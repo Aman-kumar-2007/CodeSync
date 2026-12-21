@@ -61,7 +61,7 @@ const getCodeforcesRatingHistory = async (username) => {
 }
 
 
-const getCodeforcesSubmissions = async (username) => {
+const fetchCodeforcesSubmissions = async (username) => {
     const response = await fetch(
         `https://codeforces.com/api/user.status?handle=${encodeURIComponent(
             username
@@ -86,6 +86,10 @@ const getCodeforcesSubmissions = async (username) => {
     return data.result || []
 }
 
+
+const { memoWithinSync } = require("../syncTransport")
+const getCodeforcesSubmissions = (username) =>
+    memoWithinSync("cf:submissions:" + username.toLowerCase(), () => fetchCodeforcesSubmissions(username))
 
 const getCodeforcesStats = async (username) => {
     const [user, ratingHistory, submissions] =

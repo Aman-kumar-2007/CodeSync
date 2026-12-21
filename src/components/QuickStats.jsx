@@ -8,30 +8,32 @@ import {
     GitBranch,
 } from "lucide-react"
 
-function QuickStats({ profile }) {
+function QuickStats({ profile, importing = false }) {
     const platforms = connectedPlatforms(profile?.platforms)
     const hasCoding = Boolean(platforms.LEETCODE || platforms.CODEFORCES || platforms.GFG)
-    const problemsSolved = profile?.solved ?? 0
+    const codingPending = ["LEETCODE","CODEFORCES","GFG"].some(key => platforms[key]?.statsReady === false)
+    const anyPending = Object.values(platforms).some(item => item.statsReady === false)
+    const problemsSolved = codingPending ? "—" : profile?.solved ?? 0
     const currentStreak = profile?.currentStreak ?? 0
     const rank = profile?.rank ?? null
     const stats = [
         ...(hasCoding ? [{ label: "Problems Solved", value: problemsSolved, icon: Code2 }] : []),
         {
             label: "Streak",
-            value: currentStreak, suffix: "d",
+            value: anyPending || importing ? "—" : currentStreak, suffix: anyPending || importing ? "" : "d",
             icon: Flame,
         },
         {
             label: "Global Rank",
-            value: rank ? `#${rank}` : "—",
+            value: !anyPending && !importing && rank ? `#${rank}` : "—",
             icon: Medal,
         },
         ...(platforms.CODEFORCES
-            ? [{ label: "CF Rating", value: platforms.CODEFORCES.rating ?? "—", icon: Trophy }]
+            ? [{ label: "CF Rating", value: platforms.CODEFORCES.statsReady === false ? "—" : platforms.CODEFORCES.rating ?? "—", icon: Trophy }]
             : platforms.LEETCODE
-                ? [{ label: "LC Rating", value: platforms.LEETCODE.rating == null ? "—" : Math.round(platforms.LEETCODE.rating), icon: Trophy }]
+                ? [{ label: "LC Rating", value: platforms.LEETCODE.statsReady === false || platforms.LEETCODE.rating == null ? "—" : Math.round(platforms.LEETCODE.rating), icon: Trophy }]
                 : []),
-        ...(!hasCoding && platforms.GITHUB ? [{ label: "Contributions", value: platforms.GITHUB.contributions ?? 0, icon: GitBranch }] : []),
+        ...(!hasCoding && platforms.GITHUB ? [{ label: "Contributions", value: platforms.GITHUB.statsReady === false ? "—" : platforms.GITHUB.contributions ?? 0, icon: GitBranch }] : []),
     ]
 
     return (

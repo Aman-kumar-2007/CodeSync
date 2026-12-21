@@ -1,4 +1,5 @@
 const express = require("express")
+const db = require("../config/supabase")
 const requireAuth = require("../middleware/auth.middleware")
 const { guardedSync, manualSyncStatus } = require("../services/syncGuard")
 
@@ -32,6 +33,31 @@ router.get("/status", async (req, res) => {
         return res.json({ success: true, quota: await manualSyncStatus(req.userId) })
     } catch {
         return res.status(503).json({ success: false, message: "Sync status unavailable. Please try again." })
+    }
+})
+
+// Cheap authenticated readiness check; never starts a sync or consumes quota.
+router.get("/readiness", async (req, res) => {
+    try {
+        const [accounts, guard] = await Promise.all([
+            db.from("platform_accounts").select("id,platform").eq("user_id", req.userId).eq("verification_status", "VERIFIED"),
+            db.from("cs_sync_guard").select("running_until").eq("user_id", req.userId).maybeSingle(),
+        ])
+        if (accounts.error || guard.error) throw new Error("Readiness unavailable")
+        const rows = accounts.data || []
+        let ready = new Set()
+        if (rows.length) {
+            const stats = await db.from("platform_stats").select("platform_account_id")
+                .in("platform_account_id", rows.map(row => row.id))
+            if (stats.error) throw new Error("Readiness unavailable")
+            ready = new Set((stats.data || []).map(row => row.platform_account_id))
+        }
+        return res.json({ success: true,
+            running: Date.parse(guard.data?.running_until || "") > Date.now(),
+            platforms: rows.map(row => ({ platform: row.platform, ready: ready.has(row.id) })),
+        })
+    } catch {
+        return res.status(503).json({ success: false, message: "Sync status unavailable." })
     }
 })
 

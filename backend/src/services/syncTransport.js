@@ -15,10 +15,59 @@ async function settleAll(promises) {
     return results.map(r => r.value)
 }
 
-function runWithSignal(signal, fn) { return context.run(signal, fn) }
+function runWithSignal(signal, fn) { return context.run({ signal, memo: new Map() }, fn) }
 
-async function platformFetch(input, options = {}) {
-    const jobSignal = context.getStore()
+// Deduplicate repeated reads within the same sync, never across users or jobs.
+function memoWithinSync(key, fn) {
+    const memo = context.getStore()?.memo
+    if (!memo) return fn()
+    if (!memo.has(key)) memo.set(key, Promise.resolve().then(fn).catch(error => {
+        memo.delete(key)
+        throw error
+    }))
+    return memo.get(key)
+}
+
+const cfQueue = []
+let cfNext = 0, cfTimer = null
+function drainCodeforces() {
+    clearTimeout(cfTimer)
+    cfTimer = null
+    if (!cfQueue.length) return
+    const wait = cfNext - Date.now()
+    if (wait > 0) {
+        cfTimer = setTimeout(drainCodeforces, wait)
+        return
+    }
+    const priorityIndex = cfQueue.findIndex(item => item.priority)
+    const item = cfQueue.splice(priorityIndex < 0 ? 0 : priorityIndex, 1)[0]
+    item.signal?.removeEventListener("abort", item.cancel)
+    if (item.signal?.aborted) { item.reject(item.signal.reason); drainCodeforces(); return }
+    cfNext = Date.now() + 2100
+    item.resolve()
+    drainCodeforces()
+}
+function codeforcesSlot(signal, priority) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(signal.reason)
+        if (cfQueue.length >= 100) return reject(new Error("Codeforces request queue is busy"))
+        const item = { signal, priority, resolve, reject, cancel: () => {
+            const index = cfQueue.indexOf(item)
+            if (index >= 0) cfQueue.splice(index, 1)
+            reject(signal.reason)
+            drainCodeforces()
+        } }
+        signal?.addEventListener("abort", item.cancel, { once: true })
+        cfQueue.push(item)
+        drainCodeforces()
+    })
+}
+
+
+async function platformFetch(input, options = {}, priority = false) {
+    const jobSignal = context.getStore()?.signal
+    const url = new URL(input instanceof Request ? input.url : input)
+    const isCodeforces = url.hostname === "codeforces.com" && url.pathname.startsWith("/api/")
     const callerSignal = options.signal || (input instanceof Request ? input.signal : undefined)
     const signals = [jobSignal, callerSignal].filter(Boolean)
     const parent = signals.length ? AbortSignal.any(signals) : undefined
@@ -26,6 +75,7 @@ async function platformFetch(input, options = {}) {
     const retryable = method === "GET" || method === "HEAD"
     for (let attempt = 0; ; attempt++) {
         parent?.throwIfAborted()
+        if (isCodeforces) await codeforcesSlot(parent, priority)
         const timeout = AbortSignal.timeout(15000)
         const signal = parent ? AbortSignal.any([parent, timeout]) : timeout
         let response
@@ -50,4 +100,4 @@ async function platformFetch(input, options = {}) {
         await delay(wait, parent)
     }
 }
-module.exports = { platformFetch, settleAll, runWithSignal }
+module.exports = { platformFetch, settleAll, runWithSignal, memoWithinSync }

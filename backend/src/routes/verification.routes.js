@@ -6,6 +6,7 @@ const requireAuth = require("../middleware/auth.middleware")
 
 const {
     getCodeforcesUser,
+    verifyCodeforcesProfile,
 } = require("../services/verification/codeforces")
 
 const {
@@ -60,7 +61,7 @@ router.post(
             const { username } = req.body
             const userId = req.userId
 
-            if (!username?.trim()) {
+            if (typeof username !== "string" || !username.trim() || username.trim().length > 64) {
                 return res.status(400).json({
                     error: "Codeforces handle is required.",
                 })
@@ -139,8 +140,8 @@ router.post(
                 error
             )
 
-            return res.status(500).json({
-                error: "Something went wrong.",
+            return res.status(error.statusCode === 503 || ["TimeoutError", "AbortError"].includes(error.name) ? 503 : 500).json({
+                error: "Codeforces is temporarily unavailable. Please try again shortly.",
             })
         }
     }
@@ -206,6 +207,9 @@ router.post(
                         verification_status: "FAILED",
                     })
                     .eq("id", account.id)
+                    .eq("user_id", userId)
+                    .eq("verification_code_hash", account.verification_code_hash)
+                    .eq("verification_status", "PENDING")
 
                 return res.status(400).json({
                     error:
@@ -215,9 +219,7 @@ router.post(
 
             // Fetch latest Codeforces profile
             const codeforcesUser =
-                await getCodeforcesUser(
-                    account.username
-                )
+                await verifyCodeforcesProfile(account.username, account.verification_code_hash)
 
             if (!codeforcesUser) {
                 return res.status(404).json({
@@ -238,8 +240,13 @@ router.post(
                     success: false,
                     status: "PENDING",
                     error:
-                        "Verification code was not found in the Codeforces Organization field.",
+                        "The code is not visible yet. Save it in Organization, wait a moment, then try again. Your current code is still valid.",
                 })
+            }
+
+            if (!account.verification_expires_at ||
+                Date.parse(account.verification_expires_at) <= Date.now()) {
+                return res.status(400).json({ error: "Verification code has expired. Please generate a new code." })
             }
 
             // Mark verified
@@ -256,6 +263,10 @@ router.post(
                     verification_expires_at: null,
                 })
                 .eq("id", account.id)
+                .eq("user_id", userId)
+                .eq("verification_status", "PENDING")
+                .eq("verification_code_hash", account.verification_code_hash)
+                .gt("verification_expires_at", new Date().toISOString())
                 .select()
                 .single()
 
@@ -287,8 +298,8 @@ router.post(
                 error
             )
 
-            return res.status(500).json({
-                error: "Something went wrong.",
+            return res.status(error.statusCode === 503 || ["TimeoutError", "AbortError"].includes(error.name) ? 503 : 500).json({
+                error: "Codeforces is temporarily unavailable. Please try again shortly.",
             })
         }
     }

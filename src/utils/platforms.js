@@ -68,3 +68,13 @@ export function heatmapOptions(platforms) {
         ...keys.map(key => PLATFORM_NAMES[key])
     ]
 }
+// Summary cards follow the connected platforms, even before their first stats arrive.
+export function analyticsSummaryLayout(platforms) {
+    const accounts = connectedPlatforms(platforms)
+    const hasCoding = Boolean(accounts.LEETCODE || accounts.CODEFORCES || accounts.GFG)
+    const hasRated = Boolean(accounts.LEETCODE || accounts.CODEFORCES)
+    const hasGithub = Boolean(accounts.GITHUB)
+    const hasDifficulty = Boolean(accounts.LEETCODE || accounts.GFG)
+    const statCount = 2 + Number(hasCoding) + Number(hasGithub) + 2 * Number(hasRated)
+    return { accounts, hasCoding, hasRated, hasGithub, hasDifficulty, statCount }
+}
