@@ -55,3 +55,22 @@ html[data-theme="dark"] .cs-toast-warning { --toast-accent: #fbbf24; }
 .cs-toast .cs-toast-close { display:grid; place-items:center; min-width:26px; max-width:26px; padding:5px; border:0; border-radius:6px; background:transparent; color:var(--muted-foreground); }
 .cs-toast .cs-toast-close:hover { background:var(--muted); color:var(--foreground); }
 .cs-toast .cs-toast-copy p { color:var(--muted-foreground); margin:3px 0 0; }
+
+/* Use a clean, opaque light surface and a soft neutral shadow.
+   Dark theme keeps its original surface and stronger shadow. */
+html[data-theme="light"] .cs-toast {
+    background: #ffffff;
+    color: #111827;
+    border-color: #e2e8f0;
+    border-left-color: var(--toast-accent);
+    box-shadow: 0 3px 12px rgba(71, 85, 105, .09);
+    color-scheme: light;
+}
+html[data-theme="light"] .cs-toast-stack {
+    background: transparent;
+    scrollbar-color: #cbd5e1 transparent;
+    padding: 7px;
+}
+html[data-theme="light"] .cs-toast .cs-toast-copy p { color: #475569; }
+html[data-theme="light"] .cs-toast .cs-toast-close { color: #64748b; background: transparent; }
+html[data-theme="light"] .cs-toast .cs-toast-close:hover { background: #f1f5f9; color: #111827; }
