@@ -797,110 +797,93 @@ router.post(
 // GITHUB OAUTH
 // =====================================================
 
+const githubOAuthStates = new Map()
+const githubOAuthLifetime = 10 * 60 * 1000
+
+// Only call after requireAuth has validated this bearer token with Supabase.
+const getGitHubSessionId = (req) => {
+    try {
+        const payload = req.get("Authorization").trim().split(".")[1]
+        const { session_id } = JSON.parse(Buffer.from(payload, "base64url").toString())
+        return typeof session_id === "string" && session_id ? session_id : null
+    } catch {
+        return null
+    }
+}
+
 // Start GitHub OAuth
 router.post(
     "/github/start",
     requireAuth,
-    async (req, res) => {
-        try {
-            const userId = req.userId
+    (req, res) => {
+        // The server's CORS middleware has already allowed this frontend origin.
+        const origin = req.get("Origin")
+        const sessionId = getGitHubSessionId(req)
 
-            if (!userId) {
-                return res.status(400).json({
-                    error: "User ID is required.",
-                })
-            }
-
-            // Generate OAuth state
-            const state =
-                crypto.randomBytes(32).toString("hex")
-
-            const authorizationUrl =
-                getGitHubAuthorizationUrl(state)
-
-            // Temporary in-memory OAuth state storage
-            global.githubOAuthStates =
-                global.githubOAuthStates || new Map()
-
-            global.githubOAuthStates.set(
-                state,
-                {
-                    userId,
-                    expiresAt:
-                        Date.now() +
-                        10 * 60 * 1000,
-                }
-            )
-
-            return res.json({
-                success: true,
-                authorizationUrl,
-            })
-        } catch (error) {
-            console.error(
-                "GitHub OAuth start error:",
-                error
-            )
-
-            return res.status(500).json({
-                error:
-                    "Unable to start GitHub OAuth.",
-            })
+        if (!origin || !sessionId) {
+            return res.status(400).json({ error: "Unable to start GitHub verification from this session." })
         }
+
+        const state = crypto.randomBytes(32).toString("hex")
+        const browserNonce = crypto.randomBytes(32).toString("hex")
+        githubOAuthStates.set(state, {
+            userId: req.userId,
+            sessionId,
+            origin,
+            browserNonce,
+            expiresAt: Date.now() + githubOAuthLifetime,
+        })
+        setTimeout(() => githubOAuthStates.delete(state), githubOAuthLifetime).unref()
+
+        return res.set("Cache-Control", "no-store").json({
+            success: true,
+            authorizationUrl: getGitHubAuthorizationUrl(state),
+            state,
+            browserNonce,
+        })
     }
 )
 
-// GitHub OAuth callback
-router.get(
-    "/github/callback",
+// Carry a separate receipt back to the browser that completed GitHub authorization.
+router.get("/github/callback", (req, res) => {
+    const { code, state, error } = req.query
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" })
+
+    if (error) {
+        return res.status(400).json({ error: "GitHub authorization was cancelled." })
+    }
+
+    const pending = githubOAuthStates.get(state)
+    if (typeof code !== "string" || !code || !pending ||
+        pending.expiresAt <= Date.now() || pending.receipt) {
+        return res.status(400).json({ error: "Invalid or expired GitHub authorization." })
+    }
+
+    pending.code = code
+    pending.receipt = crypto.randomBytes(32).toString("hex")
+    const destination = new URL("/github-verification", pending.origin)
+    destination.hash = new URLSearchParams({ state, receipt: pending.receipt }).toString()
+    return res.redirect(destination.toString())
+})
+
+router.post(
+    "/github/finish",
+    requireAuth,
     async (req, res) => {
         try {
-            const {
-                code,
-                state,
-                error,
-            } = req.query
+            const { state, browserNonce, receipt } = req.body || {}
+            const pending = githubOAuthStates.get(state)
 
-            if (error) {
-                return res.status(400).json({
-                    error:
-                        "GitHub authorization was cancelled.",
-                })
+            if (!pending || pending.expiresAt <= Date.now() ||
+                pending.userId !== req.userId || pending.sessionId !== getGitHubSessionId(req) ||
+                pending.origin !== req.get("Origin") ||
+                pending.browserNonce !== browserNonce || !pending.receipt || pending.receipt !== receipt) {
+                return res.status(400).json({ error: "GitHub verification could not be completed in this session." })
             }
 
-            if (!code || !state) {
-                return res.status(400).json({
-                    error:
-                        "Missing GitHub authorization data.",
-                })
-            }
-
-            const states =
-                global.githubOAuthStates ||
-                new Map()
-
-            const stateData =
-                states.get(state)
-
-            if (!stateData) {
-                return res.status(400).json({
-                    error:
-                        "Invalid or expired OAuth state.",
-                })
-            }
-
-            // Remove state immediately
-            states.delete(state)
-
-            if (
-                stateData.expiresAt <
-                Date.now()
-            ) {
-                return res.status(400).json({
-                    error:
-                        "OAuth state has expired.",
-                })
-            }
+            // Consume the transaction before the first asynchronous operation.
+            githubOAuthStates.delete(state)
+            const { code } = pending
 
             // Exchange code for access token
             const tokenData =
@@ -921,8 +904,7 @@ router.get(
                 .from("platform_accounts")
                 .upsert(
                     {
-                        user_id:
-                            stateData.userId,
+                        user_id: req.userId,
                         platform: "GITHUB",
                         username:
                             githubUser.login,
@@ -951,34 +933,10 @@ router.get(
                 })
             }
 
-            return res.send(`
-                <html>
-                    <head>
-                        <title>CodeSync</title>
-                    </head>
-
-                    <body
-                        style="
-                            font-family: sans-serif;
-                            padding: 40px;
-                            background: #0b0f19;
-                            color: #eeeef0;
-                        "
-                    >
-                        <h2>
-                            GitHub connected successfully.
-                        </h2>
-
-                        <p>
-                            You can close this window
-                            and return to CodeSync.
-                        </p>
-                    </body>
-                </html>
-            `)
+            return res.json({ success: true })
         } catch (error) {
             console.error(
-                "GitHub OAuth callback error:",
+                "GitHub OAuth completion error:",
                 error
             )
 
