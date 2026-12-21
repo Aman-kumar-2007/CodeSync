@@ -345,7 +345,7 @@ export function FeaturedBadges({ badges = [] }) {
       </h2>
       <div className="aw-pins">
         {badges.slice(0, 3).map((b) => (
-          <div key={b.id} title={b.description}>
+          <div key={b.id} className="aw-public-badge" tabIndex={0} aria-label={`${b.name}: ${b.description}`}>
             <Emblem badge={b} />
             <div>
               <strong>{b.name}</strong>
@@ -353,6 +353,7 @@ export function FeaturedBadges({ badges = [] }) {
                 {b.rarity} · {b.group}
               </small>
             </div>
+            <span className="aw-badge-tooltip" aria-hidden="true">{b.description}</span>
           </div>
         ))}
       </div>

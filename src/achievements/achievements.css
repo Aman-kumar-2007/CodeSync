@@ -507,3 +507,18 @@
     display: none;
   }
 }
+
+/* Public badge descriptions: hover, keyboard focus and touch focus. */
+.aw-public-badge { position: relative; cursor: help; }
+.aw-public-badge:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.aw-badge-tooltip {
+  position: absolute; z-index: 30; bottom: calc(100% + 7px); left: 0; right: 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--card); color: var(--foreground); font-size: 12px;
+  line-height: 1.5; box-shadow: 0 6px 20px #0003;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .15s ease;
+}
+.aw-public-badge:hover .aw-badge-tooltip,
+.aw-public-badge:focus .aw-badge-tooltip { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .aw-badge-tooltip { transition: none; } }

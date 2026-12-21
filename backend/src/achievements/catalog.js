@@ -101,7 +101,7 @@ series(
   "medal",
   [1],
   ["Elite Coder"],
-  "Reach the CodeSync top 10 with a positive score.",
+  "Currently ranked in the CodeSync top 10 with a positive score.",
   [2],
 );
 series(
@@ -110,7 +110,7 @@ series(
   "crown",
   [1],
   ["Leaderboard Champion"],
-  "Reach first place on CodeSync with a positive score.",
+  "Currently ranked #1 on CodeSync with a positive score.",
   [5],
 );
 series(
