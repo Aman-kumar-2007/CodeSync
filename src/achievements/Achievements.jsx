@@ -705,3 +705,9 @@ function AwardDialog({ badge, celebrate, date, name, close, more }) {
     </dialog>
   );
 }
+
+export function useRewindAwards() {
+  const context = useContext(Context);
+  return { state: context?.state, error: context?.error };
+}
+export { Emblem as RewindBadge };

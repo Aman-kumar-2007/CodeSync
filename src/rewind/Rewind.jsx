@@ -26,7 +26,7 @@ export default function Rewind({ profile }) {
         aria-label={"Open CodeSync Rewind " + year}
         title={"CodeSync Rewind " + year}
         onClick={() => setOpen(true)}
-        className="flex items-center justify-center gap-2 rounded-xl h-10 w-10 sm:w-auto sm:px-3 bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-bold shadow-sm transition-transform hover:scale-105 motion-reduce:transform-none"
+        className="flex items-center justify-center gap-2 rounded-xl h-10 w-10 sm:w-auto sm:px-3 bg-primary/10 text-primary border border-primary/30 text-xs font-bold shadow-sm transition-transform hover:scale-105 motion-reduce:transform-none"
       >
         <Icon size={17} />
         <span className="hidden sm:inline">Rewind {year}</span>

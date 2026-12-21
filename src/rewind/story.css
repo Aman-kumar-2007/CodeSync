@@ -420,3 +420,163 @@ dialog.rw {
     transition: none !important;
   }
 }
+dialog.rw {
+  --rw-ink: color-mix(in srgb, var(--primary) 74%, var(--foreground));
+  --wash: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--foreground);
+  background:
+    radial-gradient(ellipse at 85% 40%, var(--wash), transparent 58%),
+    var(--background);
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(12px, 2vh, 24px) 4%;
+  gap: 12px;
+}
+.rw::before,
+.rw::after {
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 60%,
+    var(--primary) 62%,
+    transparent 68%
+  );
+  opacity: 0.13;
+}
+.rw button:not(.rw-primary):not(.rw-nav > div button),
+.rw-list > div,
+.rw-genes > div,
+.rw-awards > div {
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.rw .rw-primary {
+  background: color-mix(in srgb, var(--primary) 73%, #111735);
+  color: white;
+}
+.rw-list small,
+.rw-genes small,
+.rw-awards small {
+  color: color-mix(in srgb, var(--foreground) 70%, var(--background));
+  font-weight: 500;
+  display: block;
+  font-size: 13px;
+}
+.rw-orbit,
+.rw-fire {
+  box-shadow:
+    0 0 0 2vw var(--wash),
+    0 0 0 5vw var(--wash);
+  background: var(--card);
+}
+.rw-orbit > div {
+  background: var(--secondary);
+  border-color: var(--card);
+  box-shadow: 0 12px 60px var(--wash);
+}
+.rw-orbit:before,
+.rw-orbit:after {
+  border-color: var(--wash);
+  box-shadow: 0 -1vw 0 -0.65vw var(--primary);
+}
+.rw-launch {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 25px;
+}
+.rw-launch button {
+  margin: 0;
+  padding: 0 18px;
+}
+.rw-genes,
+.rw-awards {
+  display: grid;
+  width: 100%;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rw-genes > div,
+.rw-awards > div {
+  border-radius: 20px;
+  padding: clamp(14px, 2vw, 32px);
+  animation: rw-in 0.65s both;
+  font-size: clamp(16px, 1.5vw, 24px);
+  font-weight: 700;
+  box-shadow: 0 16px 48px var(--wash);
+}
+.rw-genes b {
+  display: block;
+  font: 800 clamp(32px, 4vw, 64px)/1.3 var(--font-mono);
+  color: var(--rw-ink);
+}
+.rw-awards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.rw-awards > div {
+  width: 45%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  font-size: 16px;
+}
+.rw-awards .aw-emblem {
+  width: clamp(60px, 7vw, 104px);
+}
+.rw-summary {
+  width: 100%;
+  justify-content: center;
+}
+.rw-poster {
+  width: min(100%, max(640px, calc((100dvh - 235px) * 1.55)), 1440px);
+  margin: auto;
+}
+.rw-poster canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 20px 80px var(--wash);
+}
+.rw-actions {
+  justify-content: center;
+  margin-top: 14px;
+}
+.rw-word {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .rw-launch {
+    justify-content: center;
+  }
+  .rw-launch button {
+    font-size: 12px;
+    padding: 0 12px;
+  }
+  .rw-awards > div {
+    font-size: 13px;
+    padding: 10px;
+  }
+  .rw-genes small {
+    font-size: 11px;
+  }
+  .rw-genes {
+    gap: 8px;
+  }
+  .rw-summary {
+    gap: 0;
+  }
+  .rw .rw-actions button {
+    padding: 0 15px;
+  }
+}
+@media (max-width: 720px) {
+  .rw-poster {
+    width: min(100%, 480px);
+  }
+}
