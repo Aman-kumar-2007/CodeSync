@@ -27,6 +27,7 @@ function Layout({ children, activePage, setActivePage, onLogout, profile, userId
                 }`}
             >
                 <Topbar
+                    profile={profile?.userId === userId ? profile : null}
                     activePage={activePage}
                     setActivePage={setActivePage}
                     sidebarCollapsed={sidebarCollapsed}

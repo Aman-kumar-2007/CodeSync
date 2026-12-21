@@ -1,3 +1,4 @@
+import Rewind from "../rewind/Rewind"
 import { toast } from "../feedback/store"
 import {sections,icons,pageFor} from "../revision/nav"
 import { useEffect, useRef, useState } from "react"
@@ -57,6 +58,7 @@ const searchablePages = [
 
 
 function Topbar({
+  profile,
   activePage,
   setActivePage,
   sidebarCollapsed,
@@ -483,6 +485,8 @@ function Topbar({
 
           {/* RIGHT */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+
+            <Rewind profile={profile} />
 
             {/* SEARCH */}
             <button
