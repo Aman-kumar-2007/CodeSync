@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react"
+import { supabase } from "../lib/supabase"
 import { Count } from "../motion/Motion"
 import { connectedPlatforms } from "../utils/platforms"
 import {
@@ -15,7 +17,62 @@ function QuickStats({ profile, importing = false }) {
     const anyPending = Object.values(platforms).some(item => item.statsReady === false)
     const problemsSolved = codingPending ? "—" : profile?.solved ?? 0
     const currentStreak = profile?.currentStreak ?? 0
-    const rank = profile?.rank ?? null
+    const userId = profile?.userId
+    const rankPending = anyPending || importing
+    const [rankResult, setRankResult] = useState(null)
+
+    // A cached dashboard profile can contain an old rank. Use the same
+    // authenticated rank source as the leaderboard, independently of sync.
+    useEffect(() => {
+        if (!userId || rankPending) return
+        let cancelled = false
+        let inFlight = false
+        let request
+        let lastStarted = 0
+        const refreshRank = async () => {
+            if (cancelled || inFlight || document.visibilityState === "hidden" ||
+                Date.now() - lastStarted < 5000) return
+            inFlight = true
+            lastStarted = Date.now()
+            request = new AbortController()
+            const timeout = setTimeout(() => request.abort(), 15000)
+            try {
+                const { data: { session } } = await supabase.auth.getSession()
+                if (cancelled || session?.user?.id !== userId || !session.access_token) return
+                const response = await fetch(
+                    "https://codesync-su2x.onrender.com/api/leaderboard?rankOnly=1",
+                    {
+                        headers: { Authorization: `Bearer ${session.access_token}` },
+                        cache: "no-store",
+                        signal: request.signal,
+                    }
+                )
+                const result = await response.json()
+                if (!response.ok || !result.success) throw new Error("Rank unavailable")
+                const rank = result.currentUserRank
+                if (!cancelled) setRankResult({
+                    userId,
+                    rank: Number.isInteger(rank) && rank > 0 ? rank : null,
+                })
+            } catch {
+                if (!cancelled) setRankResult({ userId, rank: null })
+            } finally {
+                clearTimeout(timeout)
+                inFlight = false
+            }
+        }
+        refreshRank()
+        const interval = setInterval(refreshRank, 60000)
+        document.addEventListener("visibilitychange", refreshRank)
+        return () => {
+            cancelled = true
+            request?.abort()
+            clearInterval(interval)
+            document.removeEventListener("visibilitychange", refreshRank)
+        }
+    }, [userId, rankPending, profile?.rank])
+
+    const rank = rankResult?.userId === userId ? rankResult?.rank : null
     const stats = [
         ...(hasCoding ? [{ label: "Problems Solved", value: problemsSolved, icon: Code2 }] : []),
         {

@@ -10,6 +10,14 @@ router.get("/", requireAuth, async (req, res) => {
     try {
         const data = await getLeaderboard(req.userId)
 
+        if (req.query.rankOnly === "1") {
+            res.set("Cache-Control", "private, no-store")
+            return res.json({
+                success: true,
+                currentUserRank: data.currentUserRank ?? null,
+            })
+        }
+
         return res.json({
             success: true,
             leaderboard: data.leaderboard || [],
