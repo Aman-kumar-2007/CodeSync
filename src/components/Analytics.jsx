@@ -24,7 +24,6 @@ import {
     BarChart3,
     Code2,
     Flame,
-    GitBranch,
     Trophy,
     ExternalLink,
 } from "lucide-react"
@@ -1082,13 +1081,10 @@ function Analytics({ importing = false }) {
         )
     }
 
-    const { accounts, hasCoding, hasRated, hasDifficulty, hasGithub, statCount } = analyticsSummaryLayout(analytics?.platforms)
+    const { accounts, hasCoding, hasRated, hasDifficulty, hasGithub } = analyticsSummaryLayout(analytics?.platforms)
     const codingPending = ["LEETCODE","CODEFORCES","GFG"].some(key => accounts[key]?.statsReady === false)
     const anyPending = Object.values(accounts).some(account => account.statsReady === false)
-    const statGrid = ({
-        2: "md:grid-cols-2", 3: "md:grid-cols-3", 4: "lg:grid-cols-4",
-        5: "md:grid-cols-3 xl:grid-cols-5", 6: "md:grid-cols-3 2xl:grid-cols-6",
-    })[statCount] || "md:grid-cols-3"
+    const statGrid = hasRated ? "lg:grid-cols-4" : "md:grid-cols-2"
     const codeforcesRating = Number(analytics?.platforms?.find(
         (p) => p.platform === "CODEFORCES"
     )?.currentRating) || 0
@@ -1142,28 +1138,36 @@ function Analytics({ importing = false }) {
                         </div>
                     </div>
 
+                    {(hasCoding || hasGithub) && (
+                        <div className="flex w-full items-center gap-5 border-t border-border pt-3 sm:w-auto sm:border-t-0 sm:pt-0 sm:ml-auto sm:justify-end">
+                            {hasCoding && (
+                                <div className="min-w-0 flex-1 sm:flex-none sm:text-right">
+                                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                                        Problems Solved
+                                    </p>
+                                    <p className="mt-1 font-mono text-lg font-bold text-foreground">
+                                        <Count value={codingPending ? "—" : analytics?.summary?.totalProblemsSolved ?? 0} />
+                                    </p>
+                                </div>
+                            )}
+                            {hasCoding && hasGithub && <div aria-hidden="true" className="h-9 w-px shrink-0 bg-border" />}
+                            {hasGithub && (
+                                <div className="min-w-0 flex-1 sm:flex-none sm:text-right">
+                                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                                        GitHub Contributions
+                                    </p>
+                                    <p className="mt-1 font-mono text-lg font-bold text-emerald-500">
+                                        <Count value={github?.statsReady === false ? "—" : github?.contributions ?? "—"} />
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 
             {/* Stats */}
             <div className={`mb-5 grid grid-cols-2 gap-3 ${statGrid}`}>
-
-                {/* Problems Solved */}
-                {hasCoding && <StatCard
-                    icon={Code2}
-                    label="Problems Solved"
-                    value={
-                        codingPending ? "—" : analytics?.summary?.totalProblemsSolved ?? 0
-                    }
-                    iconClass="bg-emerald-500/10 text-emerald-400"
-                />}
-
-                {hasGithub && <StatCard
-                    icon={GitBranch}
-                    label="GitHub Contributions"
-                    value={github?.statsReady === false ? "—" : github?.contributions ?? "—"}
-                    iconClass="bg-emerald-500/10 text-emerald-400"
-                />}
 
                 {/* Contests */}
                 {hasRated && <StatCard
