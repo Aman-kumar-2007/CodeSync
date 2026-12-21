@@ -1,3 +1,4 @@
+import { openGitHubVerification } from "../lib/githubVerification"
 import { toast, confirmAction, copyText } from "../feedback/store"
 import { useEffect, useRef, useState } from "react"
 import {
@@ -496,31 +497,10 @@ function ProfileSetup({ onComplete }) {
                 return
             }
 
-            const response = await fetch(
-                `${API_BASE_URL}/api/verification/github/start`,
-                {
-                    method: "POST",
-
-                    headers: {
-                        Authorization:
-                            `Bearer ${token}`,
-                    },
-                }
-            )
-
-            const data = await response.json()
-
-            if (!response.ok) {
-                throw new Error(
-                    data.error ||
-                    "Unable to start GitHub verification."
-                )
-            }
-
-            const popup = window.open(
-                data.authorizationUrl,
+            const popup = await openGitHubVerification(
+                token,
                 "githubOAuth",
-                "width=600,height=700"
+                "width=600,height=700",
             )
 
             if (!popup) {

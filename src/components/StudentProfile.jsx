@@ -1,3 +1,4 @@
+import { openGitHubVerification } from "../lib/githubVerification"
 import { toast, confirmAction } from "../feedback/store"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import {
@@ -754,28 +755,10 @@ function StudentProfile({ onPlatformsChanged }) {
             }
 
             if (platform.id === "GITHUB") {
-                const response = await fetch(
-                    `${API_BASE_URL}/api/verification/github/start`,
-                    {
-                        method: "POST",
-                        headers: {
-                            Authorization: `Bearer ${session.access_token}`,
-                        },
-                    }
-                )
-
-                const result = await response.json()
-
-                if (!response.ok || !result.authorizationUrl) {
-                    throw new Error(
-                        result.error || "Unable to start GitHub connection."
-                    )
-                }
-
-                const popup = window.open(
-                    result.authorizationUrl,
+                const popup = await openGitHubVerification(
+                    session.access_token,
                     "codesync-github",
-                    "width=600,height=700,resizable=yes,scrollbars=yes"
+                    "width=600,height=700,resizable=yes,scrollbars=yes",
                 )
 
                 if (!popup) {
@@ -784,7 +767,8 @@ function StudentProfile({ onPlatformsChanged }) {
 
                 const startedAt = Date.now()
                 const timer = setInterval(async () => {
-                    if (popup.closed || Date.now() - startedAt > 120000) {
+                    // A cross-origin navigation can sever the popup handle before verification finishes.
+                    if (Date.now() - startedAt > 120000) {
                         clearInterval(timer)
                         await fetchProfile(true)
                         return
