@@ -28,7 +28,7 @@ import {
   Minus,
 } from "lucide-react";
 import { Table, Filters, Empty, Link } from "./Library";
-import { request } from "./api";
+import { request, startCalendarConnection } from "./api";
 export function Goal({ name, n, max }) {
   return (
     <div className="sr-goal">
@@ -788,11 +788,8 @@ export function Settings({ ctx }) {
     setCalendarBusy(true);
     setCalendarMessage("");
     try {
-      const { url } = await request(
-        "google/" + path,
-        path === "connect" ? {} : undefined,
-      );
-      window.location.assign(url);
+      if (path === "connect") await startCalendarConnection();
+      else window.location.assign((await request("google/" + path)).url);
     } catch (e) {
       setCalendarMessage(e.message);
       toast.error(e.message);

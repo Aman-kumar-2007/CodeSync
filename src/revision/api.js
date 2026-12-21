@@ -26,3 +26,32 @@ export async function request(path = "", body, method = body ? "POST" : "GET") {
     throw Error(data?.message || "Request failed. Check deployment and retry.");
   return data;
 }
+
+const calendarTransaction = "codesync_google_calendar_transaction";
+
+export async function startCalendarConnection() {
+  const { url, state, binding } = await request("google/connect", {});
+  if (!state || !binding)
+    throw Error("Calendar connection was not completed. Please reconnect.");
+  sessionStorage.setItem(calendarTransaction, JSON.stringify({ state, binding }));
+  window.location.assign(url);
+}
+
+export function takeCalendarCallback() {
+  const url = new URL(window.location.href);
+  const params = new URLSearchParams(url.hash.slice(1));
+  const code = params.get("calendarCode"), state = params.get("calendarState");
+  if (!code && !state && !url.searchParams.has("calendar")) return;
+  url.hash = "";
+  url.searchParams.delete("calendar");
+  // Remove the code from the URL before making any completion request.
+  window.history.replaceState(window.history.state, "", url);
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(calendarTransaction));
+    if (code && state && pending?.state === state && pending.binding) {
+      sessionStorage.removeItem(calendarTransaction);
+      return { code, state, binding: pending.binding };
+    }
+  } catch {}
+  return null;
+}
