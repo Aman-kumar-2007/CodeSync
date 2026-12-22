@@ -264,7 +264,6 @@ const pages = {
   talent: ["Talent discovery", Medal],
   intelligence: ["Student intelligence", Activity],
   inactive: ["Inactive students", Users],
-  growth: ["Performance & growth", TrendingUp],
   platforms: ["Connected platforms", Link2],
   sync: ["Sync monitor", RefreshCw],
   reports: ["Export reports", FileDown],
@@ -278,7 +277,7 @@ const pages = {
 };
 const groups = [
   ["Overview", ["overview", "analytics", "rewind"]],
-  ["Student insights", ["students", "intelligence", "compare", "inactive", "growth", "talent", "contests"]],
+  ["Student insights", ["students", "intelligence", "compare", "inactive", "talent", "contests"]],
   [
     "Operations",
     ["platforms", "sync", "leaderboard", "badges", "reports", "health"],
@@ -431,8 +430,6 @@ function Console({ me, logout }) {
             value = { ...info, top: list.rows.slice(0, 5) };
           } else if (["intelligence", "inactive"].includes(tab)) {
             value = await api("students", {...args, filter: tab === "inactive" ? "inactive" : "all"});
-          } else if (tab === "growth") {
-            value = await api("overview", args);
           } else if (tab === "compare") {
             const [options, result] = await Promise.all([
               api("students", args),
@@ -646,7 +643,7 @@ function Console({ me, logout }) {
         <article>
           {[
               "overview",
-              "intelligence", "inactive", "growth",
+              "intelligence", "inactive",
               "analytics",
               "students",
               "talent",
@@ -772,7 +769,6 @@ function Console({ me, logout }) {
           )}
           {d && tab === "analytics" && <Insights d={d} />}
           {d && ["intelligence", "inactive"].includes(tab) && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} />}
-          {d && tab === "growth" && <GrowthSignals d={d} days={days} />}
           {d && directory && (
             <Roster rows={d.rows} total={d.total} detail={show} days={days} />
           )}
@@ -827,7 +823,7 @@ function Console({ me, logout }) {
               }}
             />
           )}
-          {d && links && <Links d={d} monitor={tab === "sync"} />}
+          {d && links && <Links key={tab} d={d} monitor={tab === "sync"} />}
           {d && tab === "reports" && (
             <Reports d={d} args={args} busy={busy} run={run} />
           )}
@@ -1050,6 +1046,7 @@ function Roster({ rows, total, detail, nav, days }) {
     <section className="panel roster">
       <div className="row">
         <h2>{nav ? "Most active students" : num(total) + " students"}</h2>
+        {!nav && <button onClick={()=>exportRows(rows,["username","id","created_at","active_days","dev_days","cp_days","dsa_days","last_day"],"students-page.csv")}><Download/> Export page</button>}
         {nav && (
           <button className="link" onClick={() => nav("students")}>
             View all
@@ -1538,6 +1535,10 @@ function Compare({ d, pick, picked, days }) {
   );
 }
 function Links({ d, monitor }) {
+  const [status, setStatus] = useState("all");
+  const rows = d.rows.filter(r => status === "all" || (monitor ? (status === "never" ? !r.last_synced_at : status === "late" ? !!r.last_synced_at && r.freshness !== "Within " + d.hours + "h" : r.freshness === "Within " + d.hours + "h") : r.status === status));
+  const controls = <div className="actions"><select aria-label="Filter current page by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses (this page)</option>{(monitor ? [["fresh","Within threshold"],["late","Delayed"],["never","Never synced"]] : [...new Set(d.rows.map(r=>r.status))].filter(Boolean).map(v=>[v,v])).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select><button onClick={()=>exportRows(rows,monitor?["username","provider","handle","last_synced_at","freshness"]:["username","provider","handle","status"],monitor?"sync-page.csv":"connections-page.csv")}><Download/> Export filtered page</button><small>{rows.length} of {d.rows.length} on this page</small></div>;
+
   if (!monitor)
     return (
       <section className="panel stack">
@@ -1545,9 +1546,10 @@ function Links({ d, monitor }) {
           <h2>{d.total} linked accounts</h2>
           <span className="tag t2">{d.verified} verified</span>
         </div>
+        {controls}
         <Table
           headers={["Student", "Platform", "Handle", "Verification"]}
-          rows={d.rows.map((r) => [
+          rows={rows.map((r) => [
             r.username || "Unnamed",
             <span className="provider">
               {providers[r.provider] || r.provider}
@@ -1580,7 +1582,8 @@ function Links({ d, monitor }) {
           Based on account timestamps. A delayed sync does not confirm a failed
           job.
         </p>
-        {d.rows.map((r) => (
+        {controls}
+        {rows.map((r) => (
           <div key={r.id} className="row syncrow">
             <div>
               <b>{r.handle}</b>
@@ -1603,7 +1606,7 @@ function Links({ d, monitor }) {
             </span>
           </div>
         ))}
-        {!d.rows.length && <p>No verified connections found.</p>}
+        {!rows.length && <p>No matching connections on this page.</p>}
       </div>
     </>
   );
@@ -2701,8 +2704,4 @@ function StudentSignals({d,days,inactive,detail}) {
  {!inactive && <label>Sort this page <select value={sort} onChange={e=>setSort(e.target.value)}>{metrics.map((k,i)=><option key={k} value={k}>{["Consistency","Development","CP","DSA"][i]}</option>)}</select></label>}
  {!rows.length?<p>No matching students in this period.</p>:<Table headers={["Student","Consistency","Development","CP","DSA","Last recorded"]} rows={ordered.map(r=>[<button className="plain" onClick={()=>detail(r)}><Person r={r}/></button>,<div className="signal-meter"><progress max={100} value={score(r)}/><b>{score(r)}%</b></div>,r.dev_days,r.cp_days,r.dsa_days,r.last_day||"No history"])}/>}
  </section>;
-}
-function GrowthSignals({d,days}) {
- const series=[["Active coders",d.previousActive,d.active],["New users",d.previousNew,d.newUsers],["Contest entries",d.previousContests,d.contests]];
- return <><div className="signal-grid">{series.map(([name,prev,now])=><section className="panel stack" key={name}><small>{name}</small><strong>{num(now)}</strong><Growth n={now} prev={prev} caption="vs prior period"/></section>)}</div><section className="panel stack"><h2>Growth across periods</h2><p>Current and previous {days}-day periods.</p>{series.map(([name,prev,now])=><div key={name} className="stack"><b>{name}</b><div className="signal-meter"><small>Previous</small><progress max={Math.max(prev,now,1)} value={prev}/><b>{prev}</b></div><div className="signal-meter"><small>Current</small><progress max={Math.max(prev,now,1)} value={now}/><b>{now}</b></div></div>)}</section><Chart d={d}/></>;
 }
