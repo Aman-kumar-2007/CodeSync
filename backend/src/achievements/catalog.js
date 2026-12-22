@@ -1,184 +1,134 @@
-// Stable IDs persist independently of display names and translations.
-const catalog = [];
-const tiers = ["Common", "Rare", "Epic", "Legendary", "Mythic"];
-function series(metric, group, icon, targets, names, label, levels) {
-  targets.forEach((goal, i) =>
-    catalog.push({
-      id: metric + "-" + goal,
-      metric,
-      group,
-      goal,
-      icon,
-      name: names[i],
-      rarity: levels[i] === 5 ? "Exclusive" : tiers[levels[i]],
-      description: label.replace("#", goal.toLocaleString("en-IN")),
-    }),
-  );
+// Only this catalog can create new awards. Solving milestones share one slot.
+const tiers = [
+  [50, "First Fifty", "Rare"],
+  [250, "Problem Hunter", "Epic"],
+  [500, "Code Warrior", "Legendary"],
+  [1000, "Algorithm Master", "Mythic"],
+  [2000, "Code Conqueror", "Mythic"],
+  [5000, "Algorithm Legend", "Exclusive"],
+];
+const milestones = tiers.map(([goal, name, rarity], index) => ({
+  id: "solved-" + goal,
+  metric: "solved",
+  group: "Problems",
+  icon: "code",
+  goal,
+  name,
+  rarity,
+  description:
+    "Solve " +
+    goal.toLocaleString("en-IN") +
+    " problems across verified coding accounts.",
+  level: index + 1,
+  nextGoal: tiers[index + 1]?.[0] ?? null,
+}));
+function define([metric, goal, name, group, icon, rarity, description]) {
+  return {
+    id: metric + "-" + goal,
+    metric,
+    goal,
+    name,
+    group,
+    icon,
+    rarity,
+    description,
+  };
 }
-series(
-  "solved",
-  "Problems",
-  "code",
-  [50, 100, 250, 500, 1000, 2000, 5000],
+const current = [
+  ...milestones,
+  ...[
+    [
+      "hard",
+      100,
+      "Hard Hundred",
+      "Problems",
+      "gem",
+      "Mythic",
+      "Solve 100 hard problems on verified coding platforms.",
+    ],
+    [
+      "cf",
+      1600,
+      "Codeforces Expert",
+      "Rating",
+      "chart",
+      "Legendary",
+      "Reach a Codeforces rating of 1,600 after competing.",
+    ],
+    [
+      "lc",
+      1900,
+      "LeetCode Elite",
+      "Rating",
+      "chart",
+      "Legendary",
+      "Reach a LeetCode contest rating of 1,900.",
+    ],
+    [
+      "git",
+      1000,
+      "Commitment",
+      "GitHub",
+      "branch",
+      "Epic",
+      "Reach 1,000 contributions on your synced GitHub calendar.",
+    ],
+    [
+      "top",
+      1,
+      "Elite Coder",
+      "Leaderboard",
+      "medal",
+      "Legendary",
+      "Hold rank 2–10 within the top 10% of positive scores.",
+    ],
+    [
+      "first",
+      1,
+      "Champion",
+      "Leaderboard",
+      "crown",
+      "Exclusive",
+      "Hold the #1 CodeSync rank with a positive score.",
+    ],
+  ].map(define),
+];
+const annual = [
   [
-    "Code Explorer",
-    "Rising Coder",
-    "Problem Hunter",
-    "Code Warrior",
-    "Algorithm Master",
-    "Code Conqueror",
-    "Algorithm Legend",
+    "active",
+    200,
+    "Year in Motion",
+    "Consistency",
+    "bolt",
+    "Legendary",
+    "Be active on 200 different days across verified platforms.",
   ],
-  "Solve # problems across verified coding accounts.",
-  [0, 1, 1, 2, 3, 3, 4],
-);
-series(
-  "streak",
-  "Streak",
-  "flame",
-  [50, 100, 200, 365, 500, 1000],
   [
-    "Unstoppable",
-    "Century Coder",
-    "Relentless",
-    "Legendary Coder",
-    "Beyond Limits",
-    "Immortal",
+    "streak",
+    100,
+    "Iron Rhythm",
+    "Consistency",
+    "flame",
+    "Mythic",
+    "Stay active for 100 consecutive days in the same year.",
   ],
-  "Reach a #‑day coding streak.",
-  [1, 2, 2, 3, 3, 4],
-);
-series(
-  "hard",
-  "Problems",
-  "gem",
-  [10, 50, 100, 250],
   [
-    "Challenge Accepted",
-    "Hard Hitter",
-    "Complexity Crusher",
-    "Fearless Solver",
+    "contests",
+    25,
+    "Arena Elite",
+    "Contests",
+    "trophy",
+    "Epic",
+    "Compete in 25 different contests recorded in rating history.",
   ],
-  "Solve # hard problems on verified platforms.",
-  [1, 2, 3, 4],
-);
-series(
-  "contests",
-  "Contests",
-  "trophy",
-  [1, 10, 25, 50, 100],
   [
-    "First Round",
-    "Contest Regular",
-    "Contest Warrior",
-    "Arena Veteran",
-    "Centurion",
+    "reviews",
+    150,
+    "Recall Master",
+    "Revision",
+    "repeat",
+    "Legendary",
+    "Successfully revise 150 different questions manually.",
   ],
-  "Participate in # recorded contests.",
-  [0, 1, 2, 2, 3],
-);
-series(
-  "cf",
-  "Rating",
-  "chart",
-  [1200, 1400, 1600, 1900, 2100],
-  ["Pupil", "Specialist", "Expert", "Candidate Master", "Master"],
-  "Reach a Codeforces rating of #.",
-  [1, 1, 2, 3, 4],
-);
-series(
-  "lc",
-  "Rating",
-  "chart",
-  [1500, 1700, 1900, 2200],
-  ["On the Board", "Climbing Fast", "Peak Performer", "Summit Solver"],
-  "Reach a LeetCode contest rating of #.",
-  [0, 1, 2, 3],
-);
-series(
-  "top",
-  "Leaderboard",
-  "medal",
-  [1],
-  ["Elite Coder"],
-  "Currently ranked in the CodeSync top 10 with a positive score.",
-  [2],
-);
-series(
-  "first",
-  "Leaderboard",
-  "crown",
-  [1],
-  ["Leaderboard Champion"],
-  "Currently ranked #1 on CodeSync with a positive score.",
-  [5],
-);
-series(
-  "reviews",
-  "Revision",
-  "repeat",
-  [50, 100, 250, 500],
-  ["Recall Builder", "Revision Master", "Memory Champion", "Practice Legend"],
-  "Complete # successful Smart Revision attempts.",
-  [0, 1, 2, 3],
-);
-series(
-  "sheet",
-  "Revision",
-  "layers",
-  [1],
-  ["Sheet Conqueror"],
-  "Successfully revise every question in a nonempty sheet.",
-  [2],
-);
-series(
-  "all",
-  "Platforms",
-  "layers",
-  [4],
-  ["Multi-Platform Coder"],
-  "Verify all four supported platforms.",
-  [1],
-);
-series(
-  "git",
-  "GitHub",
-  "branch",
-  [100, 500, 1000, 2000],
-  [
-    "First Hundred",
-    "Commitment",
-    "Contribution Milestone",
-    "Contribution Champion",
-  ],
-  "Reach # contributions on the synced GitHub calendar.",
-  [0, 1, 2, 3],
-);
-series(
-  "topic",
-  "Topics",
-  "book",
-  [50, 100, 250],
-  ["Deep Dive", "Topic Specialist", "Topic Master"],
-  "Record # solved problems in one synced topic.",
-  [1, 2, 3],
-);
-series(
-  "daily",
-  "Problems",
-  "bolt",
-  [10],
-  ["Daily Champion"],
-  "Record 10 distinct LeetCode or Codeforces solves in one day (IST).",
-  [2],
-);
-series(
-  "comeback",
-  "Streak",
-  "rocket",
-  [1],
-  ["Comeback Warrior"],
-  "Return after at least 14 inactive days.",
-  [1],
-);
-module.exports = catalog;
+].map(define);
+module.exports = { current, annual, milestones };

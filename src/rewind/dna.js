@@ -1,12 +1,20 @@
 const rarities = ["Common", "Rare", "Epic", "Legendary", "Mythic", "Exclusive"];
-export function topBadges(state) {
+export function topBadges(state, year) {
   if (!state) return [];
   const priority = (id) => {
     const i = state.featured?.indexOf(id) ?? -1;
     return i < 0 ? Infinity : i;
   };
   return state.catalog
-    .filter((b) => state.earned[b.id])
+    .filter(
+      (b) =>
+        state.earned[b.id] &&
+        (b.year
+          ? b.year === Number(year)
+          : new Date(
+              Date.parse(state.earned[b.id]) + 19800000,
+            ).getUTCFullYear() === Number(year)),
+    )
     .sort(
       (a, b) =>
         priority(a.id) - priority(b.id) ||

@@ -1,3 +1,5 @@
+import FeedbackForm from "./FeedbackForm"
+import AdminBanners from "./AdminBanners"
 import { useState } from "react"
 import { MotionFeedback, usePageMotion } from "../motion/Motion"
 import Sidebar from "./Sidebar"
@@ -33,7 +35,9 @@ function Layout({ children, activePage, setActivePage, onLogout, profile, userId
                     sidebarCollapsed={sidebarCollapsed}
                     onMenuClick={() => setMobileSidebarOpen(true)}
                 />
+                {activePage === "Dashboard" && userId && <AdminBanners key={userId} userId={userId} />}
                 <div ref={pageRef}>{children}</div>
+                {activePage === "Dashboard" && userId && <FeedbackForm key={userId} />}
                 <MotionFeedback userId={userId} />
             </main>
         </div>

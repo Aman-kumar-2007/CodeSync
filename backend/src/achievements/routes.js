@@ -1,8 +1,10 @@
 const router = require("express").Router();
 const { collect, action } = require("./service");
-const catalog = require("./catalog");
+const { resolve } = require("./seasons");
 const valid = (id) =>
-  typeof id === "string" && catalog.some((b) => b.id === id);
+  typeof id === "string" &&
+  (Boolean(resolve(id)) ||
+    /^custom-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id));
 router.use(require("../middleware/auth.middleware"));
 router.use((req, res, next) => {
   res.set("Cache-Control", "private, no-store");
@@ -22,7 +24,7 @@ router.post(
   "/collect",
   handle(async (req, res) => {
     const state = await collect(req.userId);
-    res.json({ ...state, catalog });
+    res.json(state);
   }),
 );
 router.post(

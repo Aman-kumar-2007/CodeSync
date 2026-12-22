@@ -52,11 +52,11 @@ export default function Story({ profile, year, close }) {
   const d = useMemo(() => summarize(profile, year), [profile, year]);
   const traits = useMemo(() => dna(d), [d]);
   const { state, error } = useRewindAwards();
-  const badges = useMemo(() => topBadges(state), [state]);
+  const badges = useMemo(() => topBadges(state, year), [state, year]);
   const awardStatus = error
     ? "Badges unavailable"
     : state
-      ? "No badges unlocked yet"
+      ? `No badges earned in ${year}`
       : "Waiting for badges…";
   const [rank, setRank] = useState(null);
   useEffect(() => {

@@ -509,16 +509,86 @@
 }
 
 /* Public badge descriptions: hover, keyboard focus and touch focus. */
-.aw-public-badge { position: relative; cursor: help; }
-.aw-public-badge:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.aw-public-badge {
+  position: relative;
+  cursor: help;
+}
+.aw-public-badge:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 .aw-badge-tooltip {
-  position: absolute; z-index: 30; bottom: calc(100% + 7px); left: 0; right: 0;
-  padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px;
-  background: var(--card); color: var(--foreground); font-size: 12px;
-  line-height: 1.5; box-shadow: 0 6px 20px #0003;
-  opacity: 0; visibility: hidden; pointer-events: none;
-  transition: opacity .15s ease;
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 7px);
+  left: 0;
+  right: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 6px 20px #0003;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 .aw-public-badge:hover .aw-badge-tooltip,
-.aw-public-badge:focus .aw-badge-tooltip { opacity: 1; visibility: visible; }
-@media (prefers-reduced-motion: reduce) { .aw-badge-tooltip { transition: none; } }
+.aw-public-badge:focus .aw-badge-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aw-badge-tooltip {
+    transition: none;
+  }
+}
+
+.aw-trail {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) minmax(110px, 1.25fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  margin-top: 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 23%, var(--border));
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--primary) 10%, var(--card)),
+    var(--card) 80%
+  );
+}
+.aw-trail small:first-child {
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.035em;
+}
+.aw-trail strong {
+  font-size: 15px;
+}
+.aw-trail > strong {
+  font-size: 13px;
+  color: var(--primary);
+}
+.aw-trail progress {
+  height: 7px;
+}
+.aw-trail .aw-progress {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .aw-trail {
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+  }
+  .aw-trail .aw-progress {
+    grid-column: 1/-1;
+  }
+  .aw-trail > strong {
+    grid-column: 1/-1;
+  }
+}

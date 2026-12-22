@@ -75,6 +75,7 @@ function accomplishment(b) {
   const n = b.goal.toLocaleString("en-IN");
   return (
     {
+      active: n + " distinct active days",
       streak: n + " consecutive days of coding",
       solved: n + " problems solved across verified platforms",
       hard: n + " hard problems solved",
@@ -84,18 +85,14 @@ function accomplishment(b) {
       lc: n + " LeetCode rating reached",
       git: n + " contributions on my GitHub calendar",
       first: "Ranked #1 on CodeSync",
-      top: "Reached the CodeSync top 10",
-      reviews: n + " successful revisions completed",
-      sheet: "Every question in a DSA sheet revised successfully",
-      all: "All four coding platforms verified",
-      topic: n + " problems solved in a single topic",
-      daily: "10 distinct problems solved in a day",
-      comeback: "Back to coding after a two-week break",
+      top: "Ranked in the top 10 and top 10% of positive scores",
+      reviews: n + " different questions successfully revised",
     }[b.metric] || b.name
   );
 }
 const dateOf = (iso) =>
   new Date(iso).toLocaleDateString("en-GB", {
+    timeZone: "Asia/Kolkata",
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -345,15 +342,27 @@ export function FeaturedBadges({ badges = [] }) {
       </h2>
       <div className="aw-pins">
         {badges.slice(0, 3).map((b) => (
-          <div key={b.id} className="aw-public-badge" tabIndex={0} aria-label={`${b.name}: ${b.description}`}>
+          <div
+            key={b.id}
+            className="aw-public-badge"
+            tabIndex={0}
+            aria-label={`${b.name}: ${b.description}`}
+          >
             <Emblem badge={b} />
             <div>
               <strong>{b.name}</strong>
               <small>
-                {b.rarity} · {b.group}
+                {b.rarity} ·{" "}
+                {b.year
+                  ? "Annual"
+                  : b.group === "Leaderboard"
+                    ? "Live"
+                    : b.group}
               </small>
             </div>
-            <span className="aw-badge-tooltip" aria-hidden="true">{b.description}</span>
+            <span className="aw-badge-tooltip" aria-hidden="true">
+              {b.description}
+            </span>
           </div>
         ))}
       </div>
@@ -365,6 +374,7 @@ export function Collection() {
   const [expanded, expand] = useState(false),
     [status, filter] = useState("All"),
     [rarity, choose] = useState("All rarities"),
+    [period, setPeriod] = useState("Current"),
     [group, select] = useState("All categories");
   if (!ctx) return null;
   const { state, error, saving, toggle, show, sound, changeSound, refresh } =
@@ -381,10 +391,27 @@ export function Collection() {
       </section>
     );
   const { earned, catalog, featured, metrics } = state;
-  const owned = catalog.filter((b) => earned[b.id]);
+  const periods = [
+    ...new Set(catalog.filter((b) => b.year).map((b) => String(b.year))),
+  ]
+    .sort()
+    .reverse();
+  const inPeriod = (b) =>
+    period === "Current"
+      ? !b.year || b.year === state.year
+      : period === "All badges" ||
+        (period === "Lifetime & live" ? !b.year : String(b.year) === period);
+  const solver = catalog.find((b) => b.metric === "solved");
+  const goal = solver && earned[solver.id] ? solver.nextGoal : solver?.goal;
+  const count = Math.max(
+    metrics.solved || 0,
+    solver && earned[solver.id] ? solver.goal : 0,
+  );
+  const pool = catalog.filter(inPeriod);
+  const owned = pool.filter((b) => earned[b.id]);
   const progress = (b) =>
     Math.max(0, Math.min(b.goal, Math.floor(metrics[b.metric] || 0)));
-  const filtered = catalog.filter(
+  const filtered = pool.filter(
     (b) =>
       (group === "All categories" || b.group === group) &&
       (rarity === "All rarities" || b.rarity === rarity) &&
@@ -410,10 +437,12 @@ export function Collection() {
           <h2>
             <Trophy size={20} /> Achievements{" "}
             <span>
-              {owned.length} / {catalog.length}
+              {owned.length} / {pool.length}
             </span>
           </h2>
-          <p>Pin up to three unlocked badges to your public profile.</p>
+          <p>
+            Pin up to three badges. Annual goals restart on 1 January (IST).
+          </p>
         </div>
         <div className="aw-actions">
           <button
@@ -435,6 +464,41 @@ export function Collection() {
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
+      {solver &&
+        (period === "Current" ||
+          period === "Lifetime & live" ||
+          period === "All badges") && (
+          <div className="aw-trail">
+            <Emblem badge={solver} locked={!earned[solver.id]} />
+            <div>
+              <small>
+                PROBLEMS SOLVED ·{" "}
+                {earned[solver.id]
+                  ? "LEVEL " + solver.level
+                  : "FIRST MILESTONE"}
+              </small>
+              <strong>
+                {earned[solver.id] ? solver.name : "Earn " + solver.name}
+              </strong>
+            </div>
+            <div className="aw-progress">
+              <small>
+                {count.toLocaleString()}{" "}
+                {goal
+                  ? " / " + goal.toLocaleString() + " solved"
+                  : " solved · Highest level"}
+              </small>
+              <progress
+                value={Math.min(count, goal || solver.goal)}
+                max={goal || solver.goal}
+                aria-label="Solving milestones"
+              />
+            </div>
+            <strong>
+              {goal ? (goal - count).toLocaleString() + " to go" : "Complete"}
+            </strong>
+          </div>
+        )}
       <div className="aw-pins">
         {[0, 1, 2].map((i) => {
           const b = catalog.find((x) => x.id === featured[i]);
@@ -464,8 +528,22 @@ export function Collection() {
       <div className="aw-filters">
         {[
           [
+            period,
+            (value) => {
+              setPeriod(value);
+              filter("All");
+              select("All categories");
+              choose("All rarities");
+            },
+            ["Current", "Lifetime & live", ...periods, "All badges"],
+            "Badge period",
+          ],
+          [
             status,
-            filter,
+            (value) => {
+              filter(value);
+              if (value === "Featured") setPeriod("All badges");
+            },
             ["All", "Unlocked", "Locked", "Featured"],
             "Badge status",
           ],
@@ -475,7 +553,12 @@ export function Collection() {
             ["All categories", ...new Set(catalog.map((x) => x.group))],
             "Category",
           ],
-          [rarity, choose, ["All rarities", ...Object.keys(palette)], "Rarity"],
+          [
+            rarity,
+            choose,
+            ["All rarities", ...new Set(catalog.map((b) => b.rarity))],
+            "Rarity",
+          ],
         ].map(([value, change, choices, label]) => (
           <select
             key={label}
@@ -507,7 +590,12 @@ export function Collection() {
                 <Emblem badge={b} locked={!has} />
                 <div>
                   <small>
-                    {b.rarity} · {b.group}
+                    {b.rarity} ·{" "}
+                    {b.year
+                      ? "Annual"
+                      : b.group === "Leaderboard"
+                        ? "Live"
+                        : b.group}
                   </small>
                   <h3>{b.name}</h3>
                 </div>
@@ -532,8 +620,12 @@ export function Collection() {
                       {isPin ? <Check /> : <Pin />}
                       {isPin ? "Pinned" : "Pin"}
                     </button>
-                    <button className="aw-btn" title="Replay celebration" aria-label={"Replay celebration for " + b.name}
-                      onClick={() => show({ badge: b, celebrate: true })}>
+                    <button
+                      className="aw-btn"
+                      title="Replay celebration"
+                      aria-label={"Replay celebration for " + b.name}
+                      onClick={() => show({ badge: b, celebrate: true })}
+                    >
                       <Play />
                     </button>
                   </div>
@@ -543,10 +635,12 @@ export function Collection() {
                   <small>
                     <Lock size={12} />{" "}
                     {b.goal === 1
-                      ? "Locked"
+                      ? "Live ranking"
                       : n.toLocaleString() + " / " + b.goal.toLocaleString()}
                   </small>
-                  <progress value={n} max={b.goal} aria-label={b.name} />
+                  {b.goal > 1 && (
+                    <progress value={n} max={b.goal} aria-label={b.name} />
+                  )}
                 </div>
               )}
             </article>
