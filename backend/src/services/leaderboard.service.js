@@ -12,7 +12,7 @@ const fetchLeaderboard = async () => {
 
     for (let offset = 0; ; offset += PAGE_SIZE) {
         const { data, error } = await supabase
-            .rpc("cs_leaderboard_v2")
+            .rpc("cs_leaderboard_v3")
             .order("rank", { ascending: true })
             .range(offset, offset + PAGE_SIZE - 1)
             .abortSignal(AbortSignal.timeout(10000))
@@ -58,6 +58,7 @@ const getLeaderboard = async (currentUserId) => {
             avatar: null,
             score: 0,
             solved: 0,
+                githubContributions: 0,
             maxStreak: 0,
         }];
 

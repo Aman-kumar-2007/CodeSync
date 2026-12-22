@@ -9,6 +9,7 @@ import {
     ChevronRight,
     Flame,
     Crown,
+    GitBranch,
 } from "lucide-react"
 
 // =====================================================
@@ -272,6 +273,14 @@ function PodiumCard({ student, position }) {
 
                     <span className="mt-0.5 font-mono text-xs font-semibold">
                         {student.solved || 0}
+                    </span>
+                </div>
+
+                <div className="flex min-w-0 flex-1 flex-col items-center rounded-lg border border-border bg-secondary/50 px-1 py-2">
+                    <span className="text-[8px] font-semibold uppercase tracking-wider text-muted-foreground">GitHub</span>
+                    <span className="mt-0.5 flex items-center gap-1 font-mono text-xs font-semibold">
+                        <GitBranch size={10} />
+                        {student.githubContributions ?? 0}
                     </span>
                 </div>
 
@@ -772,8 +781,8 @@ function Leaderboard() {
                         <div
                             className="
                                 grid
-                                grid-cols-[55px_1fr_120px_120px_120px]
-                                min-w-[640px] sm:min-w-0
+                                grid-cols-[45px_minmax(150px,1fr)_100px_80px_90px_110px]
+                                min-w-[680px]
                                 items-center
                                 border-b border-border
                                 bg-secondary/30
@@ -822,6 +831,10 @@ function Leaderboard() {
                                 Solved
                             </span>
 
+                            <span className="text-right text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                GitHub
+                            </span>
+
                             <span
                                 className="
                                     text-right text-[9px]
@@ -855,8 +868,8 @@ function Leaderboard() {
                                             }
                                             className={`
                                                 group grid
-                                                grid-cols-[55px_1fr_120px_120px_120px]
-                                                min-w-[640px] sm:min-w-0
+                                                grid-cols-[45px_minmax(150px,1fr)_100px_80px_90px_110px]
+                                                min-w-[680px]
                                                 items-center
                                                 border-b
                                                 border-border
@@ -1009,6 +1022,11 @@ function Leaderboard() {
                                                     0}
                                             </p>
 
+                                            {/* GitHub contributions */}
+                                            <p className="text-right font-mono text-xs font-semibold">
+                                                {student.githubContributions ?? 0}
+                                            </p>
+
                                             {/* Streak */}
 
                                             <div className="flex justify-end">
@@ -1044,7 +1062,7 @@ function Leaderboard() {
                         ) : (
                             <div
                                 className="
-                                    flex min-h-[150px] min-w-[640px] sm:min-w-0
+                                    flex min-h-[150px] min-w-[680px]
                                     items-center
                                     justify-center
                                 "
@@ -1059,8 +1077,8 @@ function Leaderboard() {
 
                         <div
                             className="
-                                flex min-w-[640px] items-center
-                                justify-between gap-4 px-5 py-4 sm:min-w-0
+                                flex min-w-[680px] items-center
+                                justify-between gap-4 px-5 py-4
                             "
                         >
                             <p className="text-[10px] text-muted-foreground">
