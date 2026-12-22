@@ -262,6 +262,9 @@ const pages = {
   students: ["All students", Users],
   compare: ["Compare students", GitCompareArrows],
   talent: ["Talent discovery", Medal],
+  intelligence: ["Student intelligence", Activity],
+  inactive: ["Inactive students", Users],
+  growth: ["Performance & growth", TrendingUp],
   platforms: ["Connected platforms", Link2],
   sync: ["Sync monitor", RefreshCw],
   reports: ["Export reports", FileDown],
@@ -275,7 +278,7 @@ const pages = {
 };
 const groups = [
   ["Overview", ["overview", "analytics", "rewind"]],
-  ["Student insights", ["students", "compare", "talent", "contests"]],
+  ["Student insights", ["students", "intelligence", "compare", "inactive", "growth", "talent", "contests"]],
   [
     "Operations",
     ["platforms", "sync", "leaderboard", "badges", "reports", "health"],
@@ -308,7 +311,7 @@ function Person({ r }) {
     </div>
   );
 }
-function Modal({ title, close, children }) {
+function Modal({ title, close, children, wide = false }) {
   const ref = React.useRef();
   useEffect(() => {
     const m = ref.current;
@@ -318,7 +321,8 @@ function Modal({ title, close, children }) {
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      className={wide ? "wide-modal" : undefined}
+      onCancel={(e) => { e.preventDefault(); close(); }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
@@ -425,6 +429,10 @@ function Console({ me, logout }) {
               api("students", { ...args, filter: "active" }),
             ]);
             value = { ...info, top: list.rows.slice(0, 5) };
+          } else if (["intelligence", "inactive"].includes(tab)) {
+            value = await api("students", {...args, filter: tab === "inactive" ? "inactive" : "all"});
+          } else if (tab === "growth") {
+            value = await api("overview", args);
           } else if (tab === "compare") {
             const [options, result] = await Promise.all([
               api("students", args),
@@ -484,7 +492,7 @@ function Console({ me, logout }) {
       });
   }
   const more =
-    directory ||
+    ["intelligence", "inactive"].includes(tab) || directory ||
     links ||
     tab === "leaderboard" ||
     tab === "reports" ||
@@ -610,27 +618,7 @@ function Console({ me, logout }) {
             <span>Search anything…</span>
             <kbd>⌘ K</kbd>
           </button>
-          {me.role !== "MODERATOR" && (
-            <button title="Admin alerts" onClick={() => nav("health")}>
-              <Bell />
-            </button>
-          )}
-          <button title="Sign out" className="mobile" onClick={logout}>
-            <LogOut />
-          </button>
-        </header>
-        <article>
-          <div className="actions utility">
-            {" "}
-            {[
-              "overview",
-              "analytics",
-              "students",
-              "talent",
-              "compare",
-              "reports",
-              "contests",
-            ].includes(tab) && range}
+          <div className="header-controls">
             <button
               title="Refresh data"
               disabled={busy}
@@ -651,6 +639,21 @@ function Console({ me, logout }) {
               {dark ? <Sun /> : <Moon />}
             </button>
           </div>
+          <button title="Sign out" className="mobile" onClick={logout}>
+            <LogOut />
+          </button>
+        </header>
+        <article>
+          {[
+              "overview",
+              "intelligence", "inactive", "growth",
+              "analytics",
+              "students",
+              "talent",
+              "compare",
+              "reports",
+              "contests",
+            ].includes(tab) && <div className="actions utility">{range}</div>}
           {notice && (
             <div role="status" className="glow row">
               {notice}
@@ -678,7 +681,7 @@ function Console({ me, logout }) {
               }
             />
           )}
-          {(directory ||
+          {(directory || ["intelligence", "inactive"].includes(tab) ||
             links ||
             tab === "leaderboard" ||
             tab === "compare" ||
@@ -768,6 +771,8 @@ function Console({ me, logout }) {
             <Overview d={d} nav={nav} detail={show} days={days} />
           )}
           {d && tab === "analytics" && <Insights d={d} />}
+          {d && ["intelligence", "inactive"].includes(tab) && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} />}
+          {d && tab === "growth" && <GrowthSignals d={d} days={days} />}
           {d && directory && (
             <Roster rows={d.rows} total={d.total} detail={show} days={days} />
           )}
@@ -2189,45 +2194,24 @@ function Badges({ d, message, refresh }) {
     </>
   );
 }
+function AnnualRewind({ d }) {
+  const months = Array.from({length:12}, (_,i) => ({m:i+1,n:Number(d.months?.find(r=>Number(r.m)===i+1)?.n || 0)}));
+  const max = Math.max(1,...months.map(r=>r.n));
+  const best = months.reduce((a,b)=>b.n>a.n?b:a,months[0]);
+  const month = m => new Date(Number(d.year),m-1,1).toLocaleString("en",{month:"short"});
+  return <>
+    <section className="panel rewind-hero">
+      <div className="row"><span className="rewind-kicker"><Rewind /> ANNUAL INSIGHTS</span><button onClick={()=>exportRows(months.map(r=>({year:d.year,month:month(r.m),student_days:r.n})),["year","month","student_days"],`codesync-rewind-${d.year}.csv`)}><Download/> Export CSV</button></div>
+      <h1>CodeSync Rewind {d.year}</h1><p>A year of coding consistency across your student community.</p>
+      <strong>{num(d.sessions)}</strong><p>Active student-days · one count per student per day</p>
+    </section>
+    <div className="stats rewind-stats">{[[CalendarDays,"Active calendar days",num(d.days)],[Users,"Peak daily students",num(d.peak || 0)],[Trophy,"Most active month",best.n?month(best.m):"—"],[Activity,"Students per active day",Number(d.days)?(Number(d.sessions)/Number(d.days)).toFixed(1):"—"]].map(([I,t,v])=><section className="panel" key={t}><span className="rewind-kicker"><I/>{t}</span><strong>{v}</strong></section>)}</div>
+    <section className="panel stack"><div className="row"><div><h2>Monthly coding activity</h2><p>Student-days recorded by month</p></div><small>{d.year}</small></div><div className="rewind-chart">{months.map(r=><div className="rewind-column" key={r.m}><b>{num(r.n)}</b><div className="rewind-track"><div className={r.n===max?"peak":""} style={{height:`${r.n/max*100}%`}} title={`${month(r.m)}: ${num(r.n)} student-days`}/></div><small>{month(r.m)}</small></div>)}</div></section>
+    <section className="panel row"><div><h2>Peak activity day</h2><p>{d.best ? `${d.best} · ${num(d.peak)} active students` : "No activity recorded yet."}</p></div><Trophy/></section>
+  </>;
+}
 function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
-  if (tab === "rewind")
-    return (
-      <>
-        <div className="glow year">
-          <Rewind />
-          <h2>CodeSync Rewind · {d.year}</h2>
-          <strong>{Number(d.sessions).toLocaleString("en-IN")}</strong>
-          <p>
-            Active student-days this year · each student counts once per day
-          </p>
-        </div>
-        <section className="panel stack">
-          <div className="row">
-            <h2>Monthly activity</h2>
-            <b>{d.days} active days</b>
-          </div>
-          {d.months.map((r) => (
-            <div className="meter" key={r.m}>
-              <b>
-                {new Date(2026, r.m - 1, 1).toLocaleString("en", {
-                  month: "short",
-                })}
-              </b>
-              <progress
-                value={r.n}
-                max={Math.max(...d.months.map((x) => x.n))}
-              />
-              <b>{r.n}</b>
-            </div>
-          ))}
-          <p>
-            {d.best
-              ? "Peak day · " + d.best + " · " + d.peak + " students"
-              : "No activity recorded yet."}
-          </p>
-        </section>
-      </>
-    );
+  if (tab === "rewind") return <AnnualRewind d={d} />;
   if (tab === "security")
     return (
       <>
@@ -2688,30 +2672,37 @@ function Communicate({ d, banner, initial, refresh }) {
       </section>
       {pending && (
         <Modal
+          wide
           title={banner ? "Confirm announcement" : "Confirm delivery"}
           close={() => !busy && preview(null)}
         >
-          <b>{pending.title}</b>
-          <p className="text4">{pending.body}</p>
-          <p>
-            {pending.audience} · {pending.key} · {pending.count} matching
-            students
-          </p>
-          {banner && (
-            <small>
-              {pending.starts
-                ? new Date(pending.starts).toLocaleString()
-                : "Now"}{" "}
-              → {new Date(pending.ends).toLocaleString()}
-            </small>
-          )}
+          <p>Review the content and audience before {banner ? "publishing" : "sending"}.</p>
+          <div className="delivery-preview"><small>STUDENT VIEW · PREVIEW</small><div className="message4">{banner ? <Megaphone/> : <Bell/>}<div><b>{pending.title}</b><p className="text4">{pending.body}</p></div></div></div>
+          <div className="delivery-meta"><div><small>Audience</small><b>{pending.audience === "all" ? "All students" : pending.audience === "platform" ? providers[pending.key] || pending.key : pending.audience === "badge" ? initial?.name || "Badge recipients" : "Selected student"}</b></div><div><small>Matching recipients</small><b>{num(pending.count)}</b></div><div><small>Delivery</small><b>{banner ? "Dashboard banner" : "In-app notification"}</b></div>{banner && <div><small>Schedule</small><b>{pending.starts ? new Date(pending.starts).toLocaleString() : "Now"} → {new Date(pending.ends).toLocaleString()}</b></div>}</div>
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={busy} onClick={submit}>
+          <div className="delivery-actions"><button disabled={busy} onClick={()=>preview(null)}>Edit message</button><button className="primary" disabled={busy} onClick={submit}>
             <Send />
             {busy ? "Submitting…" : banner ? "Publish schedule" : "Send now"}
-          </button>
+          </button></div>
         </Modal>
       )}
     </>
   );
+}
+
+function StudentSignals({d,days,inactive,detail}) {
+ const rows=d.rows || [];
+ const [sort,setSort]=useState("active_days");
+ const ordered=[...rows].sort((a,b)=>Number(b[sort]||0)-Number(a[sort]||0));
+ const score=r=>Math.round(100*Number(r.active_days||0)/days);
+ return <section className="panel stack signal-panel">
+ <div className="row"><div><h2>{inactive?"Students needing attention":"Coding activity intelligence"}</h2><p>{inactive?"Inactive accounts returned by the selected period filter.":"Activity-based indicators, not skill or placement scores."}</p></div><button onClick={()=>exportRows(rows,["username","active_days","dev_days","cp_days","dsa_days","last_day"],"student-activity.csv")}><Download/> Export page</button></div>
+ <div className="signal-grid"><div><small>Matching students</small><strong>{num(d.total)}</strong></div><div><small>Students on this page</small><strong>{rows.length}</strong></div><div><small>Period</small><strong>{days} days</strong></div></div>
+ {!inactive && <label>Sort this page <select value={sort} onChange={e=>setSort(e.target.value)}>{metrics.map((k,i)=><option key={k} value={k}>{["Consistency","Development","CP","DSA"][i]}</option>)}</select></label>}
+ {!rows.length?<p>No matching students in this period.</p>:<Table headers={["Student","Consistency","Development","CP","DSA","Last recorded"]} rows={ordered.map(r=>[<button className="plain" onClick={()=>detail(r)}><Person r={r}/></button>,<div className="signal-meter"><progress max={100} value={score(r)}/><b>{score(r)}%</b></div>,r.dev_days,r.cp_days,r.dsa_days,r.last_day||"No history"])}/>}
+ </section>;
+}
+function GrowthSignals({d,days}) {
+ const series=[["Active coders",d.previousActive,d.active],["New users",d.previousNew,d.newUsers],["Contest entries",d.previousContests,d.contests]];
+ return <><div className="signal-grid">{series.map(([name,prev,now])=><section className="panel stack" key={name}><small>{name}</small><strong>{num(now)}</strong><Growth n={now} prev={prev} caption="vs prior period"/></section>)}</div><section className="panel stack"><h2>Growth across periods</h2><p>Current and previous {days}-day periods.</p>{series.map(([name,prev,now])=><div key={name} className="stack"><b>{name}</b><div className="signal-meter"><small>Previous</small><progress max={Math.max(prev,now,1)} value={prev}/><b>{prev}</b></div><div className="signal-meter"><small>Current</small><progress max={Math.max(prev,now,1)} value={now}/><b>{now}</b></div></div>)}</section><Chart d={d}/></>;
 }
