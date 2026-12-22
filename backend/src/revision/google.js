@@ -5,6 +5,9 @@ const { db, get, model, calendarConfigured, snapshot } = require("./core");
 const auth = require("../middleware/auth.middleware");
 const router = express.Router();
 const digest = (s) => crypto.createHash("sha256").update(s).digest("hex");
+const nonce = () => crypto.randomBytes(32).toString("hex");
+const isNonce = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const transactionHash = (state, binding) => digest(state + ":" + binding);
 const base = "https://www.googleapis.com/calendar/v3";
 const scope = "https://www.googleapis.com/auth/calendar.app.created";
 const front = process.env.REVISION_SITE || "https://code-sync-track.vercel.app";
@@ -71,16 +74,18 @@ router.post("/connect", auth, async (req, res) => {
     });
   try {
     key();
-    const state = crypto.randomBytes(32).toString("hex");
+    const state = nonce(), binding = nonce();
     await get(
       db.from("sr_oauth").upsert({
         uid: req.userId,
-        hash: digest(state),
+        hash: transactionHash(state, binding),
         expires: new Date(Date.now() + 600000).toISOString(),
       }),
     );
     const { client_id, redirect_uri } = config();
-    res.set("Cache-Control", "no-store").json({
+    res.json({
+      state,
+      binding,
       url:
         "https://accounts.google.com/o/oauth2/v2/auth?" +
         new URLSearchParams({
@@ -105,29 +110,46 @@ router.post("/connect", auth, async (req, res) => {
 });
 router.get("/callback", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  const back = (status) =>
-    res.redirect(front + "/revision/settings?calendar=" + status);
+  res.set("Referrer-Policy", "no-referrer");
+  const { code, state } = req.query;
+  const settings = front + "/revision/settings";
+  if (typeof code !== "string" || !code || !isNonce(state))
+    return res.redirect(settings + "?calendar=cancelled");
+  // The redirect carries only Google's response. Completion also needs
+  // the binding kept by the initiating tab and a CodeSync bearer token.
+  return res.redirect(
+    settings + "#" + new URLSearchParams({ calendarCode: code, calendarState: state }),
+  );
+});
+router.post("/complete", auth, express.json({ limit: "8kb" }), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const retry = (status) => res.status(status).json({
+    message: "Calendar connection was not completed. Please reconnect.",
+  });
   try {
-    const { code, state } = req.query;
+    const { code, state, binding } = req.body || {};
     if (
       typeof code !== "string" ||
-      typeof state !== "string" ||
-      state.length !== 64
+      !code ||
+      !isNonce(state) ||
+      !isNonce(binding)
     )
-      return back("cancelled");
+      return retry(400);
+    if (!calendarConfigured()) return retry(503);
+    const uid = req.userId;
     const row = await get(
       db
         .from("sr_oauth")
         .delete()
-        .eq("hash", digest(state))
+        .eq("uid", uid)
+        .eq("hash", transactionHash(state, binding))
         .gt("expires", new Date().toISOString())
         .select("uid")
         .maybeSingle(),
     );
-    if (!row) return back("expired");
-    const { uid } = row;
+    if (!row) return retry(400);
     const tokens = await exchange({ code, grant_type: "authorization_code" });
-    if (!tokens.refresh_token) return back("retry");
+    if (!tokens.refresh_token) return retry(503);
     const prior = await get(
       db.from("sr_google").select("calendar").eq("uid", uid).maybeSingle(),
     );
@@ -166,10 +188,10 @@ router.get("/callback", async (req, res) => {
         .update({ checked: null, synced: null })
         .eq("uid", uid),
     );
-    return back("connected");
+    return res.json({ ok: true });
   } catch (e) {
     console.warn("[Google connect]", e.code || "failed");
-    return back("retry");
+    return retry(503);
   }
 });
 // One-time setup in Google Calendar's own event editor. No provider tokens needed.

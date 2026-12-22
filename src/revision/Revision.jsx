@@ -22,7 +22,7 @@ import {
   Analytics,
   Settings,
 } from "./Pages";
-import { request } from "./api";
+import { request, takeCalendarCallback } from "./api";
 import { feedback } from "../motion/progress";
 import "./revision.css";
 const empty = {
@@ -115,6 +115,7 @@ export default function Revision({ section, go, userId }) {
           if (op === "sheet") report(input.remove ? "Sheet deleted." : input.id ? "Sheet renamed." : "Sheet created.");
           if (op === "practice") report("Practice questions selected.");
           if (op === "google/disconnect") report("Google Calendar disconnected.");
+          if (op === "google/complete") report("Calendar connected. Your schedule will sync shortly.");
         }
         if (["edit","rate","sheet_members"].includes(op)) window.dispatchEvent(new Event("codesync:recheck-badges"));
         openModal(null);
@@ -151,16 +152,16 @@ export default function Revision({ section, go, userId }) {
     }
   }
   useEffect(() => {
-    const callback = new URL(window.location.href);
-    const status = callback.searchParams.get("calendar");
-    run().then((ok) => {
-      if (ok && status) {
-        if (status === "connected") toast.success("Calendar connected. Your schedule will sync shortly.");
-        else toast.warning("Calendar connection was not completed. Please reconnect.");
-        callback.searchParams.delete("calendar");
-        window.history.replaceState(window.history.state, "", callback);
-      }
-    });
+    const calendarCallback = takeCalendarCallback();
+    if (calendarCallback) {
+      run("google/complete", calendarCallback).then((ok) => {
+        if (!ok) run();
+      });
+    } else {
+      if (calendarCallback === null)
+        toast.warning("Calendar connection was not completed. Please reconnect.");
+      run();
+    }
     const refresh = () => {
       if (
         !document.hidden &&
