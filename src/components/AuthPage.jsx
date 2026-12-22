@@ -1,3 +1,4 @@
+import {useSiteControls} from "../lib/SiteControls"
 import { toast } from "../feedback/store"
 import { useState } from "react"
 import {
@@ -16,6 +17,7 @@ import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
 
 function AuthPage({ onLogin }) {
+    const flags=useSiteControls()
     const [showPassword, setShowPassword] = useState(false)
     const [signingIn, setSigningIn] = useState(false)
     const [resetSending, setResetSending] = useState(false)
@@ -510,7 +512,7 @@ function AuthPage({ onLogin }) {
                                         </div>
                                     </div>
 
-                                    {/* No Signup */}
+                                    {!flags.registration && <p className="text-sm text-amber-700">New registrations are temporarily paused. Existing accounts can sign in.</p>}
                                     <div className="mt-7 border-t border-[#dce1eb] pt-6 text-center">
                                         <p className="text-[10px] text-muted-foreground">
                                             Don't have access?

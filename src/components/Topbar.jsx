@@ -1,3 +1,4 @@
+import {useSiteControls} from "../lib/SiteControls"
 import Rewind from "../rewind/Rewind"
 import { toast } from "../feedback/store"
 import {sections,icons,pageFor} from "../revision/nav"
@@ -64,6 +65,7 @@ function Topbar({
   sidebarCollapsed,
   onMenuClick,
 }) {
+  const flags=useSiteControls()
   const [searchOpen, setSearchOpen] =
     useState(false)
 
@@ -217,6 +219,7 @@ function Topbar({
   /* ========================================================= */
 
   const fetchNotifications = async (quiet = false) => {
+    if(!flags.notifications)return
     if (notificationFetch.current) return
     notificationFetch.current = true
     try {
@@ -264,6 +267,7 @@ function Topbar({
   }
 
   useEffect(() => {
+    if(!flags.notifications){setNotificationOpen(false);setNotifications([]);return}
     fetchNotifications()
     const refresh = () => {
       if (!document.hidden) fetchNotifications(true)
@@ -274,7 +278,7 @@ function Topbar({
       clearInterval(timer)
       window.removeEventListener("focus", refresh)
     }
-  }, [])
+  }, [flags.notifications])
 
 
   const unreadNotificationCount =
@@ -486,7 +490,7 @@ function Topbar({
           {/* RIGHT */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
 
-            <Rewind profile={profile} />
+            {flags.rewind && <Rewind profile={profile} />}
 
             {/* SEARCH */}
             <button
@@ -518,7 +522,7 @@ function Topbar({
 
 
             {/* NOTIFICATION */}
-            <div className="relative">
+            <div className={flags.notifications?"relative":"hidden"}>
 
               <button
                 type="button"
