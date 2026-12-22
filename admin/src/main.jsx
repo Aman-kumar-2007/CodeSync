@@ -2,6 +2,10 @@ import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
+  Rewind,
+  Settings,
+  MessageSquare,
+  Shield,
   Bell,
   Megaphone,
   Award,
@@ -248,6 +252,11 @@ function exportRows(rows, keys, file) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 const pages = {
+  rewind: ["Rewind", Rewind],
+  tickets: ["Reports & feedback", MessageSquare],
+  security: ["Security center", Shield],
+  settings: ["Platform settings", Settings],
+  health: ["System monitor", Activity],
   overview: ["Dashboard", LayoutDashboard],
   analytics: ["Analytics", ChartNoAxesCombined],
   students: ["All students", Users],
@@ -265,11 +274,14 @@ const pages = {
   audit: ["Audit logs", History],
 };
 const groups = [
-  ["Overview", ["overview", "analytics"]],
+  ["Overview", ["overview", "analytics", "rewind"]],
   ["Student insights", ["students", "compare", "talent", "contests"]],
-  ["Operations", ["platforms", "sync", "leaderboard", "badges", "reports"]],
-  ["Communication", ["notifications", "announcements"]],
-  ["Administration", ["staff", "audit"]],
+  [
+    "Operations",
+    ["platforms", "sync", "leaderboard", "badges", "reports", "health"],
+  ],
+  ["Communication", ["notifications", "announcements", "tickets"]],
+  ["Administration", ["staff", "audit", "security", "settings"]],
 ];
 const shades = [
   "#6366f1",
@@ -324,6 +336,7 @@ function Modal({ title, close, children }) {
   );
 }
 function Console({ me, logout }) {
+  const [notice, notify] = useState("");
   const [provider, platform] = useState("all"),
     [aud, setAud] = useState(null);
   const [tab, go] = useState("overview"),
@@ -374,6 +387,7 @@ function Console({ me, logout }) {
     set(null);
     window.scrollTo(0, 0);
     platform("all");
+    notify("");
     setAud(null);
     go(k);
     to(1);
@@ -573,46 +587,97 @@ function Console({ me, logout }) {
             <Menu />
           </button>
           <div className="crumb">
-            <h2>{title}</h2>
+            <small>CodeSync　/　<b>{tab==="overview"?"Dashboard":groups.find(g=>g[1].includes(tab))?.[0]}</b></small><h2>{tab==="overview"?"Overview":title}</h2>
           </div>
-          {[
-            "overview",
-            "analytics",
-            "students",
-            "talent",
-            "compare",
-            "reports",
-            "contests",
-          ].includes(tab) && range}
-          <button
-            title="Refresh data"
-            disabled={busy}
-            onClick={() => reload((t) => t + 1)}
-          >
-            <RefreshCw />
-          </button>
+          {tab === "overview" && (
+            <button
+              className="rewind"
+              title="Annual activity"
+              onClick={() => nav("rewind")}
+            >
+              <Rewind />
+              <span>
+                Rewind{" "}
+                {new Intl.DateTimeFormat("en", {
+                  timeZone: "Asia/Kolkata",
+                  year: "numeric",
+                }).format(new Date())}
+              </span>
+            </button>
+          )}
           <button className="search" aria-label="Search" onClick={find}>
             <Search />
-            <span>Search students or pages</span>
+            <span>Search anything…</span>
             <kbd>⌘ K</kbd>
           </button>
-          <button title="Appearance" onClick={() => show("theme")}>
-            <Palette />
-          </button>
-          <button
-            title="Toggle theme"
-            onClick={() => {
-              theme(!dark);
-              localStorage.csTheme = dark ? "light" : "dark";
-            }}
-          >
-            {dark ? <Sun /> : <Moon />}
-          </button>
+          {me.role !== "MODERATOR" && (
+            <button title="Admin alerts" onClick={() => nav("health")}>
+              <Bell />
+            </button>
+          )}
           <button title="Sign out" className="mobile" onClick={logout}>
             <LogOut />
           </button>
         </header>
         <article>
+          <div className="actions utility">
+            {" "}
+            {[
+              "overview",
+              "analytics",
+              "students",
+              "talent",
+              "compare",
+              "reports",
+              "contests",
+            ].includes(tab) && range}
+            <button
+              title="Refresh data"
+              disabled={busy}
+              onClick={() => reload((t) => t + 1)}
+            >
+              <RefreshCw />
+            </button>
+            <button title="Appearance" onClick={() => show("theme")}>
+              <Palette />
+            </button>
+            <button
+              title="Toggle theme"
+              onClick={() => {
+                theme(!dark);
+                localStorage.csTheme = dark ? "light" : "dark";
+              }}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+          </div>
+          {notice && (
+            <div role="status" className="glow row">
+              {notice}
+              <button aria-label="Dismiss" onClick={() => notify("")}>
+                <X />
+              </button>
+            </div>
+          )}
+          {d && (
+            <ToolsPage
+              tab={tab}
+              d={d}
+              nav={nav}
+              busy={busy}
+              search={search}
+              filter={(x) => nav("tickets", x)}
+              save={(op, body) =>
+                run(async () => {
+                  await api(op, body);
+                  notify(
+                    op === "configure" ? "Settings saved" : "Ticket updated",
+                  );
+                  reload((t) => t + 1);
+                })
+              }
+            />
+          )}
           {(directory ||
             links ||
             tab === "leaderboard" ||
@@ -734,6 +799,10 @@ function Console({ me, logout }) {
           )}
           {d && tab === "badges" && (
             <Badges
+              refresh={() => {
+                notify("Achievement updated");
+                reload((t) => t + 1);
+              }}
               d={d}
               message={(badge) => {
                 nav("notifications");
@@ -1490,8 +1559,8 @@ function Links({ d, monitor }) {
     <>
       <div className="boards">
         {[
-          ["Within 12h", d.total - d.late - d.never],
-          ["Over 12h", d.late],
+          ["Within " + d.hours + "h", d.total - d.late - d.never],
+          ["Over " + d.hours + "h", d.late],
           ["Never synced", d.never],
         ].map(([k, n]) => (
           <section className="panel" key={k}>
@@ -1520,7 +1589,10 @@ function Links({ d, monitor }) {
                 : "No timestamp"}
             </small>
             <span
-              className={"tag " + (r.freshness === "Within 12h" ? "t2" : "t3")}
+              className={
+                "tag " +
+                (r.freshness === "Within " + d.hours + "h" ? "t2" : "t3")
+              }
             >
               {r.freshness}
             </span>
@@ -1831,88 +1903,510 @@ function Ranks({ d, update, busy }) {
     </>
   );
 }
-function Badges({ d, message }) {
-  const [group, setGroup] = useState("All"),
-    [badge, setBadge] = useState(null),
-    [holders, load] = useState(null),
-    [error, err] = useState("");
+const emblems = {
+  medal: Medal,
+  trophy: Trophy,
+  branch: GitBranch,
+  code: CodeXml,
+};
+function Emblem({ b }) {
+  const Icon = emblems[b.icon] || Award;
+  const hue =
+    {
+      Rare: "#3288e6",
+      Epic: "#9964df",
+      Legendary: "#d98a08",
+      Mythic: "#ee5479",
+      Exclusive: "#059f81",
+    }[b.rarity] || "var(--ac)";
+  return (
+    <span className="seal" style={{ "--hue": hue }}>
+      <Icon />
+    </span>
+  );
+}
+function Badges({ d, message, refresh }) {
+  const [q, search] = useState(""),
+    [group, filter] = useState("All"),
+    [badge, open] = useState(null),
+    [creating, create] = useState(false),
+    [busy, lock] = useState(false),
+    [error, err] = useState(""),
+    [uid, choose] = useState(""),
+    [target, revoke] = useState(null),
+    [holders, set] = useState(null),
+    [page, to] = useState(1),
+    [draft, edit] = useState({
+      name: "",
+      description: "",
+      rarity: "Epic",
+      icon: "medal",
+    });
+  const count = (b) => d.counts.find((c) => c.badge === b.id)?.holders || 0;
   useEffect(() => {
+    if (!badge) return;
     let active = true;
-    if (badge)
-      api("holders", { key: badge.id })
-        .then((r) => active && load(r))
-        .catch((x) => active && err(x.message));
+    set(null);
+    api("holders", { key: badge.id, page })
+      .then((v) => active && set(v))
+      .catch((e) => active && err(e.message));
     return () => {
       active = false;
     };
-  }, [badge]);
+  }, [badge, page]);
+  async function submit(e) {
+    e.preventDefault();
+    lock(true);
+    err("");
+    const reason = new FormData(e.currentTarget).get("reason");
+    try {
+      await api(
+        creating ? "createbadge" : target ? "revoke" : "grant",
+        creating ? draft : { uid: target?.id || uid, key: badge.id, reason },
+      );
+      refresh();
+    } catch (x) {
+      err(x.message);
+    } finally {
+      lock(false);
+    }
+  }
+  function close() {
+    if (!busy) {
+      create(false);
+      open(null);
+      err("");
+      choose("");
+      revoke(null);
+      to(1);
+    }
+  }
+  const list = d.catalog.filter(
+    (b) =>
+      (group === "All" || group === b.group) &&
+      [b.name, b.description, b.group]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  );
   return (
     <>
-      <div className="row">
-        <div className="switch">
+      <div className="tools">
+        <label className="field">
+          <Search />
+          <input
+            placeholder="Search achievements"
+            aria-label="Search achievements"
+            value={q}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <select
+          aria-label="Category"
+          value={group}
+          onChange={(e) => filter(e.target.value)}
+        >
           {["All", ...new Set(d.catalog.map((b) => b.group))].map((g) => (
-            <button
-              key={g}
-              aria-pressed={group === g}
-              onClick={() => setGroup(g)}
+            <option key={g}>{g}</option>
+          ))}
+        </select>
+        <button
+          className="primary"
+          disabled={!d.awards}
+          onClick={() => create(true)}
+        >
+          <Plus />
+          Add achievement
+        </button>
+      </div>
+      <div className="row">
+        <b>{list.length} achievements</b>
+        <small>
+          {d.awards
+            ? "Special badges are awarded manually. Automatic awards update on student sync or collection."
+            : "Manual awards are paused in settings."}
+        </small>
+      </div>
+      <div className="badgegrid">
+        {list.map((b) => (
+          <button
+            key={b.id}
+            className="panel badgecard"
+            onClick={() => open(b)}
+          >
+            <div className="row">
+              <Emblem b={b} />
+              <small>
+                {b.rarity} · {b.group}
+              </small>
+            </div>
+            <h2>{b.name}</h2>
+            <p>{b.description}</p>
+            <div className="row">
+              <b>{count(b)} recipients</b>
+              <ChevronRight />
+            </div>
+          </button>
+        ))}
+      </div>
+      {!list.length && <p>No matching achievements.</p>}
+      {creating && (
+        <Modal title="Add achievement" close={close}>
+          <form className="stack" onSubmit={submit}>
+            <div className="glow row">
+              <Emblem b={draft} />
+              <b>{draft.name || "Special recognition"}</b>
+              <small>{draft.rarity}</small>
+            </div>
+            <input
+              required
+              aria-label="Badge name"
+              placeholder="Badge name"
+              minLength={3}
+              maxLength={60}
+              value={draft.name}
+              onChange={(e) => edit({ ...draft, name: e.target.value })}
+            />
+            <textarea
+              required
+              aria-label="Criteria"
+              minLength={5}
+              maxLength={240}
+              placeholder="What should a student do to earn this?"
+              value={draft.description}
+              onChange={(e) => edit({ ...draft, description: e.target.value })}
+            />
+            <div className="row">
+              {["rarity", "icon"].map((k) => (
+                <label key={k}>
+                  {k === "rarity" ? "Rarity " : "Icon "}
+                  <select
+                    value={draft[k]}
+                    onChange={(e) => edit({ ...draft, [k]: e.target.value })}
+                  >
+                    {(k === "icon"
+                      ? Object.keys(emblems)
+                      : ["Rare", "Epic", "Legendary", "Exclusive"]
+                    ).map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <small>
+              Only recipients see this badge. Open it after creation to award
+              it.
+            </small>
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy}>
+              Create badge
+            </button>
+          </form>
+        </Modal>
+      )}
+      {badge && (
+        <Modal title={badge.name} close={close}>
+          <p>{badge.description}</p>
+          {badge.custom && (target || d.awards) && (
+            <form
+              key={target?.id || "new"}
+              className="stack glow"
+              onSubmit={submit}
             >
-              {g}
+              {target ? (
+                <div className="row">
+                  <b>Revoke from {label(target)}?</b>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      revoke(null);
+                      choose("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <b>Award to a student</b>
+                  <StudentPicker choose={choose} />
+                </>
+              )}
+              <input
+                name="reason"
+                required
+                minLength={5}
+                maxLength={180}
+                placeholder="Reason for audit log"
+                aria-label="Reason"
+              />
+              <button className="primary" disabled={busy || (!target && !uid)}>
+                {target ? "Confirm revoke" : "Award badge"}
+              </button>
+            </form>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div className="row">
+            <b>{count(badge)} recipients</b>
+            <button
+              disabled={!count(badge) || busy}
+              onClick={() => message(badge)}
+            >
+              <Bell />
+              Message all
+            </button>
+          </div>
+          {!holders
+            ? !error && "Loading…"
+            : holders.map((r) => (
+                <div className="row" key={r.id}>
+                  <Person r={r} />
+                  <small>{new Date(r.recorded_at).toLocaleDateString()}</small>
+                  {badge.custom && (
+                    <button disabled={busy} onClick={() => revoke(r)}>
+                      Revoke
+                    </button>
+                  )}
+                </div>
+              ))}
+          {count(badge) > 25 && (
+            <div className="row">
+              <button disabled={page === 1} onClick={() => to(page - 1)}>
+                Previous
+              </button>
+              {page}
+              <button
+                disabled={page * 25 >= count(badge)}
+                onClick={() => to(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
+  if (tab === "rewind")
+    return (
+      <>
+        <div className="glow year">
+          <Rewind />
+          <h2>CodeSync Rewind · {d.year}</h2>
+          <strong>{Number(d.sessions).toLocaleString("en-IN")}</strong>
+          <p>
+            Active student-days this year · each student counts once per day
+          </p>
+        </div>
+        <section className="panel stack">
+          <div className="row">
+            <h2>Monthly activity</h2>
+            <b>{d.days} active days</b>
+          </div>
+          {d.months.map((r) => (
+            <div className="meter" key={r.m}>
+              <b>
+                {new Date(2026, r.m - 1, 1).toLocaleString("en", {
+                  month: "short",
+                })}
+              </b>
+              <progress
+                value={r.n}
+                max={Math.max(...d.months.map((x) => x.n))}
+              />
+              <b>{r.n}</b>
+            </div>
+          ))}
+          <p>
+            {d.best
+              ? "Peak day · " + d.best + " · " + d.peak + " students"
+              : "No activity recorded yet."}
+          </p>
+        </section>
+      </>
+    );
+  if (tab === "security")
+    return (
+      <>
+        <div className="glow row">
+          <ShieldCheck />
+          <b>Current session · MFA verified</b>
+          <button onClick={() => nav("staff")}>Manage access</button>
+        </div>
+        <Table
+          headers={["Role", "Access", "Accounts"]}
+          rows={d.roles.map((r) => [
+            r.access_level,
+            r.enabled ? "Enabled" : "Disabled",
+            r.n,
+          ])}
+        />
+        <div className="row">
+          <h2>Recent permission and award changes</h2>
+          <button onClick={() => nav("audit")}>Audit logs</button>
+        </div>
+        <Table
+          headers={["When", "Action", "Staff ID"]}
+          rows={d.changes.map((r) => [
+            new Date(r.at_time).toLocaleString(),
+            r.action,
+            r.actor,
+          ])}
+        />
+      </>
+    );
+  if (tab === "settings")
+    return (
+      <form
+        className="panel stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          save("configure", {
+            feedback: f.has("feedback"),
+            awards: f.has("awards"),
+            hours: Number(f.get("hours")),
+          });
+        }}
+      >
+        <h2>Feature controls</h2>
+        {[
+          [
+            "feedback",
+            "Accept student feedback",
+            "Pause new reports while keeping the inbox available.",
+          ],
+          [
+            "awards",
+            "Allow special awards",
+            "Controls creation and grants. Revocation remains available.",
+          ],
+        ].map(([k, t, p]) => (
+          <label className="row pref" key={k}>
+            <span>
+              <b>{t}</b>
+              <p>{p}</p>
+            </span>
+            <input type="checkbox" name={k} defaultChecked={d[k]} />
+          </label>
+        ))}
+        <label className="row pref">
+          <span>
+            <b>Sync warning threshold</b>
+            <p>
+              Used by monitoring and alerts. The sync schedule stays unchanged.
+            </p>
+          </span>
+          <select name="hours" defaultValue={d.hours}>
+            {[6, 12, 24, 48].map((n) => (
+              <option key={n} value={n}>
+                {n} hours
+              </option>
+            ))}
+          </select>
+        </label>
+        <button disabled={busy} className="primary">
+          Save settings
+        </button>
+      </form>
+    );
+  if (tab === "tickets")
+    return (
+      <>
+        <div className="switch">
+          {["", "Open", "In progress", "Resolved"].map((x) => (
+            <button
+              key={x}
+              aria-pressed={search === x}
+              onClick={() => filter(x)}
+            >
+              {x || "All reports"}
             </button>
           ))}
         </div>
-      </div>
-      <div className="badgegrid">
-        {d.catalog
-          .filter((b) => group === "All" || b.group === group)
-          .map((b) => {
-            const total = d.counts.find((c) => c.badge === b.id)?.holders || 0;
-            return (
-              <button
-                className="panel badgecard"
-                key={b.id}
-                onClick={() => {
-                  load(null);
-                  err("");
-                  setBadge(b);
-                }}
+        {!d.length && <p>No reports here.</p>}
+        {d.map((r) => (
+          <section className="panel stack" key={r.id}>
+            <div className="row">
+              <b>
+                {r.username} · {r.kind}
+              </b>
+              <small>{new Date(r.created).toLocaleString()}</small>
+            </div>
+            <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {r.body}
+            </div>
+            <div className="row">
+              <small>Ticket status</small>
+              <select
+                aria-label="Ticket status"
+                disabled={busy}
+                value={r.state}
+                onChange={(e) =>
+                  save("triage", { id: r.id, state: e.target.value })
+                }
               >
-                <div className="row">
-                  <Award />
-                  <small>{b.rarity}</small>
-                </div>
-                <h2>{b.name}</h2>
-                <p>{b.description}</p>
-                <div className="row">
-                  <b>{total} recipients</b>
-                  <ChevronRight />
-                </div>
-              </button>
-            );
-          })}
+                {["Open", "In progress", "Resolved"].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </div>
+          </section>
+        ))}
+      </>
+    );
+  if (tab !== "health") return null;
+  return (
+    <>
+      <div className="glow row">
+        <Activity />
+        <b>API and database responding</b>
+        <small>Checked {new Date(d.dbTime).toLocaleTimeString()}</small>
       </div>
-      {badge && (
-        <Modal title={badge.name} close={() => setBadge(null)}>
-          <p>{badge.description}</p>
-          <b>Latest recipients · up to 25</b>
-          {error ||
-            (!holders
-              ? "Loading…"
-              : holders.length
-                ? holders.map((r, i) => (
-                    <div key={i} className="row">
-                      <b>{r.username || "Unnamed"}</b>
-                      <small>
-                        {new Date(r.recorded_at).toLocaleDateString()}
-                      </small>
-                    </div>
-                  ))
-                : "Nobody has earned this badge yet.")}
-          <button disabled={!holders?.length} onClick={() => message(badge)}>
-            <Bell />
-            Message all recipients
-          </button>
-        </Modal>
-      )}
+      <div className="stats">
+        {[
+          ["Database round trip", d.rpcMs + " ms"],
+          ["Backend memory", d.rss + " MiB"],
+          ["Process uptime", Math.floor(d.uptime / 60) + " min"],
+          ["Sync alerts", d.providers.reduce((s, r) => s + r.late, 0)],
+        ].map(([k, v]) => (
+          <div className="panel stack" key={k}>
+            <small>{k}</small>
+            <h2>{v}</h2>
+          </div>
+        ))}
+      </div>
+      <div className="row">
+        <h2>Verified connections</h2>
+        <button onClick={() => nav("sync")}>
+          Inspect syncs <ArrowRight />
+        </button>
+      </div>
+      <Table
+        headers={[
+          "Provider",
+          "Connections",
+          "Never or over " + d.hours + "h",
+          "Latest sync",
+        ]}
+        rows={d.providers.map((r) => [
+          r.provider,
+          r.total,
+          r.late,
+          r.latest ? new Date(r.latest).toLocaleString() : "Never",
+        ])}
+      />
+      <div className="tools">
+        <button onClick={() => nav("tickets")}>
+          {d.open} unresolved reports
+        </button>
+        <button onClick={() => nav("leaderboard", "", "flagged")}>
+          {d.flagged} flagged scores
+        </button>
+      </div>
     </>
   );
 }
