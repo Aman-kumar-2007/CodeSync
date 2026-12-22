@@ -2,9 +2,44 @@ const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 const cors = require("cors");
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const catalog = require("../achievements/catalog");
+const { current, annual, resolve } = require("../achievements/seasons");
+const year = () =>
+  Number(
+    new Intl.DateTimeFormat("en", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+    }).format(new Date()),
+  );
+const v5 = [
+  "platforms",
+  "sync",
+  "badges",
+  "holders",
+  "health",
+  "rewind",
+  "tickets",
+  "settings",
+  "security",
+  "configure",
+  "createbadge",
+  "grant",
+  "revoke",
+  "triage",
+];
+const custom = (x) =>
+  typeof x === "string" && x.startsWith("custom-") && uuid.test(x.slice(7));
 const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
-const writes = ["notify", "publish", "withdraw", "review"];
+const writes = [
+  "createbadge",
+  "grant",
+  "revoke",
+  "configure",
+  "triage",
+  "notify",
+  "publish",
+  "withdraw",
+  "review",
+];
 const v4 = [
   ...writes,
   "leaderboard",
@@ -18,7 +53,9 @@ const v4 = [
   "talent",
 ];
 const isId = (x) => typeof x === "string" && uuid.test(x);
-const badge = (x) => catalog.some((b) => b.id === x);
+const badge = (x) =>
+  custom(x) ||
+  Boolean(resolve(x) && (!resolve(x).year || resolve(x).year <= year()));
 function audience(b) {
   return (
     (b.audience === "all" && b.key === "") ||
@@ -28,6 +65,7 @@ function audience(b) {
   );
 }
 const ops = [
+  ...v5,
   ...v4,
   "check",
   "me",
@@ -52,6 +90,40 @@ function validate(op, b) {
     v.trim().length > 0 &&
     v.length <= max &&
     !v.includes("\0");
+  if (op === "configure")
+    return (
+      only("hours", "feedback", "awards") &&
+      [6, 12, 24, 48].includes(b.hours) &&
+      typeof b.feedback === "boolean" &&
+      typeof b.awards === "boolean"
+    );
+  if (op === "triage")
+    return (
+      only("id", "state") &&
+      isId(b.id) &&
+      ["Open", "In progress", "Resolved"].includes(b.state)
+    );
+  if (op === "createbadge")
+    return (
+      only("name", "description", "rarity", "icon") &&
+      valid(b.name, 60) &&
+      b.name.trim().length >= 3 &&
+      ![...current, ...annual].some(
+        (x) => x.name.toLowerCase() === b.name.trim().toLowerCase(),
+      ) &&
+      valid(b.description, 240) &&
+      b.description.trim().length >= 5 &&
+      ["Rare", "Epic", "Legendary", "Exclusive"].includes(b.rarity) &&
+      ["medal", "code", "trophy", "branch"].includes(b.icon)
+    );
+  if (["grant", "revoke"].includes(op))
+    return (
+      only("key", "uid", "reason") &&
+      custom(b.key) &&
+      isId(b.uid) &&
+      valid(b.reason, 180) &&
+      b.reason.trim().length >= 5
+    );
   if (op === "review")
     return (
       only("uid", "reason", "flagged") &&
@@ -59,7 +131,14 @@ function validate(op, b) {
       valid(b.reason, 180) &&
       typeof b.flagged === "boolean"
     );
-  if (op === "holders") return only("key") && badge(b.key);
+  if (op === "holders")
+    return (
+      only("key", "page") &&
+      badge(b.key) &&
+      Number.isInteger(b.page ?? 1) &&
+      (b.page ?? 1) > 0 &&
+      (b.page ?? 1) <= 10000
+    );
   if (op === "preview") return only("audience", "key") && audience(b);
   if (op === "withdraw") return only("id") && isId(b.id);
   if (op === "notify" || op === "publish") {
@@ -202,26 +281,78 @@ module.exports = (db, origin) => {
     (req, res, next) =>
       writes.includes(req.params.op) ? writeLimit(req, res, next) : next(),
     async (req, res) => {
+      const start = Date.now();
       const { data, error } = await db.rpc(
-        v4.includes(req.params.op) ? "cs_console_v4" : "cs_console_v1",
+        v5.includes(req.params.op)
+          ? "cs_console_v5"
+          : v4.includes(req.params.op)
+            ? "cs_console_v4"
+            : "cs_console_v1",
         {
           actor_id: req.staffId,
           sid: req.sid,
           op: req.params.op,
-          args: req.body,
+          args:
+            req.params.op === "grant"
+              ? {
+                  ...req.body,
+                  catalog: {
+                    rules: current.map(({ id, metric, goal }) => ({
+                      id,
+                      metric,
+                      goal,
+                    })),
+                    annual,
+                  },
+                }
+              : req.body,
         },
       );
       if (error?.code === "42501")
         return res
           .status(403)
           .json({ error: "Access denied. Check membership and session." });
+      if (error?.code === "23505")
+        return res
+          .status(409)
+          .json({ error: "Badge name or award already exists." });
+      if (error?.code === "22023" && v5.includes(req.params.op))
+        return res
+          .status(409)
+          .json({ error: "Check student, badge and reason, then refresh." });
       if (error?.code === "22023")
         return res
           .status(409)
           .json({ error: "Check schedule or refresh the audience preview." });
       if (error) throw error;
-      if (req.params.op === "badges")
-        return res.json({ data: { catalog, counts: data } });
+      if (req.params.op === "badges") {
+        const years = new Set([
+          ...annual.map((x) => x.id + "-" + year()),
+          ...data.counts
+            .map((x) => x.badge)
+            .filter((id) => resolve(id)?.year <= year()),
+        ]);
+        return res.json({
+          data: {
+            catalog: [
+              ...data.custom,
+              ...current,
+              ...Array.from(years, resolve),
+            ],
+            counts: data.counts,
+            awards: data.awards,
+          },
+        });
+      }
+      if (req.params.op === "health")
+        return res.json({
+          data: {
+            ...data,
+            rpcMs: Date.now() - start,
+            uptime: Math.floor(process.uptime()),
+            rss: Math.round(process.memoryUsage().rss / 1048576),
+          },
+        });
       res.json({ data });
     },
   );
