@@ -2,7 +2,33 @@ const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 const cors = require("cors");
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const catalog = require("../achievements/catalog");
+const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
+const writes = ["notify", "publish", "withdraw", "review"];
+const v4 = [
+  ...writes,
+  "leaderboard",
+  "badges",
+  "holders",
+  "preview",
+  "notifications",
+  "announcements",
+  "platforms",
+  "sync",
+  "talent",
+];
+const isId = (x) => typeof x === "string" && uuid.test(x);
+const badge = (x) => catalog.some((b) => b.id === x);
+function audience(b) {
+  return (
+    (b.audience === "all" && b.key === "") ||
+    (b.audience === "student" && isId(b.key)) ||
+    (b.audience === "platform" && providers.includes(b.key)) ||
+    (b.audience === "badge" && badge(b.key))
+  );
+}
 const ops = [
+  ...v4,
   "check",
   "me",
   "students",
@@ -20,6 +46,56 @@ const ops = [
 function validate(op, b) {
   if (!ops.includes(op) || !b || Array.isArray(b) || typeof b !== "object")
     return false;
+  const only = (...keys) => Object.keys(b).every((k) => keys.includes(k));
+  const valid = (v, max) =>
+    typeof v === "string" &&
+    v.trim().length > 0 &&
+    v.length <= max &&
+    !v.includes("\0");
+  if (op === "review")
+    return (
+      only("uid", "reason", "flagged") &&
+      isId(b.uid) &&
+      valid(b.reason, 180) &&
+      typeof b.flagged === "boolean"
+    );
+  if (op === "holders") return only("key") && badge(b.key);
+  if (op === "preview") return only("audience", "key") && audience(b);
+  if (op === "withdraw") return only("id") && isId(b.id);
+  if (op === "notify" || op === "publish") {
+    const allowed = ["title", "body", "id", "audience", "key"];
+    if (
+      !isId(b.id) ||
+      !valid(b.title, 80) ||
+      !valid(b.body, 500) ||
+      !audience(b)
+    )
+      return false;
+    if (op === "notify")
+      return (
+        only(...allowed, "expected") &&
+        Number.isSafeInteger(b.expected) &&
+        b.expected > 0
+      );
+    const date = (v) =>
+      typeof v === "string" &&
+      v.length <= 32 &&
+      Number.isFinite(Date.parse(v)) &&
+      new Date(v).toISOString() === v;
+    return (
+      only(...allowed, "starts", "ends") &&
+      date(b.ends) &&
+      (b.starts === null || date(b.starts)) &&
+      Date.parse(b.ends) > Math.max(Date.now(), Date.parse(b.starts) || 0)
+    );
+  }
+  if (["platforms", "sync"].includes(op) && b.provider !== undefined) {
+    if (!["all", ...providers].includes(b.provider)) return false;
+    const { provider, ...rest } = b;
+    b = rest;
+  }
+  if (op === "leaderboard" && b.filter === "flagged")
+    b = { ...b, filter: "all" };
   if (op === "compare")
     return (
       Object.keys(b).length === 2 &&
@@ -79,8 +155,9 @@ module.exports = (db, origin) => {
       allowedHeaders: ["Authorization", "Content-Type"],
     }),
     limiter(600),
-    express.json({ limit: "3kb" }),
+    express.json({ limit: "6kb" }),
   );
+  const writeLimit = limiter(10, true);
   router.post(
     "/:op",
     async (req, res, next) => {
@@ -122,18 +199,29 @@ module.exports = (db, origin) => {
       next();
     },
     limiter(60, true),
+    (req, res, next) =>
+      writes.includes(req.params.op) ? writeLimit(req, res, next) : next(),
     async (req, res) => {
-      const { data, error } = await db.rpc("cs_console_v1", {
-        actor_id: req.staffId,
-        sid: req.sid,
-        op: req.params.op,
-        args: req.body,
-      });
+      const { data, error } = await db.rpc(
+        v4.includes(req.params.op) ? "cs_console_v4" : "cs_console_v1",
+        {
+          actor_id: req.staffId,
+          sid: req.sid,
+          op: req.params.op,
+          args: req.body,
+        },
+      );
       if (error?.code === "42501")
         return res
           .status(403)
           .json({ error: "Access denied. Check membership and session." });
+      if (error?.code === "22023")
+        return res
+          .status(409)
+          .json({ error: "Check schedule or refresh the audience preview." });
       if (error) throw error;
+      if (req.params.op === "badges")
+        return res.json({ data: { catalog, counts: data } });
       res.json({ data });
     },
   );
