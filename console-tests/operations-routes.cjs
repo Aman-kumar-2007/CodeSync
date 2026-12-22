@@ -10,7 +10,7 @@ const fake = {
       token.endsWith("bad") ? { error: true } : { data: { user: { id } } },
   },
   rpc: async (name, p) =>
-    p.op === "audit" ? { error: { code: "42501" } } : { data: p.actor_id },
+    p.op==="badges"?{data:{counts:[],custom:[],awards:true}}:p.op === "audit" ? { error: { code: "42501" } } : { data: p.actor_id },
 };
 app.use("/api/admin", require("../backend/src/admin/router")(fake, origin));
 async function run() {
@@ -55,6 +55,15 @@ async function run() {
   );
   await post("audit").expect(403);
   assert.equal((await post("overview").expect(200)).body.data, id);
+  const badges=(await post("badges").expect(200)).body.data.catalog;
+  assert.ok(badges.some(b=>b.id==="solved-50"));
+  assert.equal(badges.filter(b=>b.year).length,4);
+  await post("createbadge",{name:"Demo",description:"First demo",rarity:"Epic",icon:"code"}).expect(200);
+  await post("grant",{uid:id,key:"solved-50",reason:"demo day"}).expect(400);
+  await post("grant",{uid:id,key:"custom-"+id,reason:"demo day",catalog:{}}).expect(400);
+  await post("grant",{uid:id,key:"custom-"+id,reason:"demo day"}).expect(200);
+  await post("configure",{hours:0,feedback:true,awards:true}).expect(400);
+  await post("triage",{id,state:"Resolved"},"aal1").expect(403);
   for (let i = 0; i < 60; i++) await post("overview");
   await post("overview").expect(429);
   console.log("HTTP checks passed");
