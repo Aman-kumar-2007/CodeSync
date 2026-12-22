@@ -12,10 +12,23 @@ const ops = [
   "audit",
   "export",
   "contests",
+  "platforms",
+  "sync",
+  "talent",
+  "compare",
 ];
 function validate(op, b) {
   if (!ops.includes(op) || !b || Array.isArray(b) || typeof b !== "object")
     return false;
+  if (op === "compare")
+    return (
+      Object.keys(b).length === 2 &&
+      [7, 14, 30, 90].includes(b.days) &&
+      Array.isArray(b.ids) &&
+      b.ids.length > 0 &&
+      b.ids.length <= 4 &&
+      b.ids.every((id) => typeof id === "string" && uuid.test(id))
+    );
   if (op === "access")
     return (
       Object.keys(b).length === 3 &&
@@ -100,12 +113,10 @@ module.exports = (db, origin) => {
             Math.abs(Date.now() / 1000 - x.timestamp) < 300,
         )
       )
-        return res
-          .status(403)
-          .json({
-            error:
-              "Sign in again to confirm a staff change within five minutes of MFA.",
-          });
+        return res.status(403).json({
+          error:
+            "Sign in again to confirm a staff change within five minutes of MFA.",
+        });
       req.staffId = data.user.id;
       req.sid = claims.session_id;
       next();
