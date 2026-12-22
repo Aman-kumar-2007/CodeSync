@@ -29,7 +29,9 @@ const v5 = [
 const custom = (x) =>
   typeof x === "string" && x.startsWith("custom-") && uuid.test(x.slice(7));
 const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
-const writes = [
+const configOps=["siteSettings","saveSite","stafflookup","revokeSessions"];
+const configFlags=["maintenance","registration","smart_revision","achievements","leaderboard","public_profiles","notifications","rewind","leetcode","codeforces","github","gfg","auto_sync","feedback","awards"];
+const writes = ["access","saveSite","revokeSessions",
   "createbadge",
   "grant",
   "revoke",
@@ -64,7 +66,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = [
+const ops = [...configOps,
   ...v5,
   ...v4,
   "check",
@@ -90,6 +92,9 @@ function validate(op, b) {
     v.trim().length > 0 &&
     v.length <= max &&
     !v.includes("\0");
+  if(op==="saveSite")return only(...configFlags,"revision","message","sync_hours","manual_daily","cache_seconds","run_retention","hours","reason")&&configFlags.every(k=>typeof b[k]==="boolean")&&Number.isSafeInteger(b.revision)&&b.revision>=0&&valid(b.message,240)&&b.message.trim().length>=5&&valid(b.reason,180)&&b.reason.trim().length>=5&&[6,8,12,24].includes(b.sync_hours)&&[2,4,8,12,24,48].includes(b.manual_daily)&&[15,30,60,120].includes(b.cache_seconds)&&[7,30,90].includes(b.run_retention)&&[6,12,24,48].includes(b.hours);
+  if(op==="stafflookup")return only("email")&&valid(b.email,254)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email);
+  if(op==="revokeSessions")return only("uid","reason")&&isId(b.uid)&&valid(b.reason,200)&&b.reason.trim().length>=5;
   if (op === "configure")
     return (
       only("hours", "feedback", "awards") &&
@@ -262,7 +267,7 @@ module.exports = (db, origin) => {
       if (op !== "check" && claims.aal !== "aal2")
         return res.status(403).json({ error: "MFA required" });
       if (
-        op === "access" &&
+        ["access","saveSite","revokeSessions","configure"].includes(op) &&
         !claims.amr?.some(
           (x) =>
             x.method === "totp" &&
@@ -271,7 +276,7 @@ module.exports = (db, origin) => {
       )
         return res.status(403).json({
           error:
-            "Sign in again to confirm a staff change within five minutes of MFA.",
+            "Sign in again to confirm a sensitive admin change within five minutes of MFA.",
         });
       req.staffId = data.user.id;
       req.sid = claims.session_id;
@@ -283,11 +288,7 @@ module.exports = (db, origin) => {
     async (req, res) => {
       const start = Date.now();
       const { data, error } = await db.rpc(
-        v5.includes(req.params.op)
-          ? "cs_console_v5"
-          : v4.includes(req.params.op)
-            ? "cs_console_v4"
-            : "cs_console_v1",
+        "cs_console_v6",
         {
           actor_id: req.staffId,
           sid: req.sid,
@@ -308,6 +309,7 @@ module.exports = (db, origin) => {
               : req.body,
         },
       );
+      if(error?.code==="40001")return res.status(409).json({error:"Settings changed. Refresh before saving."});
       if (error?.code === "42501")
         return res
           .status(403)
@@ -325,6 +327,7 @@ module.exports = (db, origin) => {
           .status(409)
           .json({ error: "Check schedule or refresh the audience preview." });
       if (error) throw error;
+      if(req.params.op==="saveSite")require("../services/siteControls").invalidate();
       if (req.params.op === "badges") {
         const years = new Set([
           ...annual.map((x) => x.id + "-" + year()),

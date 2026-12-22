@@ -70,7 +70,7 @@ async function processUser(uid) {
           .eq("user_id", uid)
           .maybeSingle(),
       );
-      if (prefs?.platform_notifications !== false)
+      if ((await require("../services/siteControls").controls()).notifications && prefs?.platform_notifications !== false)
         await notices(
           uid,
           data,
@@ -114,6 +114,8 @@ async function tick() {
   if (busy) return;
   busy = true;
   try {
+    const c=await require("../services/siteControls").controls()
+    if(c.maintenance||!c.smart_revision)return
     for (let i = 0; i < 12; i++) {
       const users = await get(db.rpc("sr_claim"));
       if (!users?.length) break;

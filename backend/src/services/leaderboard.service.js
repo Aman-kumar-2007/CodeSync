@@ -1,6 +1,7 @@
 const supabase = require("../config/supabase")
 
-const CACHE_TTL = 30000
+const {controls}=require("./siteControls")
+let cacheRevision=-1
 const PAGE_SIZE = 500
 
 let cache = null
@@ -30,12 +31,14 @@ const fetchLeaderboard = async () => {
 }
 
 const getLeaderboard = async (currentUserId) => {
-    if (!cache || Date.now() - cachedAt >= CACHE_TTL) {
+    const config=await controls()
+    if (!cache || cacheRevision!==config.revision || Date.now() - cachedAt >= config.cache_seconds*1000) {
         if (!pending) {
             pending = fetchLeaderboard()
                 .then(rows => {
                     cache = rows
                     cachedAt = Date.now()
+                    cacheRevision=config.revision
                     return rows
                 })
                 .finally(() => {

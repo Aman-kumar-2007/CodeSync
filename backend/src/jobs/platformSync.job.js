@@ -4,7 +4,7 @@ const {
     guardedSync,
 } = require("../services/syncGuard")
 
-const SYNC_INTERVAL = 6 * 60 * 60 * 1000 // 6 hours
+const {controls}=require("../services/siteControls")
 const USERS_PER_BATCH = 3
 
 let syncRunning = false
@@ -19,10 +19,8 @@ const runPlatformSync = async () => {
     }
 
     syncRunning = true
+    let runId, status="Completed"
 
-    console.log(
-        "[Platform Sync] Background sync started."
-    )
 
     let successful = 0
     let partial = 0
@@ -30,6 +28,11 @@ const runPlatformSync = async () => {
     let skipped = 0
 
     try {
+        const claimed=await supabase.rpc("cs_claim_platform_run")
+        if(claimed.error)throw Error("Scheduler claim unavailable")
+        runId=claimed.data
+        if(!runId)return
+        console.log("[Platform Sync] Background sync started.")
         // Keyset pagination: stable ordering, no PostgREST default row cap truncation.
         const users = new Set()
         let cursor = null
@@ -59,6 +62,8 @@ const runPlatformSync = async () => {
             i < userIds.length;
             i += USERS_PER_BATCH
         ) {
+            const configuration=await controls()
+            if(configuration.maintenance||!configuration.auto_sync){status="Interrupted";break}
             const batch = userIds.slice(
                 i,
                 i + USERS_PER_BATCH
@@ -109,11 +114,16 @@ const runPlatformSync = async () => {
             `Failed: ${failed}, Skipped: ${skipped}`
         )
     } catch (error) {
+        status="Failed"
         console.error(
             "[Platform Sync] Background job failed:",
             error
         )
     } finally {
+        if(runId)try{
+            const saved=await supabase.rpc("cs_finish_platform_run",{p_id:runId,p_status:status,p_successful:successful,p_partial:partial,p_failed:failed,p_skipped:skipped})
+            if(saved.error)throw saved.error
+        }catch{console.warn("[Platform Sync] Job history unavailable")}
         syncRunning = false
     }
 }
@@ -124,20 +134,8 @@ const startPlatformSyncJob = () => {
 
     schedulerStarted = true
 
-    console.log(
-        "[Platform Sync] Scheduler started. Interval: 6 hours."
-    )
-
-    // Run once immediately after backend startup.
-    void runPlatformSync()
-
-    // Continue syncing every 6 hours.
-    setInterval(() => {
-        void runPlatformSync()
-    }, SYNC_INTERVAL)
+    console.log("[Platform Sync] Scheduler started. DB controls the next run.")
+    setInterval(()=>void runPlatformSync(),60000).unref()
 }
 
-module.exports = {
-    startPlatformSyncJob,
-    runPlatformSync,
-}
+module.exports = {startPlatformSyncJob,runPlatformSync}

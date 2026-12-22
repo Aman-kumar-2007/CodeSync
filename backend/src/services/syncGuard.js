@@ -11,7 +11,7 @@ const JOB_TIMEOUT_MS = 90000
 const MANUAL_WAIT_MS = 45000
 
 async function manualSyncStatus(userId) {
-    const { data, error } = await db.rpc("cs_manual_sync_status", { p_user: userId })
+    const { data, error } = await db.rpc("cs_site_sync_status", { p_user: userId })
     if (error || !data || !Number.isInteger(data.remaining)) throw new Error("Sync status unavailable")
     return data
 }
@@ -53,7 +53,7 @@ async function guardedSync(userId, onStart = () => {}, mode = "background") {
     }
     try {
         const { data, error } = await db.rpc(
-            userInitiated ? "cs_begin_user_sync" : "cs_begin_sync",
+            userInitiated ? "cs_site_begin_user_sync" : "cs_begin_sync",
             { p_user: userId, p_lease: lease, ...(userInitiated ? { p_initial: mode === "initial" } : {}) }
         )
         if (error || (userInitiated ? typeof data?.accepted !== "boolean" : typeof data !== "boolean"))
