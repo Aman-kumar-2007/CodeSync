@@ -2,6 +2,14 @@ import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
+  Bell,
+  Megaphone,
+  Award,
+  ListOrdered,
+  Flag,
+  Send,
+  CalendarClock,
+  Eye,
   Users,
   LayoutDashboard,
   Trophy,
@@ -21,7 +29,10 @@ import {
   Menu,
   X,
   GitCompareArrows,
-  UserRoundMinus,
+  Link2,
+  Medal,
+  FileDown,
+  Plus,
   ChartNoAxesCombined,
   ChevronDown,
   CalendarDays,
@@ -57,6 +68,11 @@ async function api(op, args = {}) {
   });
   const result = await r.json();
   if (!r.ok) throw Error(result.error || "Request failed");
+  if (
+    ["students", "overview", "compare", "export"].includes(op) &&
+    result.data?.scope !== "auth-v3"
+  )
+    throw Error("Apply the console_students SQL migration and refresh.");
   return result.data;
 }
 const brand = (
@@ -208,8 +224,7 @@ function App() {
   );
 }
 const metrics = ["active_days", "dev_days", "cp_days", "dsa_days"];
-function exportRows(rows) {
-  const keys = ["username", "id", "last_day", ...metrics];
+function exportRows(rows, keys, file) {
   const safe = (v) => {
     let s = String(v ?? "");
     if (/^[\s]*[=+@-]/.test(s)) s = "'" + s;
@@ -228,7 +243,7 @@ function exportRows(rows) {
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = "codesync-students.csv";
+  a.download = file;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -237,17 +252,33 @@ const pages = {
   analytics: ["Analytics", ChartNoAxesCombined],
   students: ["All students", Users],
   compare: ["Compare students", GitCompareArrows],
-  inactive: ["Inactive students", UserRoundMinus],
+  talent: ["Talent discovery", Medal],
+  platforms: ["Connected platforms", Link2],
+  sync: ["Sync monitor", RefreshCw],
+  reports: ["Export reports", FileDown],
   contests: ["Contest analysis", Trophy],
+  leaderboard: ["Leaderboard", ListOrdered],
+  badges: ["Achievements", Award],
+  notifications: ["Notifications", Bell],
+  announcements: ["Announcements", Megaphone],
   staff: ["Staff access", ShieldCheck],
   audit: ["Audit logs", History],
 };
 const groups = [
   ["Overview", ["overview", "analytics"]],
-  ["Student insights", ["students", "compare", "inactive", "contests"]],
+  ["Student insights", ["students", "compare", "talent", "contests"]],
+  ["Operations", ["platforms", "sync", "leaderboard", "badges", "reports"]],
+  ["Communication", ["notifications", "announcements"]],
   ["Administration", ["staff", "audit"]],
 ];
-const shades = ["#625ce9", "#107fcb", "#07886e", "#ac4ec3"];
+const shades = [
+  "#6366f1",
+  "#3b82f6",
+  "#06b6d4",
+  "#22c55e",
+  "#f97316",
+  "#ec4899",
+];
 const num = (n) => Number(n).toLocaleString("en-IN");
 const date = (d) =>
   d
@@ -256,7 +287,7 @@ const date = (d) =>
         month: "short",
       })
     : "—";
-const label = (r) => r.username || r.id.slice(0, 8);
+const label = (r) => r.username || "Unnamed · " + r.id.slice(0, 6);
 function Person({ r }) {
   return (
     <div className="person">
@@ -293,6 +324,8 @@ function Modal({ title, close, children }) {
   );
 }
 function Console({ me, logout }) {
+  const [provider, platform] = useState("all"),
+    [aud, setAud] = useState(null);
   const [tab, go] = useState("overview"),
     [page, to] = useState(1),
     [days, period] = useState(30),
@@ -312,19 +345,36 @@ function Console({ me, logout }) {
       shades.includes(localStorage.csColor) ? localStorage.csColor : shades[0],
     );
   const superuser = me.role === "SUPER_ADMIN",
-    allowed = groups.slice(0, superuser ? 3 : 2),
-    directory = ["students", "inactive", "compare"].includes(tab),
+    allowed = groups.slice(0, superuser ? 5 : me.role === "ADMIN" ? 4 : 2),
+    directory = tab === "students",
+    links = ["sync", "platforms"].includes(tab),
     dashboard = ["overview", "analytics"].includes(tab);
   const args = {
       days,
       page,
       search,
-      filter: tab === "inactive" ? "inactive" : filter,
+      filter,
+      ...(links ? { provider } : {}),
     },
-    key = JSON.stringify([tab, args, tick]);
+    key = JSON.stringify([tab, args, tick, tab === "compare" ? picked : null]);
   const d = data?.key === key ? data.value : null;
   const close = () => show("");
+  useEffect(() => {
+    function refresh() {
+      if (document.visibilityState === "visible") {
+        set(null);
+        show("");
+        reload((t) => t + 1);
+      }
+    }
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, []);
   function nav(k, s = "", f = "all") {
+    set(null);
+    window.scrollTo(0, 0);
+    platform("all");
+    setAud(null);
     go(k);
     to(1);
     query(s);
@@ -354,15 +404,37 @@ function Console({ me, logout }) {
     const timer = setTimeout(
       async () => {
         try {
-          const value = dashboard
-            ? await Promise.all([
-                api("overview", args),
-                api("students", { ...args, filter: "active" }),
-              ]).then(([info, list]) => ({
-                ...info,
-                top: list.rows.slice(0, 5),
-              }))
-            : await api(directory ? "students" : tab, args);
+          let value;
+          if (tab === "overview") {
+            const [info, list] = await Promise.all([
+              api("overview", args),
+              api("students", { ...args, filter: "active" }),
+            ]);
+            value = { ...info, top: list.rows.slice(0, 5) };
+          } else if (tab === "compare") {
+            const [options, result] = await Promise.all([
+              api("students", args),
+              picked.length
+                ? api("compare", { ids: picked, days })
+                : { rows: [] },
+            ]);
+            value = {
+              ...options,
+              chosen: picked
+                .map((id) => result.rows.find((r) => r.id === id))
+                .filter(Boolean),
+            };
+            if (active && value.chosen.length !== picked.length)
+              pick(value.chosen.map((r) => r.id));
+          } else
+            value = await api(
+              tab === "analytics"
+                ? "overview"
+                : tab === "reports"
+                  ? "students"
+                  : tab,
+              args,
+            );
           if (active) set({ key, value });
         } catch (x) {
           if (active) err(x.message);
@@ -397,7 +469,14 @@ function Console({ me, logout }) {
         reload(tick + 1);
       });
   }
-  const more = directory ? page * 25 < d?.total : d?.length === 25;
+  const more =
+    directory ||
+    links ||
+    tab === "leaderboard" ||
+    tab === "reports" ||
+    tab === "compare"
+      ? page * 25 < d?.total
+      : d?.length === 25;
   const title = pages[tab][0];
   const range = (
     <label className="range">
@@ -407,7 +486,7 @@ function Console({ me, logout }) {
         value={days}
         onChange={(e) => {
           period(+e.target.value);
-          pick([]);
+
           to(1);
         }}
       >
@@ -494,11 +573,24 @@ function Console({ me, logout }) {
             <Menu />
           </button>
           <div className="crumb">
-            <small>
-              CodeSync　/　<b>{title}</b>
-            </small>
-            <h2>{tab === "overview" ? "Overview" : title}</h2>
+            <h2>{title}</h2>
           </div>
+          {[
+            "overview",
+            "analytics",
+            "students",
+            "talent",
+            "compare",
+            "reports",
+            "contests",
+          ].includes(tab) && range}
+          <button
+            title="Refresh data"
+            disabled={busy}
+            onClick={() => reload((t) => t + 1)}
+          >
+            <RefreshCw />
+          </button>
           <button className="search" aria-label="Search" onClick={find}>
             <Search />
             <span>Search students or pages</span>
@@ -521,60 +613,25 @@ function Console({ me, logout }) {
           </button>
         </header>
         <article>
-          <div className={"intro row " + (tab === "overview" ? "hero" : "")}>
-            <div>
-              <h1>
-                {tab === "overview"
-                  ? "Good " +
-                    (new Date().getHours() < 12
-                      ? "morning"
-                      : new Date().getHours() < 17
-                        ? "afternoon"
-                        : "evening") +
-                    ", " +
-                    me.name.split(" ")[0] +
-                    "."
-                  : title}
-              </h1>
-              <p>
-                {
-                  {
-                    overview: "Here’s how your coding community is doing.",
-                    analytics:
-                      "Explore participation and daily activity across CodeSync.",
-                    students: "Search profiles and compare coding activity.",
-                    compare:
-                      "Select up to four students. Day counts can overlap across tracks.",
-                    inactive:
-                      "Students with earlier activity and no recorded activity in this period.",
-                    contests:
-                      "Only contests with saved participation records appear here.",
-                    staff: "Manage access for verified staff accounts.",
-                    audit: "Review console activity and access changes.",
-                  }[tab]
-                }
-              </p>
-            </div>
-            <div className="actions">
-              {!["staff", "audit"].includes(tab) && range}
-              <button
-                title="Refresh data"
-                onClick={() => {
-                  pick([]);
-                  reload(tick + 1);
-                }}
-              >
-                <RefreshCw />
-              </button>
-            </div>
-          </div>
-          {directory && (
+          {(directory ||
+            links ||
+            tab === "leaderboard" ||
+            tab === "compare" ||
+            tab === "reports") && (
             <div className="tools">
               <label className="field">
                 <Search />
                 <input
                   aria-label="Search students"
-                  placeholder="Find by username or user ID"
+                  placeholder={
+                    tab === "leaderboard"
+                      ? "Search username"
+                      : links
+                        ? "Find by student or handle"
+                        : tab === "compare"
+                          ? "Search for a student to add"
+                          : "Find by username or user ID"
+                  }
                   maxLength={80}
                   value={search}
                   onChange={(e) => {
@@ -583,7 +640,37 @@ function Console({ me, logout }) {
                   }}
                 />
               </label>
-              {tab !== "inactive" && (
+              {links && (
+                <select
+                  aria-label="Platform"
+                  value={provider}
+                  onChange={(e) => {
+                    platform(e.target.value);
+                    to(1);
+                  }}
+                >
+                  <option value="all">All platforms</option>
+                  {Object.entries(providers).map(([k, name]) => (
+                    <option key={k} value={k}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {tab === "leaderboard" && (
+                <select
+                  aria-label="Review status"
+                  value={filter}
+                  onChange={(e) => {
+                    change(e.target.value);
+                    to(1);
+                  }}
+                >
+                  <option value="all">All ranks</option>
+                  <option value="flagged">Flagged for review</option>
+                </select>
+              )}
+              {(directory || tab === "reports") && (
                 <select
                   aria-label="Activity"
                   value={filter}
@@ -598,17 +685,10 @@ function Console({ me, logout }) {
                   <option value="unknown">No history</option>
                 </select>
               )}
-              {me.role !== "MODERATOR" && (
-                <button
-                  disabled={!d?.rows.length || busy}
-                  onClick={() =>
-                    run(async () =>
-                      exportRows((await api("export", args)).rows),
-                    )
-                  }
-                >
-                  <Download />
-                  Export page
+              {directory && me.role !== "MODERATOR" && (
+                <button onClick={() => nav("reports", search, filter)}>
+                  <FileDown />
+                  Reports
                 </button>
               )}
             </div>
@@ -619,50 +699,63 @@ function Console({ me, logout }) {
               Loading {title.toLowerCase()}…
             </div>
           )}
-          {d && dashboard && (
-            <Overview
-              d={d}
-              nav={nav}
-              detail={show}
-              analytics={tab === "analytics"}
-              days={days}
-            />
+          {d && tab === "overview" && (
+            <Overview d={d} nav={nav} detail={show} days={days} />
           )}
-          {directory && picked.length > 0 && (
-            <section className="panel stack">
-              <div className="row">
-                <h2>Comparison · {picked.length}/4</h2>
-                <button onClick={() => pick([])}>Clear</button>
-              </div>
-              <div className="compare">
-                {picked.map((r) => (
-                  <div key={r.id}>
-                    <div className="row">
-                      <Person r={r} />
-                      <button
-                        title="Remove"
-                        onClick={() =>
-                          pick(picked.filter((x) => x.id !== r.id))
-                        }
-                      >
-                        <X />
-                      </button>
-                    </div>
-                    <Bars r={r} days={days} />
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          {d && tab === "analytics" && <Insights d={d} />}
           {d && directory && (
-            <Roster
-              rows={d.rows}
-              total={d.total}
-              detail={show}
-              picked={picked}
-              pick={pick}
+            <Roster rows={d.rows} total={d.total} detail={show} days={days} />
+          )}
+          {d && tab === "compare" && (
+            <Compare d={d} picked={picked} pick={pick} days={days} />
+          )}
+          {d && tab === "talent" && (
+            <Talent
+              d={d}
               days={days}
+              nav={nav}
+              compare={(ids) => {
+                pick(ids);
+                nav("compare");
+              }}
             />
+          )}
+          {d && tab === "leaderboard" && (
+            <Ranks
+              d={d}
+              busy={busy}
+              update={(fn) =>
+                run(async () => {
+                  await fn();
+                  reload((t) => t + 1);
+                })
+              }
+            />
+          )}
+          {d && tab === "badges" && (
+            <Badges
+              d={d}
+              message={(badge) => {
+                nav("notifications");
+                setAud(badge);
+              }}
+            />
+          )}
+          {["notifications", "announcements"].includes(tab) && (
+            <Communicate
+              key={tab}
+              d={d}
+              banner={tab === "announcements"}
+              initial={aud}
+              refresh={() => {
+                to(1);
+                reload((t) => t + 1);
+              }}
+            />
+          )}
+          {d && links && <Links d={d} monitor={tab === "sync"} />}
+          {d && tab === "reports" && (
+            <Reports d={d} args={args} busy={busy} run={run} />
           )}
           {d && tab === "contests" && (
             <Table
@@ -737,19 +830,22 @@ function Console({ me, logout }) {
               ])}
             />
           )}
-          {d && !dashboard && tab !== "staff" && (
-            <footer className="actions">
-              <button disabled={page === 1} onClick={() => to(page - 1)}>
-                <ChevronLeft />
-                Previous
-              </button>
-              Page {page}
-              <button disabled={!more} onClick={() => to(page + 1)}>
-                Next
-                <ChevronRight />
-              </button>
-            </footer>
-          )}
+          {d &&
+            !dashboard &&
+            !["staff", "talent", "badges"].includes(tab) &&
+            (more || page > 1) && (
+              <footer className="actions">
+                <button disabled={page === 1} onClick={() => to(page - 1)}>
+                  <ChevronLeft />
+                  Previous
+                </button>
+                Page {page}
+                <button disabled={!more} onClick={() => to(page + 1)}>
+                  Next
+                  <ChevronRight />
+                </button>
+              </footer>
+            )}
         </article>
       </main>
       {modal === "search" && (
@@ -794,7 +890,9 @@ function Console({ me, logout }) {
             {shades.map((s, i) => (
               <button
                 key={s}
-                aria-label={["Indigo", "Blue", "Green", "Purple"][i]}
+                aria-label={
+                  ["Indigo", "Blue", "Cyan", "Green", "Orange", "Pink"][i]
+                }
                 style={{ background: s, color: "white", width: 44 }}
                 onClick={() => {
                   color(s);
@@ -819,8 +917,14 @@ function Console({ me, logout }) {
             Development uses GitHub, CP uses Codeforces and DSA uses LeetCode or
             GFG. These are activity signals, not skill ratings.
           </p>
-          <button className="primary" onClick={() => nav("compare", modal.id)}>
-            Find in comparison
+          <button
+            className="primary"
+            onClick={() => {
+              pick([...new Set([modal.id, ...picked])].slice(0, 4));
+              nav("compare");
+            }}
+          >
+            Add to comparison
             <ArrowRight />
           </button>
         </Modal>
@@ -867,7 +971,7 @@ function Table({ headers, rows }) {
     </div>
   );
 }
-function Roster({ rows, total, detail, picked, pick, nav, days }) {
+function Roster({ rows, total, detail, nav, days }) {
   return (
     <section className="panel roster">
       <div className="row">
@@ -881,7 +985,7 @@ function Roster({ rows, total, detail, picked, pick, nav, days }) {
       </div>
       <Table
         headers={[
-          ...(!nav ? ["Select"] : []),
+          ...(!nav ? ["Joined"] : []),
           "Student",
           "Active days",
           "Dev",
@@ -891,8 +995,7 @@ function Roster({ rows, total, detail, picked, pick, nav, days }) {
           "Last recorded",
         ]}
         rows={rows.map((r) => {
-          const on = picked?.some((x) => x.id === r.id),
-            vals = metrics.slice(1).map((k) => r[k]),
+          const vals = metrics.slice(1).map((k) => r[k]),
             max = Math.max(...vals),
             focus =
               max === 0
@@ -901,23 +1004,7 @@ function Roster({ rows, total, detail, picked, pick, nav, days }) {
                   ? "Mixed"
                   : tracks[vals.indexOf(max)];
           return [
-            ...(nav
-              ? []
-              : [
-                  <input
-                    type="checkbox"
-                    aria-label={"Compare " + label(r)}
-                    checked={on}
-                    disabled={!on && picked.length >= 4}
-                    onChange={() =>
-                      pick(
-                        on
-                          ? picked.filter((x) => x.id !== r.id)
-                          : [...picked, r],
-                      )
-                    }
-                  />,
-                ]),
+            ...(nav ? [] : [r.created_at?.slice(0, 10) || "—"]),
             <button className="plain" onClick={() => detail(r)}>
               <Person r={r} />
             </button>,
@@ -1074,9 +1161,9 @@ function Growth({ n, prev, caption }) {
     </small>
   );
 }
-function Overview({ d, nav, detail, analytics, days }) {
+function Overview({ d, nav, detail, days }) {
   const rate = d.users ? Math.min(100, (100 * d.active) / d.users) : 0;
-  const trend = d.trend.map((r) => r.count);
+
   return (
     <>
       <div className="stats">
@@ -1153,26 +1240,6 @@ function Overview({ d, nav, detail, analytics, days }) {
           </div>
         </section>
       </div>
-      {analytics && (
-        <div className="panel row">
-          <div>
-            <p>Peak daily participation</p>
-            <h2>{num(Math.max(...trend))} coders</h2>
-          </div>
-          <div>
-            <p>Daily average</p>
-            <h2>
-              {(trend.reduce((a, b) => a + b, 0) / days).toFixed(1)} coders
-            </h2>
-          </div>
-          <div>
-            <p>Days with activity</p>
-            <h2>
-              {trend.filter(Boolean).length} / {days}
-            </h2>
-          </div>
-        </div>
-      )}
       {d.platforms && (
         <section className="stack">
           <div className="row">
@@ -1205,3 +1272,952 @@ function Overview({ d, nav, detail, analytics, days }) {
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
+
+function Insights({ d }) {
+  const [metric, choose] = useState("active");
+  const values =
+    metric === "active" ? d.trend.map((r) => r.count) : d.registrations;
+  const peak = Math.max(...values),
+    sum = values.reduce((a, b) => a + b, 0);
+  const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const first = (new Date(d.trend[0].date + "T12:00:00").getDay() + 6) % 7;
+  const week = names.map((day, i) => {
+    const v = values.filter((_, j) => (j + first) % 7 === i);
+    return v.reduce((a, b) => a + b, 0) / v.length;
+  });
+  return (
+    <>
+      <section className="panel stack">
+        <div className="row">
+          <h2>Daily activity calendar</h2>
+          <div className="switch">
+            {["active", "new"].map((k, i) => (
+              <button
+                key={k}
+                aria-pressed={metric === k}
+                onClick={() => choose(k)}
+              >
+                {i ? "Registrations" : "Active coders"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="insight">
+          <div className="calendar">
+            {names.map((n) => (
+              <small key={n}>{n}</small>
+            ))}
+            {Array.from({ length: first }, (_, i) => (
+              <span key={i} />
+            ))}
+            {values.map((n, i) => (
+              <div
+                key={d.trend[i].date}
+                title={date(d.trend[i].date) + " · " + n}
+                style={{
+                  background:
+                    "color-mix(in srgb,var(--brand) " +
+                    (n ? 10 + (40 * n) / peak : 0) +
+                    "%,var(--bg))",
+                }}
+              >
+                <small>{date(d.trend[i].date)}</small>
+                <b>{n}</b>
+              </div>
+            ))}
+          </div>
+          <div className="stack">
+            <h2>Weekday averages</h2>
+            {names.map((n, i) => (
+              <div className="meter" key={n}>
+                {n}
+                <progress max={Math.max(...week, 1)} value={week[i]} />
+                <b>{week[i].toFixed(1)}</b>
+              </div>
+            ))}
+            <p>
+              Daily average <b>{(sum / values.length).toFixed(1)}</b> · Peak{" "}
+              <b>{peak}</b>
+            </p>
+          </div>
+        </div>
+      </section>
+      <section className="panel stack">
+        <h2>Period comparison</h2>
+        <p>
+          Current {values.length} days including today, compared with the
+          preceding {values.length} days. Dates follow India time.
+        </p>
+        <Table
+          headers={["Metric", "Previous", "Current", "Change"]}
+          rows={[
+            ["Unique active coders", d.previousActive, d.active],
+            ["Registrations", d.previousNew, d.newUsers],
+            ["Contests entered", d.previousContests, d.contests],
+          ].map(([k, a, b]) => [
+            k,
+            a,
+            b,
+            <b className={b > a ? "pos" : b < a ? "neg" : ""}>
+              {b > a ? "+" : ""}
+              {b - a}
+            </b>,
+          ])}
+        />
+      </section>
+    </>
+  );
+}
+function Compare({ d, pick, picked, days }) {
+  const list = d.chosen;
+  return (
+    <>
+      <section className="panel stack">
+        <div className="row">
+          <h2>Choose students · {list.length}/4</h2>
+          <button disabled={!list.length} onClick={() => pick([])}>
+            Clear selection
+          </button>
+        </div>
+        <div className="choices">
+          {d.rows.map((r) => {
+            const on = picked.includes(r.id);
+            return (
+              <button
+                key={r.id}
+                aria-pressed={on}
+                disabled={!on && list.length >= 4}
+                onClick={() =>
+                  pick(
+                    on ? picked.filter((i) => i !== r.id) : [...picked, r.id],
+                  )
+                }
+              >
+                <Person r={r} />
+                {on ? <Check /> : <Plus />}
+              </button>
+            );
+          })}
+          {!d.rows.length && <p>No matches</p>}
+        </div>
+      </section>
+      {list.length > 0 && (
+        <div className="compare">
+          {list.map((r, i) => (
+            <div key={r.id} className="panel stack">
+              <div className="row">
+                <Person r={r} />
+                <button
+                  title="Remove"
+                  onClick={() => pick(picked.filter((id) => id !== r.id))}
+                >
+                  <X />
+                </button>
+              </div>
+              <div className="score">
+                {r.active_days}
+                <small> / {days} days active</small>
+              </div>
+              <Bars r={r} days={days} />
+              <p>Last activity · {r.last_day || "No history"}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {list.length >= 2 ? (
+        <section className="panel stack">
+          <h2>Side by side</h2>
+          <Table
+            headers={["Active days", ...list.map(label)]}
+            rows={metrics.map((m, i) => [
+              ["Overall", ...tracks][i],
+              ...list.map((r) => (
+                <b
+                  className={
+                    r[m] && r[m] === Math.max(...list.map((a) => a[m]))
+                      ? "leader"
+                      : ""
+                  }
+                >
+                  {r[m]}
+                </b>
+              )),
+            ])}
+          />
+          <p>
+            Development uses GitHub, CP uses Codeforces, DSA uses LeetCode and
+            GFG. Highlighted values show the most recorded days.
+          </p>
+        </section>
+      ) : (
+        <div className="empty">
+          <GitCompareArrows />
+          <h2>
+            Select {list.length ? "one more student" : "at least two students"}
+          </h2>
+          <p>
+            Compare consistency and coding tracks over the same {days} days.
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
+function Links({ d, monitor }) {
+  if (!monitor)
+    return (
+      <section className="panel stack">
+        <div className="row">
+          <h2>{d.total} linked accounts</h2>
+          <span className="tag t2">{d.verified} verified</span>
+        </div>
+        <Table
+          headers={["Student", "Platform", "Handle", "Verification"]}
+          rows={d.rows.map((r) => [
+            r.username || "Unnamed",
+            <span className="provider">
+              {providers[r.provider] || r.provider}
+            </span>,
+            r.handle,
+            <span className={"tag " + (r.status === "VERIFIED" ? "t2" : "t3")}>
+              {r.status}
+            </span>,
+          ])}
+        />
+      </section>
+    );
+  return (
+    <>
+      <div className="boards">
+        {[
+          ["Within 12h", d.total - d.late - d.never],
+          ["Over 12h", d.late],
+          ["Never synced", d.never],
+        ].map(([k, n]) => (
+          <section className="panel" key={k}>
+            <p>{k}</p>
+            <div className="score">{n}</div>
+          </section>
+        ))}
+      </div>
+      <div className="panel stack">
+        <h2>Last recorded sync</h2>
+        <p>
+          Based on account timestamps. A delayed sync does not confirm a failed
+          job.
+        </p>
+        {d.rows.map((r) => (
+          <div key={r.id} className="row syncrow">
+            <div>
+              <b>{r.handle}</b>
+              <p>
+                {r.provider} · {r.username || "Unnamed"}
+              </p>
+            </div>
+            <small>
+              {r.last_synced_at
+                ? new Date(r.last_synced_at).toLocaleString()
+                : "No timestamp"}
+            </small>
+            <span
+              className={"tag " + (r.freshness === "Within 12h" ? "t2" : "t3")}
+            >
+              {r.freshness}
+            </span>
+          </div>
+        ))}
+        {!d.rows.length && <p>No verified connections found.</p>}
+      </div>
+    </>
+  );
+}
+function Reports({ d, args, busy, run }) {
+  const options = ["username", "id", "created_at", "last_day", ...metrics];
+  const [keys, fields] = useState(options.filter((k) => k !== "id"));
+  return (
+    <>
+      <div className="insight">
+        <section className="panel stack">
+          <h2>Report columns</h2>
+          {options.map((k) => (
+            <label key={k} className="actions">
+              <input
+                type="checkbox"
+                checked={keys.includes(k)}
+                onChange={() =>
+                  fields(
+                    keys.includes(k)
+                      ? keys.filter((a) => a !== k)
+                      : [...keys, k],
+                  )
+                }
+              />
+              {k.replaceAll("_", " ")}
+            </label>
+          ))}
+        </section>
+        <div className="stack">
+          <section className="panel stack">
+            <h2>Student activity report</h2>
+            <div className="score">
+              {num(d.total)} <small>matching students</small>
+            </div>
+            <p>
+              Page {args.page} of {Math.max(1, Math.ceil(d.total / 25))} ·{" "}
+              {d.rows.length} rows · Last {args.days} days
+            </p>
+            <button
+              className="primary"
+              disabled={!keys.length || busy || !d.rows.length}
+              onClick={() =>
+                run(async () =>
+                  exportRows(
+                    (await api("export", args)).rows,
+                    keys,
+                    "CodeSync-" +
+                      args.filter +
+                      "-" +
+                      args.days +
+                      "d-page" +
+                      args.page +
+                      ".csv",
+                  ),
+                )
+              }
+            >
+              <Download />
+              Download current page
+            </button>
+            <small>Each export is logged. Up to 25 students per file.</small>
+          </section>
+        </div>
+      </div>
+      {!!keys.length && (
+        <section className="panel stack">
+          <h2>Preview · first five rows</h2>
+          <Table
+            headers={keys}
+            rows={d.rows.slice(0, 5).map((r) => keys.map((k) => r[k]))}
+          />
+        </section>
+      )}
+    </>
+  );
+}
+
+const providers = {
+  LEETCODE: "LeetCode",
+  CODEFORCES: "Codeforces",
+  GFG: "GeeksforGeeks",
+  GITHUB: "GitHub",
+};
+const trackData = [
+  ["Consistency", Activity, "All platforms"],
+  ["Development", GitBranch, "GitHub"],
+  ["DSA", CodeXml, "LeetCode + GFG"],
+  ["CP", Trophy, "Codeforces"],
+];
+function Talent({ d, days, nav, compare }) {
+  const [track, select] = useState("Consistency"),
+    [focus, setFocus] = useState(null);
+  const list = d.filter((r) => r.track === track);
+  const best = list.find((r) => r.id === focus) || list[0];
+  const today = new Date(
+    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+  );
+  const calendar = Array.from({ length: days }, (_, i) =>
+    new Date(
+      Date.UTC(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() + i - days + 1,
+      ),
+    )
+      .toISOString()
+      .slice(0, 10),
+  );
+  const index = trackData.findIndex((t) => t[0] === track);
+  return (
+    <>
+      <div className="tracks">
+        {trackData.map(([k, I, sub], i) => {
+          const ranked = d.filter((r) => r.track === k);
+          return (
+            <button
+              className={"panel track t" + i}
+              aria-pressed={track === k}
+              key={k}
+              onClick={() => {
+                select(k);
+                setFocus(null);
+              }}
+            >
+              <div className="row">
+                <i>
+                  <I />
+                </i>
+                {k}
+              </div>
+              <small>{sub}</small>
+              <div className="tracknum">
+                {ranked[0] ? ranked[0].n : "—"}{" "}
+                <small>
+                  {ranked.length ? "top active days" : "No activity"}
+                </small>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {best ? (
+        <div className="spot">
+          <section className="panel stack">
+            <div className="row">
+              <h2>{track} · Top 10</h2>
+              <small>Ranked by active days</small>
+            </div>
+            {list.map((r) => (
+              <button
+                key={r.id}
+                aria-pressed={best.id === r.id}
+                className="talrow"
+                onClick={() => setFocus(r.id)}
+              >
+                <b>#{r.pos}</b>
+                <Person r={r} />
+                <progress value={r.n} max={days} />
+                <b>
+                  {r.n}/{days}d
+                </b>
+                <ChevronRight />
+              </button>
+            ))}
+            {list.length > 1 && (
+              <button
+                onClick={() =>
+                  compare(
+                    [...new Set([best.id, ...list.map((r) => r.id)])].slice(
+                      0,
+                      4,
+                    ),
+                  )
+                }
+              >
+                <GitCompareArrows />
+                Compare with top students
+              </button>
+            )}
+          </section>
+          <section className="panel stack profile4">
+            <div className="row">
+              <Person r={best} />
+              <span className="tag t0">
+                #{best.pos} · {track}
+              </span>
+            </div>
+            <div>
+              <strong className="score">
+                {Math.round((best.n * 100) / days)}%
+              </strong>
+              <p>
+                {best.n} of {days} days · {trackData[index][2]}
+              </p>
+            </div>
+            <Bars r={best} days={days} />
+            <div className="row">
+              <b>Across all platforms</b>
+              <small>
+                {best.active_days - best.prev > 0 ? "+" : ""}
+                {best.active_days - best.prev} days vs prior period
+              </small>
+            </div>
+            <div className="daystrip">
+              {calendar.map((date) => (
+                <span
+                  key={date}
+                  title={
+                    date +
+                    (best.dates.includes(date) ? " · Active" : " · No activity")
+                  }
+                  className={best.dates.includes(date) ? "filled" : ""}
+                />
+              ))}
+            </div>
+            <small>
+              {best.active_days} active days · Last recorded {best.last_day}
+            </small>
+            <button
+              className="primary"
+              onClick={() => nav("students", best.id)}
+            >
+              View student
+              <ArrowUpRight />
+            </button>
+          </section>
+        </div>
+      ) : (
+        <div className="empty">
+          <Activity />
+          <h2>
+            No {track} activity in the last {days} days
+          </h2>
+          <p>Change the date range or select another track.</p>
+        </div>
+      )}
+    </>
+  );
+}
+function Ranks({ d, update, busy }) {
+  const [item, show] = useState(null);
+  return (
+    <>
+      <section className="panel stack">
+        <div className="row">
+          <h2>CodeSync rankings</h2>
+          <small>{d.total} matching students · Global ranks preserved</small>
+        </div>
+        <Table
+          headers={["Rank", "Student", "Score", "Solved", "Review"]}
+          rows={d.rows.map((r) => [
+            <b>#{r.rank}</b>,
+            <Person r={r} />,
+            num(r.score),
+            num(r.solved),
+            <button
+              onClick={() => show(r)}
+              className={r.flagged ? "flagged" : ""}
+            >
+              <Flag />
+              {r.flagged ? "Flagged" : "Review"}
+            </button>,
+          ])}
+        />
+      </section>
+      {item && (
+        <Modal
+          title={"Rank #" + item.rank + " · " + label(item)}
+          close={() => show(null)}
+        >
+          <p>Review flags are private and do not change the public score.</p>
+          {item.reason && <p>Last note · {item.reason}</p>}
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const reason = e.target.reason.value.trim();
+              if (reason)
+                update(async () => {
+                  await api("review", {
+                    uid: item.id,
+                    reason,
+                    flagged: !item.flagged,
+                  });
+                  show(null);
+                });
+            }}
+          >
+            <input
+              required
+              maxLength={180}
+              name="reason"
+              placeholder="Reason for review or resolution"
+            />
+            <button disabled={busy} className="primary">
+              {item.flagged ? "Resolve review" : "Flag for review"}
+            </button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+function Badges({ d, message }) {
+  const [group, setGroup] = useState("All"),
+    [badge, setBadge] = useState(null),
+    [holders, load] = useState(null),
+    [error, err] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (badge)
+      api("holders", { key: badge.id })
+        .then((r) => active && load(r))
+        .catch((x) => active && err(x.message));
+    return () => {
+      active = false;
+    };
+  }, [badge]);
+  return (
+    <>
+      <div className="row">
+        <div className="switch">
+          {["All", ...new Set(d.catalog.map((b) => b.group))].map((g) => (
+            <button
+              key={g}
+              aria-pressed={group === g}
+              onClick={() => setGroup(g)}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="badgegrid">
+        {d.catalog
+          .filter((b) => group === "All" || b.group === group)
+          .map((b) => {
+            const total = d.counts.find((c) => c.badge === b.id)?.holders || 0;
+            return (
+              <button
+                className="panel badgecard"
+                key={b.id}
+                onClick={() => {
+                  load(null);
+                  err("");
+                  setBadge(b);
+                }}
+              >
+                <div className="row">
+                  <Award />
+                  <small>{b.rarity}</small>
+                </div>
+                <h2>{b.name}</h2>
+                <p>{b.description}</p>
+                <div className="row">
+                  <b>{total} recipients</b>
+                  <ChevronRight />
+                </div>
+              </button>
+            );
+          })}
+      </div>
+      {badge && (
+        <Modal title={badge.name} close={() => setBadge(null)}>
+          <p>{badge.description}</p>
+          <b>Latest recipients · up to 25</b>
+          {error ||
+            (!holders
+              ? "Loading…"
+              : holders.length
+                ? holders.map((r, i) => (
+                    <div key={i} className="row">
+                      <b>{r.username || "Unnamed"}</b>
+                      <small>
+                        {new Date(r.recorded_at).toLocaleDateString()}
+                      </small>
+                    </div>
+                  ))
+                : "Nobody has earned this badge yet.")}
+          <button disabled={!holders?.length} onClick={() => message(badge)}>
+            <Bell />
+            Message all recipients
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}
+function StudentPicker({ choose }) {
+  const [q, setQ] = useState(""),
+    [list, setList] = useState([]),
+    [error, err] = useState("");
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(
+      () =>
+        api("students", { search: q, page: 1, days: 30, filter: "all" })
+          .then((d) => active && setList(d.rows))
+          .catch((x) => active && err(x.message)),
+      250,
+    );
+    return () => {
+      clearTimeout(timer);
+      active = false;
+    };
+  }, [q]);
+  return (
+    <>
+      <input
+        aria-label="Find recipient"
+        placeholder="Find recipient by username"
+        maxLength={80}
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          choose("");
+          setList([]);
+          err("");
+        }}
+      />
+      {error || (
+        <select
+          aria-label="Choose student"
+          required
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option value="">Choose student</option>
+          {list.map((r) => (
+            <option key={r.id} value={r.id}>
+              {label(r)} · {r.id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
+}
+function Communicate({ d, banner, initial, refresh }) {
+  const [audience, setA] = useState(initial ? "badge" : "all"),
+    [key, choose] = useState(initial?.id || ""),
+    [heading, title] = useState(""),
+    [body, write] = useState(""),
+    [starts, start] = useState(""),
+    [ends, end] = useState(""),
+    [busy, lock] = useState(false),
+    [error, err] = useState(""),
+    [result, done] = useState(""),
+    [pending, preview] = useState(null);
+  const campaign = React.useRef(null);
+  async function perform(fn) {
+    if (busy) return;
+    lock(true);
+    err("");
+    done("");
+    try {
+      await fn();
+    } catch (e) {
+      err(e.message);
+    } finally {
+      lock(false);
+    }
+  }
+  function check(e) {
+    e.preventDefault();
+    perform(async () => {
+      const payload = {
+        audience,
+        key,
+        title: heading.trim(),
+        body: body.trim(),
+      };
+      if (!payload.title || !payload.body)
+        throw Error("Enter a title and message.");
+      if (banner) {
+        payload.starts = starts ? new Date(starts).toISOString() : null;
+        payload.ends = new Date(ends).toISOString();
+        if (
+          Date.parse(payload.ends) <=
+          Math.max(Date.now(), Date.parse(payload.starts) || 0)
+        )
+          throw Error("Choose an expiry after the start time and now.");
+      }
+      const { count } = await api("preview", { audience, key });
+      if (!count && !banner) throw Error("No matching recipients.");
+      const signature = JSON.stringify(payload);
+      if (campaign.current?.signature !== signature)
+        campaign.current = { signature, id: crypto.randomUUID() };
+      preview({ ...payload, id: campaign.current.id, count });
+    });
+  }
+  function submit() {
+    perform(async () => {
+      const { count, ...args } = pending;
+      const response = await api(
+        banner ? "publish" : "notify",
+        banner ? args : { ...args, expected: count },
+      );
+      done(
+        response.duplicate
+          ? "Already submitted. Check history."
+          : banner
+            ? "Announcement saved."
+            : "Sent to " + response.count + " students.",
+      );
+      preview(null);
+      campaign.current = null;
+      title("");
+      write("");
+      start("");
+      end("");
+      refresh();
+    });
+  }
+  return (
+    <>
+      <div className="compose">
+        <form className="panel stack" onSubmit={check}>
+          <h2>{banner ? "Create banner" : "Compose notification"}</h2>
+          <label>
+            Audience
+            <select
+              value={audience}
+              onChange={(e) => {
+                setA(e.target.value);
+                choose("");
+              }}
+            >
+              <option value="all">All students</option>
+              <option value="student">One student</option>
+              <option value="platform">Verified platform users</option>
+              {initial && (
+                <option value="badge">{initial.name} recipients</option>
+              )}
+            </select>
+          </label>
+          {audience === "platform" && (
+            <select
+              required
+              value={key}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option value="">Choose platform</option>
+              {Object.entries(providers).map(([k, v]) => (
+                <option value={k} key={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          )}
+          {audience === "student" && <StudentPicker choose={choose} />}
+          <label>
+            Title
+            <input
+              required
+              maxLength={80}
+              value={heading}
+              onChange={(e) => title(e.target.value)}
+              placeholder="Write a short title"
+            />
+          </label>
+          <label>
+            Message
+            <textarea
+              required
+              rows={4}
+              maxLength={500}
+              value={body}
+              onChange={(e) => write(e.target.value)}
+              placeholder="What should students know?"
+            />
+          </label>
+          {banner && (
+            <>
+              <label>
+                Starts · local time, blank for now
+                <input
+                  type="datetime-local"
+                  value={starts}
+                  onChange={(e) => start(e.target.value)}
+                />
+              </label>
+              <label>
+                Expires · local time
+                <input
+                  type="datetime-local"
+                  required
+                  value={ends}
+                  onChange={(e) => end(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+          <button disabled={busy} className="primary">
+            <Eye />
+            Review {banner ? "banner" : "notification"}
+          </button>
+          {error && !pending && <p role="alert">{error}</p>}
+          {result && <p role="status">{result}</p>}
+        </form>
+        <section className="panel stack">
+          <h2>{banner ? "Dashboard preview" : "Inbox preview"}</h2>
+          <div className="message4">
+            {banner ? <Megaphone /> : <Bell />}
+            <div>
+              <b>{heading || "Title"}</b>
+              <p>{body || "Your message will appear here."}</p>
+            </div>
+          </div>
+          <small>
+            {banner
+              ? "Visible to matching students during the scheduled window."
+              : "Notifications go to the CodeSync inbox immediately after confirmation."}
+          </small>
+        </section>
+      </div>
+      <section className="panel stack">
+        <h2>{banner ? "Scheduled and past banners" : "Delivery history"}</h2>
+        {d?.length ? (
+          d.map((r) => (
+            <div key={r.id} className="history4">
+              <div>
+                <b>{r.title}</b>
+                <p>{r.body}</p>
+                <small>
+                  {r.audience} · {r.audience_key} ·{" "}
+                  {new Date(r.starts).toLocaleString()}
+                  {r.ends ? " → " + new Date(r.ends).toLocaleString() : ""}
+                </small>
+              </div>
+              {banner ? (
+                <div className="actions">
+                  {r.cancelled ? (
+                    "Withdrawn"
+                  ) : Date.parse(r.ends) <= Date.now() ? (
+                    "Expired"
+                  ) : (
+                    <>
+                      {Date.parse(r.starts) > Date.now() ? "Scheduled" : "Live"}
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (confirm("Withdraw this announcement?"))
+                            perform(async () => {
+                              await api("withdraw", { id: r.id });
+                              refresh();
+                            });
+                        }}
+                      >
+                        Withdraw
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <span>
+                  {r.reads}/{r.recipient_count} read
+                </span>
+              )}
+            </div>
+          ))
+        ) : (
+          <p>No campaigns on this page.</p>
+        )}
+      </section>
+      {pending && (
+        <Modal
+          title={banner ? "Confirm announcement" : "Confirm delivery"}
+          close={() => !busy && preview(null)}
+        >
+          <b>{pending.title}</b>
+          <p className="text4">{pending.body}</p>
+          <p>
+            {pending.audience} · {pending.key} · {pending.count} matching
+            students
+          </p>
+          {banner && (
+            <small>
+              {pending.starts
+                ? new Date(pending.starts).toLocaleString()
+                : "Now"}{" "}
+              → {new Date(pending.ends).toLocaleString()}
+            </small>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy} onClick={submit}>
+            <Send />
+            {busy ? "Submitting…" : banner ? "Publish schedule" : "Send now"}
+          </button>
+        </Modal>
+      )}
+    </>
+  );
+}
