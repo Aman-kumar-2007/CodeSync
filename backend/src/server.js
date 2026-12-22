@@ -115,6 +115,10 @@ app.use("/api/lc-import", cors((req, done) => {
     return done(null, corsOptions)
 }), express.json({ limit: "256kb" }), require("./routes/lcImport.routes"))
 
+if (process.env.ADMIN_ORIGIN) {
+    app.use("/api/admin", require("./admin/router")(supabase, process.env.ADMIN_ORIGIN))
+}
+
 app.use(cors(corsOptions))
 
 app.use("/api/revision/google",require("./revision/google").router)
@@ -202,5 +206,5 @@ app.listen(PORT, () => {
     // Start ONLY the 6-hour scheduler.
     // Do NOT run a global sync on server startup.
     startPlatformSyncJob()
-    require("./revision/jobs").start()
+    // require("./revision/jobs").start()
 })

@@ -1,0 +1,13 @@
+--- a/backend/src/server.js
++++ b/backend/src/server.js
+@@ -115,6 +115,10 @@
+     return done(null, corsOptions)
+ }), express.json({ limit: "256kb" }), require("./routes/lcImport.routes"))
+ 
++if (process.env.ADMIN_ORIGIN) {
++    app.use("/api/admin", require("./admin/router")(supabase, process.env.ADMIN_ORIGIN))
++}
++
+ app.use(cors(corsOptions))
+ 
+ app.use("/api/revision/google",require("./revision/google").router)
