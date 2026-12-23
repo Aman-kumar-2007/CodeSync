@@ -16,8 +16,20 @@ import {
 import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
 
+// Only a configured console URL is used; no student tokens or credentials are transferred.
+function adminLoginUrl() {
+    const configured = import.meta.env.VITE_ADMIN_URL || (import.meta.env.DEV ? "http://localhost:5174" : "")
+    if (!configured) return null
+    try {
+        const url = new URL(configured)
+        const local = import.meta.env.DEV && url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)
+        return (url.protocol === "https:" || local) && !url.username && !url.password && !url.search && !url.hash ? url.href : null
+    } catch { return null }
+}
+
 function AuthPage({ onLogin }) {
     const flags=useSiteControls()
+    const consoleUrl = adminLoginUrl()
     const [showPassword, setShowPassword] = useState(false)
     const [signingIn, setSigningIn] = useState(false)
     const [resetSending, setResetSending] = useState(false)
@@ -494,6 +506,15 @@ function AuthPage({ onLogin }) {
 
                                         Continue with Google
                                     </button>
+
+                                    {consoleUrl && <a
+                                        href={consoleUrl}
+                                        className="mt-3 flex h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#dce1eb] bg-white text-xs font-semibold text-primary transition-colors hover:bg-primary/[0.06] focus-visible:outline-2 focus-visible:outline-primary"
+                                    >
+                                        <ShieldCheck size={17} />
+                                        Login as Admin
+                                        <ArrowRight size={15} />
+                                    </a>}
 
                                     {/* Security */}
                                     <div className="mt-7 flex items-center justify-center gap-3">
