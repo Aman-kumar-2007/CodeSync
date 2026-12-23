@@ -31,15 +31,17 @@ export async function finishAdminOAuth(auth, href, replaceUrl) {
     url.searchParams.has("access_token") || url.searchParams.has("refresh_token") ||
     hash.has("error") || hash.has("error_code") || hash.has("access_token") ||
     hash.has("refresh_token");
-  if (!callback) return;
+  if (!callback) return false;
   const codes = url.searchParams.getAll("code");
-  const failed = url.searchParams.has("error") || url.searchParams.has("error_code") ||
+  const flows = url.searchParams.getAll("sb_flow_id");
+  const failed = flows.length>1 || url.searchParams.has("error") || url.searchParams.has("error_code") ||
     url.searchParams.has("access_token") || url.searchParams.has("refresh_token") ||
     hash.has("error") || hash.has("error_code") || hash.has("access_token") ||
     hash.has("refresh_token") || codes.length !== 1 || !codes[0];
   // Remove provider parameters immediately, including in the error case.
   replaceUrl(ADMIN_PATH);
   if (failed) throw Error("Google sign-in was not completed.");
-  const {data,error} = await auth.exchangeCodeForSession(codes[0]);
+  const {data,error} = flows.length ? await auth.exchangeCodeForSession(codes[0],{flowId:flows[0]}) : await auth.exchangeCodeForSession(codes[0]);
   if (error || !data?.session) throw Error("Google session could not be verified. Start sign-in again.");
+  return true;
 }

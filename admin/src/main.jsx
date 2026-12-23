@@ -52,9 +52,11 @@ import {
 import "./style.css";
 import { RankingSelect, PerformanceSummary, PerformanceNote, performanceHeaders, performanceCells, performanceFields, performanceExportKeys, rankKey, metricLabel, metricValue, value as perfValue } from "./Performance";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
-import { ADMIN_STORAGE_KEY, resumeAdmin, sessionDenied } from "./adminSession";
+import { resumeAdmin, sessionDenied } from "./adminSession";
 import { getAdminClient } from "./adminClient";
 import { ADMIN_LOGIN_PATH, finishAdminOAuth } from "./adminOAuth";
+import { accountRole, roleNotice, clearStaged, moveStudent, sendToLogin, installHistoryGuard, LOGIN_INTENT, messages } from "./loginRouting";
+installHistoryGuard();
 const env = import.meta.env;
 let db = null;
 try { if (env.VITE_API_URL) db = getAdminClient(); } catch { /* locked until configured */ }
@@ -107,23 +109,35 @@ function App() {
 
   function goToLogin(reason) {
     leaving.current=true;
-    window.location.replace(ADMIN_LOGIN_PATH+(reason?"&reason="+reason:""));
+    sendToLogin(reason,true);
   }
   async function clearSession() {
     leaving.current=true;
-    try {
-      const {error} = await db.auth.signOut({scope:"local"});
-      if (error) throw error;
-    } catch {
-      // Even when offline, never restore this browser's local admin credentials.
-      window.sessionStorage.removeItem(ADMIN_STORAGE_KEY);
-      window.sessionStorage.removeItem(ADMIN_STORAGE_KEY+"-code-verifier");
-    }
+    await clearStaged(db).catch(()=>{});
   }
   async function restore() {
     setMode("checking");
     err("");
     try {
+      const {data,error}=await db.auth.getSession();
+      if(error)throw error;
+      if(data.session){
+        const role=await accountRole(db);
+        const intent=sessionStorage.getItem(LOGIN_INTENT);
+        if(role==="student" && intent==="google"){
+          leaving.current=true;
+          try { const {supabase:studentClient}=await import("../../src/lib/supabase"); await moveStudent(db,studentClient); location.replace("/"); }
+          catch { await clearSession(); sendToLogin("unavailable"); }
+          return;
+        }
+        const rejected=roleNotice(role,"admin");
+        if(rejected){await clearSession();goToLogin(rejected);return;}
+        // A password attempt interrupted before its role check is not approved.
+        if(intent && intent!=="google"){
+          await clearSession();goToLogin("expired");return;
+        }
+        sessionStorage.removeItem(LOGIN_INTENT);
+      }
       const result=await resumeAdmin(db.auth,api);
       if(leaving.current)return;
       if(result.mode==="password"){goToLogin();return;}
@@ -150,15 +164,34 @@ function App() {
     });
     async function initialize(){
       try {
-        await finishAdminOAuth(db.auth,location.href,path=>history.replaceState(history.state,"",path));
+        if(await finishAdminOAuth(db.auth,location.href,path=>history.replaceState(history.state,"",path)))sessionStorage.setItem(LOGIN_INTENT,"google");
       }catch{
-        await clearSession();goToLogin("oauth");return;
+        await clearSession();sendToLogin("oauth");return;
       }
       await restore();
     }
     initialize();
     return ()=>subscription.unsubscribe();
   },[]);
+  useEffect(()=>{
+    if(!me)return;
+    let live=true,running=false;
+    async function verify(){
+      if(!live||running||document.hidden||leaving.current)return;
+      running=true;
+      try {
+        if(await api("check")!==true)throw Object.assign(Error("Access denied"),{status:403});
+      } catch(e) {
+        if(!live||leaving.current)return;
+        setMe(null);setFactor(null);
+        if(sessionDenied(e)){await clearSession();goToLogin("expired");}
+        else {setMode("retry");err("Session verification unavailable. Please retry.");}
+      } finally {running=false;}
+    }
+    const timer=setInterval(verify,60000);
+    document.addEventListener("visibilitychange",verify);
+    return()=>{live=false;clearInterval(timer);document.removeEventListener("visibilitychange",verify);};
+  },[me?.id,me?.role]);
   async function enter(e) {
     e.preventDefault();
     const fields = new FormData(e.target);
@@ -1036,7 +1069,7 @@ function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{}, 
           </button>
         )}
       </div>
-      {manage&&<div className="v7-roster-tools"><div className="actions"><select aria-label="Account status on this page" value={filterStatus} onChange={e=>{setFilterStatus(e.target.value);setSelected([])}} style={{ padding: "16px 24px" }}><option value="all">All account statuses (page)</option><option value="active">Enabled</option><option value="suspended">Suspended</option></select><button disabled={!visible.length} onClick={()=>setSelected(ids.length===visible.length?[]:visible.map(r=>r.id))}>{ids.length===visible.length&&ids.length?"Clear selection":"Select page"}</button></div><div className="actions"><small>{ids.length} selected</small><button disabled={!ids.length} onClick={()=>setBulk(true)}>Suspend</button><button disabled={!ids.length} onClick={()=>setBulk(false)}>Reactivate</button></div></div>}
+      {manage&&<div className="v7-roster-tools"><div className="actions"><select aria-label="Account status on this page" value={filterStatus} onChange={e=>{setFilterStatus(e.target.value);setSelected([])}}style={{ padding: "16px 24px" }}><option value="all">All account statuses (page)</option><option value="active">Enabled</option><option value="suspended">Suspended</option></select><button disabled={!visible.length} onClick={()=>setSelected(ids.length===visible.length?[]:visible.map(r=>r.id))}>{ids.length===visible.length&&ids.length?"Clear selection":"Select page"}</button></div><div className="actions"><small>{ids.length} selected</small><button disabled={!ids.length} onClick={()=>setBulk(true)}>Suspend</button><button disabled={!ids.length} onClick={()=>setBulk(false)}>Reactivate</button></div></div>}
       {message&&<p role="status">{message}</p>}
       {bulk!==null&&<RestrictionDialog Modal={Modal} api={api} ids={ids} suspended={bulk} close={()=>setBulk(null)} onDone={n=>{setMessage(n+" student accounts updated");setSelected([]);refresh()}}/>}
       <Table

@@ -1,6 +1,6 @@
 import {useSiteControls} from "../lib/SiteControls"
 import { toast } from "../feedback/store"
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
 import {
     Code2,
     Eye,
@@ -18,14 +18,13 @@ import BrandLogo from "./BrandLogo"
 
 import { getAdminClient } from "../../admin/src/adminClient"
 import { ADMIN_PATH, ADMIN_LOGIN_PATH, startAdminGoogle } from "../../admin/src/adminOAuth"
+import { accountRole, roleNotice, clearStaged, moveStudent, LOGIN_NOTICE, LOGIN_INTENT, messages } from "../../admin/src/loginRouting"
 
-function AuthPage({ onLogin, adminMode = false }) {
+function AuthPage({ adminMode = false }) {
     const flags=useSiteControls()
-    const reason = adminMode ? new URLSearchParams(window.location.search).get("reason") : null
-    const adminNotice = reason === "denied" ? "This account does not have active admin access." :
-        reason === "oauth" ? "Google sign-in could not be completed. Please try again." :
-        reason === "expired" ? "Admin session expired. Please sign in again." :
-        reason === "signed-out" ? "Signed out of the admin console." : ""
+    const [notice, setNotice] = useState(() => messages[sessionStorage.getItem(LOGIN_NOTICE)] || "")
+    const inFlight = useRef(false)
+    useEffect(() => { sessionStorage.removeItem(LOGIN_NOTICE) }, [])
     const [showPassword, setShowPassword] = useState(false)
     const [signingIn, setSigningIn] = useState(false)
     const [resetSending, setResetSending] = useState(false)
@@ -56,45 +55,51 @@ function AuthPage({ onLogin, adminMode = false }) {
             return
         }
 
-        if (signingIn) return
+        if (inFlight.current) return
+        inFlight.current = true
         setSigningIn(true)
+        setNotice("")
+        let client
         try {
-            const password = formData.password
-            if (adminMode) {
-                const {data,error} = await getAdminClient().auth.signInWithPassword({
-                    email: identifier.toLowerCase(), password,
-                })
-                if (error || !data?.session) return toast.error("Admin sign-in failed. Check your credentials and try again.")
-                window.location.replace(ADMIN_PATH)
-                return
-            }
+            client=getAdminClient()
+            await clearStaged(client)
+            sessionStorage.setItem(LOGIN_INTENT, adminMode ? "admin-password" : "student-password")
             let result
             if (identifier.includes("@")) {
-                result = await supabase.auth.signInWithPassword({
-                    email: identifier.toLowerCase(), password,
-                })
+                result = await client.auth.signInWithPassword({email: identifier.toLowerCase(), password: formData.password})
             } else {
-                const response = await fetch("https://codesync-su2x.onrender.com/api/auth/login", {
-                    method: "POST",
-                    redirect: "error",
+                const response = await fetch((import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com").replace(/\/$/,"") + "/api/auth/login", {
+                    method: "POST", redirect: "error",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ username: identifier, password }),
+                    body: JSON.stringify({ username: identifier, password: formData.password }),
                 })
-                if (response.status === 429) return toast.warning("Try again in a minute.")
-                if (response.status === 401) return toast.error("Invalid username or password.")
-                if (!response.ok) throw new Error()
+                if (response.status === 429) { setNotice("Try again in a minute."); return }
+                if (response.status === 401) { setNotice("Invalid username or password."); return }
+                if (!response.ok) throw Error()
                 const tokens = await response.json()
-                if (!tokens.access_token || !tokens.refresh_token) throw new Error()
-                result = await supabase.auth.setSession(tokens)
+                if (!tokens.access_token || !tokens.refresh_token) throw Error()
+                result = await client.auth.setSession(tokens)
             }
             if (result.error || !result.data?.session) {
-                return toast.error("Sign-in failed. Check your credentials and try again.")
+                setNotice(result.error?.status===429 ? "Too many attempts. Try again shortly." : "Invalid credentials or sign-in unavailable. Please check your details.")
+                return
             }
-            onLogin?.()
-            toast.success("Signed in successfully.")
+            const role=await accountRole(client)
+            const rejected=roleNotice(role,adminMode?"admin":"student")
+            if(rejected){await clearStaged(client);setNotice(messages[rejected]);return}
+            if(role==="admin"){
+                sessionStorage.removeItem(LOGIN_INTENT)
+                window.location.replace(ADMIN_PATH)
+            } else {
+                await moveStudent(client,supabase)
+                window.location.replace("/")
+            }
         } catch {
-            toast.error("Sign-in unavailable. Please try again.")
+            if(client)await clearStaged(client).catch(()=>{})
+            setNotice(messages.unavailable)
         } finally {
+            sessionStorage.removeItem(LOGIN_INTENT)
+            inFlight.current = false
             setSigningIn(false)
         }
     }
@@ -131,21 +136,19 @@ function AuthPage({ onLogin, adminMode = false }) {
     }
 
     const handleGoogleLogin = async () => {
-        if (signingIn) return
+        if (inFlight.current) return
+        inFlight.current=true
         setSigningIn(true)
+        setNotice("")
         try {
-            if (adminMode) {
-                await startAdminGoogle(getAdminClient().auth, window.location.origin)
-                return
-            }
-            const { error } = await supabase.auth.signInWithOAuth({
-                provider: "google",
-                options: { redirectTo: window.location.origin },
-            })
-            if (error) throw error
-        } catch (error) {
-            toast.error("Could not start Google sign-in. Please try again.")
-        } finally {
+            const client=getAdminClient()
+            await clearStaged(client)
+            sessionStorage.setItem(LOGIN_INTENT,"google")
+            await startAdminGoogle(client.auth, window.location.origin)
+        } catch {
+            sessionStorage.removeItem(LOGIN_INTENT)
+            setNotice("Could not start Google sign-in. Please try again.")
+            inFlight.current=false
             setSigningIn(false)
         }
     }
@@ -398,7 +401,7 @@ function AuthPage({ onLogin, adminMode = false }) {
                                     </div>
 
                                     <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-[#dce1eb] bg-[#f5f7fb] p-1 text-xs font-semibold">
-                                        <a href="/" aria-current={!adminMode ? "page" : undefined}
+                                        <a href="/login" aria-current={!adminMode ? "page" : undefined}
                                             className={"flex items-center justify-center gap-2 rounded-lg px-2 py-2.5 " + (!adminMode ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-indigo-600")}>
                                             <Users size={16}/> Student Login
                                         </a>
@@ -407,7 +410,7 @@ function AuthPage({ onLogin, adminMode = false }) {
                                             <ShieldCheck size={16}/> Admin Login
                                         </a>
                                     </div>
-                                    {adminNotice && <p role="status" className="mb-4 rounded-lg border border-[#dce1eb] bg-[#f5f7fb] p-3 text-xs text-slate-600">{adminNotice}</p>}
+                                    {notice && <p role="status" className="mb-4 rounded-lg border border-[#dce1eb] bg-[#f5f7fb] p-3 text-xs text-slate-600">{notice}</p>}
                                     {adminMode && <p className="mb-4 text-xs text-slate-500">Authorized staff only. Authenticator verification is required after sign-in.</p>}
                                     <form
                                         onSubmit={handleSubmit}
@@ -530,6 +533,7 @@ function AuthPage({ onLogin, adminMode = false }) {
 
                                         Continue with Google
                                     </button>
+                                    <p className="mt-2 text-center text-[11px] text-slate-500">Google sign-in automatically opens the correct account.</p>
 
                                     {/* Security */}
                                     <div className="mt-7 flex items-center justify-center gap-3">
