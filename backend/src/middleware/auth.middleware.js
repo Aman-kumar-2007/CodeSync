@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase")
+const {studentAllowed}=require("../services/studentAccess")
 
 const requireAuth = async (req, res, next) => {
     try {
@@ -21,10 +22,11 @@ const requireAuth = async (req, res, next) => {
         }
 
         const {
-            data: { user },
+            data,
             error,
         } = await supabase.auth.getUser(token)
 
+        const user=data?.user
         if (error || !user) {
             return res.status(401).json({
                 success: false,
@@ -32,14 +34,16 @@ const requireAuth = async (req, res, next) => {
             })
         }
 
+        if (!(await studentAllowed(user.id))) return res.set("Cache-Control","no-store").status(403).json({success:false,code:"ACCOUNT_SUSPENDED",message:"CodeSync account access is suspended. Contact support."})
+
         req.user = user
         req.userId = user.id
 
         next()
     } catch (error) {
-        console.error("Auth middleware error:", error)
+        console.error("Auth middleware error:", error.name)
 
-        return res.status(500).json({
+        return res.status(503).json({
             success: false,
             message: "Authentication failed.",
         })

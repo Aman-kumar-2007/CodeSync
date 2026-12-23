@@ -12,6 +12,7 @@ router.use(requireAuth, (req, res, next) => {
 
 function rejected(res, admission) {
     const { reason, accepted, ...quota } = admission
+    if (reason === "suspended") return res.status(403).json({success:false,code:"ACCOUNT_SUSPENDED",message:"CodeSync account suspended."})
     if (reason === "initial_used") {
         return res.status(409).json({ success: false, code: "INITIAL_SYNC_USED", message: "Initial sync has already been used. Use Sync on your dashboard.", quota })
     }

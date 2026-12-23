@@ -913,6 +913,8 @@ router.get(
                 })
             }
 
+            if (!(await require("../services/studentAccess").studentAllowed(stateData.userId))) return res.status(403).json({error:"Account suspended."})
+
             // Exchange code for access token
             const tokenData =
                 await exchangeCodeForToken(

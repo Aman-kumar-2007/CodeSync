@@ -1,5 +1,6 @@
 const { randomUUID } = require("node:crypto")
 const db = require("../config/supabase")
+const {studentAllowed}=require("./studentAccess")
 const { syncUserPlatforms } = require("./platformSync.service")
 const { runWithSignal } = require("./syncTransport")
 
@@ -23,6 +24,7 @@ async function busy(userId, mode) {
 
 async function guardedSync(userId, onStart = () => {}, mode = "background") {
     const userInitiated = mode !== "background"
+    if (!(await studentAllowed(userId))) return userInitiated ? {admission:{accepted:false,reason:"suspended"},result:null}:null
     // Background waits for local capacity; interactive calls fail fast without consuming quota.
     while (active.size >= MAX_ACTIVE && !userInitiated && !active.has(userId)) {
         await Promise.race(active.values())
@@ -52,6 +54,7 @@ async function guardedSync(userId, onStart = () => {}, mode = "background") {
         finally { freeSlot() }
     }
     try {
+        if (!(await studentAllowed(userId))) return userInitiated ? {admission:{accepted:false,reason:"suspended"},result:null}:null
         const { data, error } = await db.rpc(
             userInitiated ? "cs_site_begin_user_sync" : "cs_begin_sync",
             { p_user: userId, p_lease: lease, ...(userInitiated ? { p_initial: mode === "initial" } : {}) }
