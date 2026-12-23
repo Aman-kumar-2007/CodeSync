@@ -1,15 +1,16 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Megaphone, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
-export default function AdminBanners({ userId }) {
+export default function AdminBanners({ userId, visible }) {
   const [list, set] = useState([]);
   const dismissed = useRef(new Set());
-  const key = (id) => "cs-banner-" + userId + "-" + id;
-  const isDismissed = (id) => {
-    if (dismissed.current.has(id)) return true;
-    try { return Boolean(localStorage.getItem(key(id)) || sessionStorage.getItem(key(id))); } catch { return false; }
-  };
+  // Dismissals belong to this mounted dashboard session, not browser storage.
+  // Layout keeps this component mounted while navigating between student pages.
   useEffect(() => {
+    if (!visible) {
+      set([]);
+      return;
+    }
     let current = true,
       loading = false;
     async function refresh() {
@@ -22,7 +23,7 @@ export default function AdminBanners({ userId }) {
             data.filter(
               (b) =>
                 Date.parse(b.ends) > Date.now() &&
-                !isDismissed(b.id),
+                !dismissed.current.has(b.id),
             ),
           );
       } catch {
@@ -38,8 +39,8 @@ export default function AdminBanners({ userId }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [userId]);
-  if (!list.length) return null;
+  }, [userId, visible]);
+  if (!visible || !list.length) return null;
   return (
     <section
       aria-label="Announcements"
@@ -62,9 +63,6 @@ export default function AdminBanners({ userId }) {
             onClick={() => {
               dismissed.current.add(b.id);
               set(old => old.filter((r) => r.id !== b.id));
-              try {
-                localStorage.setItem(key(b.id), "1");
-              } catch {}
             }}
           >
             <X size={16} />
