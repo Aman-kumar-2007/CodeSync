@@ -1,3 +1,4 @@
+import CodeSyncLoader from "../components/CodeSyncLoader";
 import { toast, confirmAction, getToasts } from "../feedback/store";
 import { useState, useMemo, useEffect, useRef } from "react";
 import {
@@ -331,11 +332,7 @@ export default function Revision({ section, go, userId }) {
         </div>
       )}
       {!data && !error && (
-        <div className="sr-loading">
-          <i />
-          <h2>Loading {sections[section].toLowerCase()}</h2>
-          <p>Fetching your revision data…</p>
-        </div>
+        <CodeSyncLoader label={`Loading ${sections[section].toLowerCase()}`} />
       )}
       {data && (
         <>

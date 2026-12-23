@@ -753,9 +753,26 @@ function Console({ me, logout, onRename=()=>{} }) {
             </div>
           )}
           {!d && !error && (
-            <div className="skeleton" role="status">
-              Loading {title.toLowerCase()}…
-            </div>
+            <div
+  role="status"
+  className="flex flex-col items-center justify-center min-h-[240px] gap-4"
+>
+  <div className="relative w-16 h-16 flex items-center justify-center">
+    <div
+      className="absolute inset-0 rounded-full border-[3px] border-indigo-100 animate-spin"
+      style={{ borderTopColor: "var(--brand)" }}
+    />
+    <img
+      src="/codesync-logo.png"
+      alt="CodeSync"
+      className="w-8 h-8 object-contain"
+    />
+  </div>
+
+  <span className="font-semibold">
+    Loading {title.toLowerCase()}...
+  </span>
+</div>
           )}
           {d && tab === "overview" && (
             <Overview d={d} nav={nav} detail={show} days={days} />

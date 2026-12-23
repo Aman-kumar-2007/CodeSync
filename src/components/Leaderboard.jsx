@@ -1,3 +1,4 @@
+import CodeSyncLoader from "./CodeSyncLoader";
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
 import { supabase } from "../lib/supabase"
@@ -632,28 +633,7 @@ function Leaderboard() {
             {/* ================================================= */}
 
             {loading ? (
-                <div
-                    className="
-                        mb-7 flex min-h-[220px]
-                        items-center justify-center
-                        rounded-2xl border border-border
-                        bg-card
-                    "
-                >
-                    <div className="flex flex-col items-center">
-                        <div
-                            className="
-                                h-8 w-8 animate-spin
-                                rounded-full border-2
-                                border-border border-t-primary
-                            "
-                        />
-
-                        <p className="mt-4 text-xs text-muted-foreground">
-                            Loading leaderboard...
-                        </p>
-                    </div>
-                </div>
+                <CodeSyncLoader label="Loading leaderboard" compact />
             ) : error ? (
                 /* ================================================= */
                 /* ERROR */

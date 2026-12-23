@@ -1,3 +1,4 @@
+import CodeSyncLoader from "./CodeSyncLoader";
 import { toast, confirmAction } from "../feedback/store"
 import { useEffect, useState } from "react"
 import {
@@ -330,24 +331,7 @@ function Notifications() {
     }
 
 
-    if (loading) {
-        return (
-            <div className="flex min-h-[calc(100vh-72px)] items-center justify-center bg-background">
-                <div className="flex flex-col items-center text-center">
-                    <div className="relative flex h-20 w-20 items-center justify-center">
-                        <div className="h-14 w-14 animate-spin rounded-full border-2 border-transparent border-t-primary border-r-primary/40" />
-                        <div className="absolute h-2.5 w-2.5 rounded-full bg-primary shadow-[0_0_15px_rgba(99,102,241,0.8)]" />
-                    </div>
-                    <p className="mt-5 text-sm font-semibold">
-                        Loading notifications
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                        Fetching your latest updates...
-                    </p>
-                </div>
-            </div>
-        )
-    }
+    if (loading) return <CodeSyncLoader label="Loading notifications" />;
 
     return (
         <div className="min-h-[calc(100vh-72px)] bg-background px-4 py-5 text-foreground sm:px-6 lg:px-7">

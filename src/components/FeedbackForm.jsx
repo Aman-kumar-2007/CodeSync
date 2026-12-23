@@ -1,68 +1,20 @@
-import React, { useState } from "react";
-import { MessageSquare } from "lucide-react";
-import { supabase } from "../lib/supabase";
+import React, { useRef, useState } from 'react';
+import { MessageSquare, Bug, X, Send, CheckCircle } from 'lucide-react';
+import { supabase } from '../lib/supabase';
 export default function FeedbackForm() {
-  const [busy, lock] = useState(false),
-    [result, set] = useState("");
-  async function submit(e) {
-    e.preventDefault();
-    const form = e.currentTarget,
-      f = new FormData(form);
-    lock(true);
-    set("");
-    try {
-      const { error } = await supabase.rpc("cs_feedback", {
-        category: f.get("category"),
-        message: f.get("message").trim(),
-      });
-      if (error) throw error;
-      form.reset();
-      set("Sent to the CodeSync team.");
-    } catch (x) {
-      set(
-        x.code === "P0001"
-          ? "Three reports per hour. Try again later."
-          : x.code === "42501"
-            ? "Feedback is unavailable for this account right now."
-            : "Unable to send. Check your message and retry.",
-      );
-    } finally {
-      lock(false);
-    }
-  }
-  return (
-    <details className="mx-5 mb-8 rounded-xl border border-primary/20 p-4 text-sm">
-      <summary className="cursor-pointer">
-        <MessageSquare size={16} className="inline mr-2" />
-        Send feedback or report a bug
-      </summary>
-      <form onSubmit={submit} className="grid gap-3 pt-4">
-        <select
-          name="category"
-          aria-label="Report type"
-          className="bg-background rounded-lg border p-2"
-        >
-          <option>Feedback</option>
-          <option>Bug</option>
-          <option>Support</option>
-        </select>
-        <textarea
-          aria-label="Message"
-          className="bg-background rounded-lg border p-3"
-          name="message"
-          placeholder="Describe the issue in 10–800 characters. Leave out passwords and keys."
-          required
-          minLength={10}
-          maxLength={800}
-        />
-        <button
-          className="justify-self-start rounded-lg bg-primary px-4 py-2 text-white"
-          disabled={busy}
-        >
-          {busy ? "Sending…" : "Submit"}
-        </button>
-        <span role="status">{result}</span>
-      </form>
-    </details>
-  );
+ const dialog = useRef(null);
+ const [category, setCategory] = useState('Feedback');
+ const [message, setMessage] = useState('');
+ const [busy, setBusy] = useState(false);
+ const [result, setResult] = useState('');
+ const [sent, setSent] = useState(false);
+ function open(){setResult('');setSent(false);dialog.current?.showModal();}
+ function close(){if(!busy)dialog.current?.close();}
+ async function submit(e){e.preventDefault();if(busy||message.trim().length<10)return;setBusy(true);setResult('');try{const {error}=await supabase.rpc('cs_feedback',{category,message:message.trim()});if(error)throw error;setMessage('');setSent(true);}catch(x){setResult(x.code==='P0001'?'Three reports per hour. Try again later.':x.code==='42501'?'Feedback is unavailable for this account right now.':'Unable to send. Check your message and retry.');}finally{setBusy(false);}}
+ return <div className="mx-4 mt-6 mb-8 flex justify-end md:mx-8">
+ <button type="button" onClick={open} className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-sm hover:border-primary/50 hover:text-primary"><MessageSquare size={17}/> Send feedback or report a bug</button>
+ <dialog ref={dialog} aria-labelledby="cs-feedback-title" onCancel={e=>{if(busy)e.preventDefault();}} onClick={e=>{if(e.target===dialog.current)close();}} className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/50">
+ <div className="p-5 sm:p-7"><div className="flex items-start justify-between gap-4"><div className="rounded-xl bg-primary/10 p-3 text-primary"><MessageSquare size={23}/></div><button type="button" aria-label="Close feedback" disabled={busy} onClick={close} className="rounded-lg p-2 hover:bg-primary/10"><X size={20}/></button></div>
+ <h2 id="cs-feedback-title" className="mt-4 text-xl font-bold">Help improve CodeSync</h2><p className="mt-1 text-sm text-muted-foreground">Share an idea or tell us what isn't working.</p>
+ {sent?<div role="status" className="mt-6 space-y-4 text-center"><CheckCircle className="mx-auto text-primary" size={36}/><p>Sent to the CodeSync team. Thank you!</p><button type="button" onClick={close} className="rounded-xl bg-primary px-5 py-2 text-white">Done</button></div>:<form onSubmit={submit} className="mt-6 space-y-4"><fieldset disabled={busy}><legend className="mb-2 text-sm font-medium">Report type</legend><div className="grid grid-cols-3 gap-2">{['Feedback','Bug','Support'].map(type=><button key={type} type="button" aria-pressed={category===type} onClick={()=>setCategory(type)} className={`flex items-center justify-center gap-1 rounded-xl border px-2 py-3 text-xs sm:text-sm ${category===type?'border-primary bg-primary/10 text-primary':'border-border'}`}>{type==='Bug'?<Bug size={15}/>:<MessageSquare size={15}/>} {type}</button>)}</div></fieldset><label className="block text-sm font-medium" htmlFor="cs-feedback-message">Your message</label><textarea id="cs-feedback-message" value={message} onChange={e=>setMessage(e.target.value)} disabled={busy} required minLength={10} maxLength={800} rows={5} placeholder="Describe your feedback or issue. Do not include passwords or keys." className="w-full resize-y rounded-xl border border-border bg-background p-3 text-sm outline-none focus:border-primary"/><div className="text-right text-xs text-muted-foreground">{message.length}/800</div>{result&&<p role="alert" className="text-sm text-red-500">{result}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={close} className="rounded-xl border border-border px-4 py-2 text-sm">Cancel</button><button disabled={busy||message.trim().length<10} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm text-white disabled:opacity-50"><Send size={16}/>{busy?'Sending…':'Submit'}</button></div></form>}</div></dialog></div>;
 }

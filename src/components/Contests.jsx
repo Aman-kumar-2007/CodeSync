@@ -1,3 +1,4 @@
+import CodeSyncLoader from "./CodeSyncLoader";
 import { toast } from "../feedback/store"
 import { connectedPlatforms } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
@@ -144,27 +145,7 @@ function getCountdown(date, time) {
    CONTEST LOADING
    ========================================================= */
 
-function ContestLoading() {
-    return (
-        <div className="flex min-h-[calc(100vh-64px)] items-center justify-center bg-[#0b0f19]">
-            <div className="flex flex-col items-center text-center">
-                <div className="relative flex h-20 w-20 items-center justify-center">
-                    <div className="h-14 w-14 animate-spin rounded-full border-2 border-transparent border-t-primary border-r-primary/40" />
-
-                    <div className="absolute h-2.5 w-2.5 rounded-full bg-primary shadow-[0_0_15px_rgba(99,102,241,0.8)]" />
-                </div>
-
-                <p className="mt-5 text-sm font-semibold text-foreground">
-                    Loading contests
-                </p>
-
-                <p className="mt-1 text-xs text-muted-foreground">
-                    Fetching upcoming and past contests...
-                </p>
-            </div>
-        </div>
-    )
-}
+function ContestLoading() { return <CodeSyncLoader label="Loading contests" /> }
 
 function createGoogleCalendarUrl(contest) {
     const start = new Date(`${contest.date}T${contest.time}:00`)
