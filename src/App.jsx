@@ -31,6 +31,7 @@ import Notifications from "./components/Notifications"
 import PublicStudentProfile from "./components/PublicStudentProfile"
 
 import { supabase } from "./lib/supabase"
+import { accountRole } from "../admin/src/loginRouting"
 
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
@@ -50,11 +51,12 @@ function App() {
     const [currentPage, setCurrentPage] = useState(() =>
         new URLSearchParams(window.location.search).get("reset-password") === "true"
             ? "reset-password"
-            : "login"
+            : "checking"
     )
     const [recoveryUserId, setRecoveryUserId] = useState(null)
     const recoveryRef = useRef(null)
     const activeUserRef = useRef(null)
+    const authAttemptRef = useRef(0)
     const [activePage, changePage] = useState(() => initialPage(window.location.pathname))
     const section=indexFor(activePage)
     const setActivePage = (page) => {
@@ -245,40 +247,29 @@ function App() {
     /* ========================================================= */
 
     const handleAuthenticatedUser = async (session) => {
+        const attempt=++authAttemptRef.current
         if (!session?.user) {
             setCurrentPage("login")
             setProfile(null)
             return
         }
-
-        /*
-         * IMPORTANT:
-         * Load name/profile immediately.
-         * Do NOT wait for the heavy dashboard API.
-         */
-        activeUserRef.current = session.user.id
-        loadInstantProfile(session.user)
-
-        const { data, error } = await supabase
-            .from("users")
-            .select("profile_setup_completed")
-            .eq("id", session.user.id)
-            .single()
-
-        if (error) {
-            console.error(
-                "Profile status error:",
-                error
-            )
-            return
-        }
-
-        if (activeUserRef.current !== session.user.id || recoveryRef.current) return
-
-        if (data.profile_setup_completed) {
-            setCurrentPage("app")
-        } else {
-            setCurrentPage("setup")
+        const uid=session.user.id
+        if(activeUserRef.current!==uid)setCurrentPage("checking")
+        try {
+            const role=await accountRole(supabase)
+            if(attempt!==authAttemptRef.current||recoveryRef.current)return
+            // SiteControls handles denied sessions. Never query profile/onboard staff.
+            if(role!=="student"){setCurrentPage("auth-error");return}
+            const current=await supabase.auth.getSession()
+            if(current.error||current.data.session?.user.id!==uid||attempt!==authAttemptRef.current)return
+            activeUserRef.current=uid
+            loadInstantProfile(session.user)
+            const {data,error}=await supabase.from("users").select("profile_setup_completed").eq("id",uid).single()
+            if(attempt!==authAttemptRef.current||activeUserRef.current!==uid||recoveryRef.current)return
+            if(error||!data)throw Error("Profile unavailable")
+            setCurrentPage(data.profile_setup_completed?"app":"setup")
+        }catch{
+            if(attempt===authAttemptRef.current&&!recoveryRef.current)setCurrentPage("auth-error")
         }
     }
 
@@ -686,6 +677,7 @@ function App() {
     /* ========================================================= */
 
     const clearUserState = () => {
+        authAttemptRef.current++
         clearFeedback()
         const userId = activeUserRef.current
         activeUserRef.current = null
@@ -745,6 +737,7 @@ function App() {
                             if (!disposed && !recoveryRef.current) handleAuthenticatedUser(session)
                         }, 0)
                     } else {
+                        setCurrentPage("login")
                         setProfileLoading(false)
                     }
                 }
@@ -760,18 +753,6 @@ function App() {
     /* ========================================================= */
     /* LOGIN                                                     */
     /* ========================================================= */
-
-    const handleLogin = async () => {
-        const {
-            data: {
-                session,
-            },
-        } = await supabase.auth.getSession()
-
-        await handleAuthenticatedUser(
-            session
-        )
-    }
 
     /* ========================================================= */
     /* PROFILE SETUP                                             */
@@ -792,7 +773,7 @@ function App() {
             const { error } = await supabase.auth.signOut({ scope: "local" })
             if (error) throw error
             clearUserState()
-            toast.success("Signed out successfully.")
+            window.location.replace("/login")
         } catch (error) {
             console.error("Logout error:", error)
             toast.error("Unable to sign out. Please try again.")
@@ -825,11 +806,13 @@ function App() {
         )
     }
 
+    if(currentPage==="checking"||currentPage==="auth-error"){
+        return <main className="min-h-screen grid place-items-center text-center p-6 bg-background"><div className="flex flex-col items-center gap-4"><img src="/codesync-logo.png" className="w-12 h-12" alt="CodeSync"/><p role="status">{currentPage==="checking"?"Verifying your account…":"Unable to verify your account or profile. Please retry."}</p>{currentPage==="auth-error"&&<div className="flex gap-3"><button className="border border-border rounded-lg px-4 py-2" onClick={()=>location.reload()}>Retry</button><button className="border border-border rounded-lg px-4 py-2" onClick={handleLogout}>Sign out</button></div>}</div></main>
+    }
+
     if (currentPage === "login") {
         return (
-            <AuthPage
-                onLogin={handleLogin}
-            />
+            <AuthPage />
         )
     }
 
