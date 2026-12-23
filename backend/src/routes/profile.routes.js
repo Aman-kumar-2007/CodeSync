@@ -1,5 +1,6 @@
 const express = require("express")
 const multer = require("multer")
+const { rateLimit } = require("express-rate-limit")
 
 const requireAuth = require("../middleware/auth.middleware");
 
@@ -90,6 +91,14 @@ router.get(
 router.put(
     "/me",
     requireAuth,
+    rateLimit({
+        windowMs: 15 * 60 * 1000,
+        limit: 10,
+        keyGenerator: (req) => req.userId,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: { success: false, message: "Too many profile updates. Try again in 15 minutes." },
+    }),
     async (req, res) => {
         try {
             const data =
@@ -97,7 +106,8 @@ router.put(
                     req.userId,
                     {
                         fullName:
-                            req.body.fullName,
+                            req.body?.fullName,
+                        username: req.body?.username,
                     }
                 )
 

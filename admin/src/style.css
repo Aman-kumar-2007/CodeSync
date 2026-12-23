@@ -1402,3 +1402,61 @@ html::-webkit-scrollbar,body::-webkit-scrollbar,aside nav::-webkit-scrollbar {di
 .track-meter progress {min-width:0}
 .track-meter-value {text-align:right;font-variant-numeric:tabular-nums}
 header .header-controls button[hidden] {display:none}
+
+/* V8.2 admin page loader */
+.shell > main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100dvh;
+}
+.shell > main > article {
+  width: 100%;
+  margin-inline: auto;
+  margin-block: 0;
+}
+.shell > main > article.admin-page-loading {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-block: 24px;
+}
+.admin-page-loader {
+  flex: 1;
+  min-height: 140px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 12px;
+}
+.admin-page-loader-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.admin-page-loader-content strong { font-size: 14px; font-weight: 650; }
+.admin-page-loader-mark {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+}
+.admin-page-loader-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in srgb, var(--brand) 18%, transparent);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: admin-page-spin 900ms linear infinite;
+}
+.admin-page-loader-mark img { width: 33px; height: 33px; object-fit: contain; }
+.admin-communication-content { display: contents; }
+.admin-communication-content[hidden] { display: none; }
+.admin-page-retry { justify-self: start; align-self: start; }
+@keyframes admin-page-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .admin-page-loader-mark::before { animation: none; }
+}

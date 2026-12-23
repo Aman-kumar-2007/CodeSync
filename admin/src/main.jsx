@@ -632,7 +632,7 @@ function Console({ me, logout, onRename=()=>{} }) {
             <LogOut />
           </button>
         </header>
-        <article>
+        <article className={!d && !error ? "admin-page-loading" : undefined} aria-busy={!d && !error}>
           {[
               "overview",
               "intelligence", "inactive",
@@ -652,7 +652,7 @@ function Console({ me, logout, onRename=()=>{} }) {
             </div>
           )}
           {error && <p role="alert">{error}</p>}
-          {tab==="integrity" && error && !d && <button onClick={()=>reload(t=>t+1)}><RefreshCw/> Retry scan</button>}
+          {error && !d && <button className="admin-page-retry" onClick={()=>reload(t=>t+1)}><RefreshCw/> {tab==="integrity"?"Retry scan":"Try again"}</button>}
           {d && (
             <ToolsPage
               tab={tab}
@@ -753,26 +753,12 @@ function Console({ me, logout, onRename=()=>{} }) {
             </div>
           )}
           {!d && !error && (
-            <div
-  role="status"
-  className="flex flex-col items-center justify-center min-h-[240px] gap-4"
->
-  <div className="relative w-16 h-16 flex items-center justify-center">
-    <div
-      className="absolute inset-0 rounded-full border-[3px] border-indigo-100 animate-spin"
-      style={{ borderTopColor: "var(--brand)" }}
-    />
-    <img
-      src="/codesync-logo.png"
-      alt="CodeSync"
-      className="w-8 h-8 object-contain"
-    />
-  </div>
-
-  <span className="font-semibold">
-    Loading {title.toLowerCase()}...
-  </span>
-</div>
+            <div className="admin-page-loader" role="status" aria-live="polite">
+              <div className="admin-page-loader-content">
+                <span className="admin-page-loader-mark"><img src="/codesync-logo.png" alt="" /></span>
+                <strong>Loading {title.toLowerCase()}…</strong>
+              </div>
+            </div>
           )}
           {d && tab === "overview" && (
             <Overview d={d} nav={nav} detail={show} days={days} />
@@ -822,6 +808,7 @@ function Console({ me, logout, onRename=()=>{} }) {
             />
           )}
           {["notifications", "announcements"].includes(tab) && (
+            <div className="admin-communication-content" hidden={!d}>
             <Communicate
               key={tab}
               d={d}
@@ -832,6 +819,7 @@ function Console({ me, logout, onRename=()=>{} }) {
                 reload((t) => t + 1);
               }}
             />
+            </div>
           )}
           {d && links && <Links key={tab} d={d} monitor={tab === "sync"} />}
           {d && tab === "reports" && (

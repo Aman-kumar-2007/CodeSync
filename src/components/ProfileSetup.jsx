@@ -620,10 +620,10 @@ function ProfileSetup({ onComplete }) {
         }
 
         if (
-            formData.username.trim().length < 3
+            !/^[A-Za-z0-9_][A-Za-z0-9_.-]{2,29}$/.test(formData.username.trim())
         ) {
             toast.error(
-                "Username must be at least 3 characters."
+                "Username: 3–30 letters, numbers, underscores, dots or hyphens; start with a letter, number or underscore."
             )
             return
         }
@@ -775,7 +775,7 @@ function ProfileSetup({ onComplete }) {
                 profileError
             )
 
-            toast.error(profileError.message)
+            toast.error(profileError.code === "23505" ? "That username is already taken." : profileError.message)
             return
         }
 
