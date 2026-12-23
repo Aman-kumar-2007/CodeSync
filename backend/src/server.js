@@ -209,4 +209,5 @@ app.listen(PORT, () => {
     // Do NOT run a global sync on server startup.
     startPlatformSyncJob()
     require("./revision/jobs").start()
+    require("./jobs/notification.job").start()
 })
