@@ -1,3 +1,4 @@
+import CodeSyncLoader from "./CodeSyncLoader";
 import { FeaturedBadges } from "../achievements/Achievements"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
@@ -104,17 +105,7 @@ const PublicStudentProfile = () => {
     // LOADING
     // =====================================================
 
-    if (loading) {
-        return (
-            <div className="flex min-h-screen items-center justify-center bg-[var(--background)]">
-                <div className="flex items-center gap-3 text-sm text-[var(--muted-foreground)]">
-                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-[var(--border)] border-t-indigo-500" />
-
-                    Loading student profile...
-                </div>
-            </div>
-        )
-    }
+    if (loading) return <CodeSyncLoader label="Loading student profile" />;
 
 
     // =====================================================

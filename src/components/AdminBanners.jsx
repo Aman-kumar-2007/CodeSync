@@ -1,9 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { Megaphone, X } from "lucide-react";
 import { supabase } from "../lib/supabase";
 export default function AdminBanners({ userId }) {
   const [list, set] = useState([]);
+  const dismissed = useRef(new Set());
   const key = (id) => "cs-banner-" + userId + "-" + id;
+  const isDismissed = (id) => {
+    if (dismissed.current.has(id)) return true;
+    try { return Boolean(localStorage.getItem(key(id)) || sessionStorage.getItem(key(id))); } catch { return false; }
+  };
   useEffect(() => {
     let current = true,
       loading = false;
@@ -17,7 +22,7 @@ export default function AdminBanners({ userId }) {
             data.filter(
               (b) =>
                 Date.parse(b.ends) > Date.now() &&
-                !sessionStorage.getItem(key(b.id)),
+                !isDismissed(b.id),
             ),
           );
       } catch {
@@ -51,11 +56,14 @@ export default function AdminBanners({ userId }) {
             <p className="text-sm whitespace-pre-wrap">{b.body}</p>
           </div>
           <button
+            type="button"
+            className="relative z-10 shrink-0 cursor-pointer rounded-lg p-2 hover:bg-primary/10"
             aria-label="Dismiss announcement"
             onClick={() => {
-              set(list.filter((r) => r.id !== b.id));
+              dismissed.current.add(b.id);
+              set(old => old.filter((r) => r.id !== b.id));
               try {
-                sessionStorage.setItem(key(b.id), "1");
+                localStorage.setItem(key(b.id), "1");
               } catch {}
             }}
           >

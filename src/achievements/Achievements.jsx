@@ -1,3 +1,4 @@
+import CodeSyncLoader from "../components/CodeSyncLoader";
 import {useSiteControls} from "../lib/SiteControls";
 import {
   createContext,
@@ -387,7 +388,7 @@ export function Collection() {
   if (!state)
     return (
       <section className="aw-panel" role="status">
-        {error || "Loading achievements…"}{" "}
+        {error || <CodeSyncLoader label="Loading achievements" />}{" "}
         {error && (
           <button className="aw-btn" onClick={refresh}>
             Retry
