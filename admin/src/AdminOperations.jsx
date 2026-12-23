@@ -48,17 +48,35 @@ const findings={
  missing_stats:["Missing platform statistics","Verified connections without a statistics row. Check Sync monitor."],
  negative_activity:["Invalid activity counters","Recorded activity contains a negative counter."]
 };
-export function Integrity({data,api,Modal,Table,refresh}){
- const [selected,pick]=useState(null),[confirm,setConfirm]=useState(""),[reason,note]=useState(""),state=useAction();
- const orphan=data.issues.find(r=>r.key==="orphan_activity")?.count||0;
+export function Integrity({data,api,Modal,Table}){
+ const [report,setReport]=useState(data),[selected,pick]=useState(null),[confirm,setConfirm]=useState(""),[reason,note]=useState(""),state=useAction();
+ const [scanBusy,setScanBusy]=useState(false),[scanError,setScanError]=useState("");
+ const scanning=React.useRef(false);
+ const orphan=report.issues.find(r=>r.key==="orphan_activity")?.count;
+ const unavailable=report.issues.filter(r=>r.status==="unavailable"||r.count===null).length;
+ const needsReview=report.issues.filter(r=>r.count>0).length;
+ async function scan(){
+   if(scanning.current)return;
+   scanning.current=true;setScanBusy(true);setScanError("");pick(null);
+   try{
+     const next=await api("integrity");
+     if(!Array.isArray(next?.issues)||!Array.isArray(next?.cleanup))throw Error("Invalid scan response. Please retry.");
+     setReport(next);
+   }catch(e){setScanError(e.message||"Scan failed. Please retry.");}
+   finally{scanning.current=false;setScanBusy(false);}
+ }
  return <div className="stack v7">
- <section className="panel v7-hero"><div><small>Database integrity</small><h2>{data.issues.filter(r=>r.count>0).length} checks need review</h2><p>Last scan {stamp(data.scannedAt)}</p><button onClick={refresh}><ScanLine/> Run scan</button></div><Database size={38}/></section>
- <div className="v7-grid">{data.issues.map(r=><button key={r.key} className="panel v7-finding" onClick={()=>pick(r)}><div className="row"><b>{findings[r.key]?.[0]}</b><span className={"tag "+(r.count?"t3":"t2")}>{r.count?"Review":"Clear"}</span></div><strong>{r.count}</strong><p>{findings[r.key]?.[1]}</p><small>View examples</small></button>)}</div>
+ <section className="panel v7-hero"><div><small>Database integrity</small><h2>{needsReview} {needsReview===1?"check needs":"checks need"} review</h2><p>Last scan {stamp(report.scannedAt)}{unavailable>0?" · "+unavailable+" unavailable":""}</p><button disabled={scanBusy||state.busy} onClick={scan}><ScanLine/> {scanBusy?"Scanning…":"Run scan"}</button></div><Database size={38}/></section>
+ {scanError&&<p className="v7-error" role="alert">{scanError} Previous results are retained; run a successful scan before cleanup.</p>}
+ {unavailable>0&&<p className="v7-error" role="status">Scan incomplete. Unavailable checks need database review and are not marked clear.</p>}
+ <div className="v7-grid">{report.issues.map(r=>{
+ const missing=r.status==="unavailable"||r.count===null;
+ return <button key={r.key} className="panel v7-finding" onClick={()=>pick(r)}><div className="row"><b>{findings[r.key]?.[0]||r.key}</b><span className={"tag "+(missing||r.count?"t3":"t2")}>{missing?"Unavailable":r.count?"Review":"Clear"}</span></div><strong>{missing?"—":r.count}</strong><p>{findings[r.key]?.[1]}</p><small>{missing?"View check details":"View examples"}</small></button>})}</div>
  <section className="panel stack"><div className="row"><div><h2>Controlled cleanup</h2><p>Only orphan daily activity can be moved to a private quarantine. No identity, profile or platform data is deleted.</p></div><Archive/></div><div className="v7-callout"><ShieldCheck/><p>Requires maintenance mode, fresh MFA and a matching scan count of 1–500. Back up the database first.</p></div>
- <button className="primary" disabled={!orphan||orphan>500} onClick={()=>{pick("cleanup");note("");setConfirm("")}}>Review quarantine ({orphan})</button><Message state={state}/>
- <h3>Quarantine history</h3><Table headers={["Batch","When","Rows"]} rows={data.cleanup.map(r=>[r.batch,stamp(r.at_time),r.rows])}/></section>
- {selected&&selected!=="cleanup"&&<Modal title={findings[selected.key]?.[0]} close={()=>pick(null)}><p>{findings[selected.key]?.[1]}</p><p>{selected.count} findings; up to 10 examples:</p><div className="v7-examples">{selected.examples.length?selected.examples.map((r,i)=><code key={i}>{typeof r==="object"?JSON.stringify(r):r}</code>):<p>No examples.</p>}</div></Modal>}
- {selected==="cleanup"&&<Modal title="Quarantine orphan daily activity" close={()=>!state.busy&&pick(null)}><form className="stack" onSubmit={e=>{e.preventDefault();state.run(async msg=>{const r=await api("quarantineActivity",{expected:orphan,confirm,reason});msg(r.count+" rows quarantined. Batch "+r.batch);pick(null);refresh()})}}><p>Move exactly {orphan} orphan activity rows to the private quarantine; live Auth accounts are excluded. A changed scan is rejected.</p><label>Type QUARANTINE<input value={confirm} onChange={e=>setConfirm(e.target.value)} required/></label><label>Reason<textarea value={reason} onChange={e=>note(e.target.value)} required minLength={5} maxLength={200}/></label><Message state={state}/><button className="primary" disabled={state.busy||confirm!=="QUARANTINE"||reason.trim().length<5}>Confirm quarantine</button></form></Modal>}
+ <button className="primary" disabled={scanBusy||state.busy||!!scanError||!orphan||orphan>500} onClick={()=>{pick("cleanup");note("");setConfirm("")}}>Review quarantine ({orphan??"—"})</button><Message state={state}/>
+ <h3>Quarantine history</h3><Table headers={["Batch","When","Rows"]} rows={report.cleanup.map(r=>[r.batch,stamp(r.at_time),r.rows])}/></section>
+ {selected&&selected!=="cleanup"&&<Modal title={findings[selected.key]?.[0]} close={()=>pick(null)}><p>{findings[selected.key]?.[1]}</p>{selected.status==="unavailable"||selected.count===null?<p>This check could not complete. Review the database schema and protected server logs, then run another scan.</p>:<><p>{selected.count} findings; up to 10 examples:</p><div className="v7-examples">{selected.examples?.length?selected.examples.map((r,i)=><code key={i}>{typeof r==="object"?JSON.stringify(r):r}</code>):<p>No examples.</p>}</div></>}</Modal>}
+ {selected==="cleanup"&&<Modal title="Quarantine orphan daily activity" close={()=>!state.busy&&pick(null)}><form className="stack" onSubmit={e=>{e.preventDefault();state.run(async msg=>{const r=await api("quarantineActivity",{expected:orphan,confirm,reason});msg(r.count+" rows quarantined. Batch "+r.batch);pick(null);await scan()})}}><p>Move exactly {orphan} orphan activity rows to the private quarantine; live Auth accounts are excluded. A changed scan is rejected.</p><label>Type QUARANTINE<input value={confirm} onChange={e=>setConfirm(e.target.value)} required/></label><label>Reason<textarea value={reason} onChange={e=>note(e.target.value)} required minLength={5} maxLength={200}/></label><Message state={state}/><button className="primary" disabled={state.busy||confirm!=="QUARANTINE"||reason.trim().length<5}>Confirm quarantine</button></form></Modal>}
  </div>
 }
 export function BackupRecovery({data,api,Table,Modal,refresh}){

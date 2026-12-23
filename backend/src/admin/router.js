@@ -340,6 +340,12 @@ module.exports = (db, origin) => {
         return res
           .status(409)
           .json({ error: "Check schedule or refresh the audience preview." });
+      if (error && ["integrity","snapshot"].includes(req.params.op)) {
+        // Diagnose only by SQLSTATE, never log sensitive query details or response data.
+        const code = /^[A-Z0-9]{5}$/.test(error.code || "") ? error.code : "unknown";
+        console.error("Admin integrity/snapshot failed", code);
+        return res.status(503).json({error:code==="57014" ? "Database scan timed out. Retry shortly." : "Database scan unavailable. Check protected backend logs and the integrity migration."});
+      }
       if (error) throw error;
       if(req.params.op==="studentSync"){
         // The exact existing manual sync guard retains hourly and daily limits.

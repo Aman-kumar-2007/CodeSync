@@ -1,10 +1,10 @@
 const express=require("express"),request=require("supertest"),assert=require("node:assert/strict");
 const staff="10000000-0000-4000-8000-000000000001",student="10000000-0000-4000-8000-000000000002",origin="http://localhost:5174";
-let called=0,allowed=true,fail=false;
+let called=0,allowed=true,fail=false,scanCode="42501";
 const fake={auth:{getUser:async()=>({data:{user:{id:staff}}})},rpc:(name,p)=>{
  if(name==="cs_student_allowed")return {abortSignal:async()=>fail?{error:true}:{data:allowed}};
  assert.equal(name,"cs_console_v7");called++;
- return Promise.resolve(p.op==="integrity"?{error:{code:"42501"}}:{data:p.op==="studentSync"?true:{ok:true}});
+ return Promise.resolve(p.op==="integrity"?{error:{code:scanCode}}:{data:p.op==="studentSync"?true:{ok:true}});
 }};
 let cfg=require.resolve("../backend/src/config/supabase");require.cache[cfg]={id:cfg,filename:cfg,loaded:true,exports:fake};
 let guard=require.resolve("../backend/src/services/syncGuard");require.cache[guard]={id:guard,filename:guard,loaded:true,exports:{guardedSync:async(uid,cb,mode)=>{assert.equal(uid,student);assert.equal(mode,"manual");return {admission:{accepted:true},result:{synced:["LEETCODE"],failed:[]}}}}};
@@ -15,7 +15,14 @@ const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).se
  await request(app).post("/api/admin/accountSettings").send({}).expect(403);
  await post("accountSettings",{},"aal1").expect(403);
  await post("accountSettings").expect(200);
+ await post("integrity",{},"aal1").expect(403);
  await post("integrity").expect(403);
+ scanCode="57014";
+ const timed=await post("integrity").expect(503);assert.match(timed.body.error,/timed out/);
+ scanCode="42703";
+ const unavailable=await post("integrity").expect(503);assert.match(unavailable.body.error,/unavailable/);
+ await post("integrity").expect(503);
+ await post("integrity").expect(429);
  await post("studentRestrict",{ids:[student],suspended:true,reason:"Test suspension"},"aal2",301).expect(403);
  await post("studentRestrict",{ids:[student,student],suspended:true,reason:"Test restriction"}).expect(400);
  await post("studentRestrict",{ids:[student],suspended:true,reason:"Test suspension"}).expect(200);
@@ -32,6 +39,6 @@ const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).se
  await request(app).get("/student").set("Authorization","Bearer test").expect(200);
  allowed=false;await request(app).get("/student").set("Authorization","Bearer test").expect(403);
  fail=true;await request(app).get("/student").set("Authorization","Bearer test").expect(503);
- assert.equal(called,8);
- console.log("V7 HTTP: Origin, MFA, validation, delegation, protected student access and fail-closed checks passed");
+ assert.equal(called,11);
+ console.log("V7.1 HTTP: scan errors, scan rate limit, Origin, MFA, validation, delegation, protected student access and fail-closed checks passed");
 })().catch(e=>{console.error(e);process.exitCode=1});
