@@ -1,5 +1,5 @@
 import React from "react";
-import { CodeXml, GitBranch, Trophy, Activity, Flame, Medal } from "lucide-react";
+import { CodeXml, GitBranch, Trophy, Activity, Flame, Medal, ArrowDownWideNarrow, ChevronDown } from "lucide-react";
 
 export const rankingOptions = [
   ["all", "All metrics"],
@@ -29,9 +29,11 @@ export const metricValue = (r, key, days) => {
   return ["current_streak","max_streak"].includes(key) ? n + "d" : ["active_days","dev_days","cp_days","dsa_days"].includes(key) ? n + "/" + days + "d" : n;
 };
 export function RankingSelect({ metric, onChange }) {
-  return <label className="perf-sort"><span>Rank by</span><select aria-label="Ranking metric" value={metric} onChange={e => onChange(e.target.value)}>
+  return <label className="range perf-sort" title={metric === "all" ? "All metrics · sorted by current streak" : "Rank by " + metricLabel(metric)}>
+    <ArrowDownWideNarrow aria-hidden="true"/><span>Rank by</span>
+    <select aria-label="Ranking metric" value={metric} onChange={e => onChange(e.target.value)}>
     {rankingOptions.map(([k,t]) => <option key={k} value={k}>{t}</option>)}
-  </select>{metric === "all" && <small>All metrics · sorted by current streak</small>}</label>;
+  </select><ChevronDown aria-hidden="true"/></label>;
 }
 export const performanceFields = [
   ["questions","Total solved (tracked platforms)"],["lc_solved","LeetCode solved"],
