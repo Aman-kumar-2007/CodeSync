@@ -2,6 +2,7 @@ const supabase = require("../config/supabase")
 
 const {
     getLeaderboard,
+    invalidateLeaderboard,
 } = require("./leaderboard.service")
 
 const {
@@ -12,6 +13,8 @@ const {
     getCombinedDailyActivity,
 } = require("./dailyActivity.service")
 
+
+const { saveIdentity, literalUsernamePattern } = require("./profileIdentity");
 
 const PROFILE_BUCKET = "profile-images"
 
@@ -28,27 +31,11 @@ const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 /* GET PUBLIC STUDENT PROFILE                                   */
 /* ============================================================= */
 
-const getStudentProfile = async (username) => {
-    if (!username?.trim()) {
-        const error = new Error(
-            "Username is required."
-        )
-
-        error.statusCode = 400
-        throw error
-    }
-
-    const {
-        data: user,
-        error: userError,
-    } = await supabase
-        .from("users")
-        .select("id, username")
-        .ilike(
-            "username",
-            username.trim()
-        )
-        .maybeSingle()
+const getStudentProfile = async (username, ownerId = null) => {
+    const query = supabase.from("users").select("id, username");
+    const { data: user, error: userError } = await (
+        ownerId ? query.eq("id", ownerId) : query.ilike("username", literalUsernamePattern(username))
+    ).maybeSingle();
 
     if (userError) {
         throw new Error(
@@ -56,7 +43,7 @@ const getStudentProfile = async (username) => {
         )
     }
 
-    if (!user) {
+    if (!user || (!ownerId && user.username?.toLowerCase() !== username.trim().toLowerCase())) {
         const error = new Error(
             "Student not found."
         )
@@ -402,24 +389,8 @@ const getMyProfile = async (userId) => {
         throw error
     }
 
-    const {
-        data: user,
-        error,
-    } = await supabase
-        .from("users")
-        .select("username")
-        .eq("id", userId)
-        .single()
+    return getStudentProfile(null, userId)
 
-    if (error) {
-        throw new Error(
-            `Failed to load current user: ${error.message}`
-        )
-    }
-
-    return getStudentProfile(
-        user.username
-    )
 }
 
 
@@ -427,58 +398,17 @@ const getMyProfile = async (userId) => {
 /* UPDATE MY PROFILE                                             */
 /* ============================================================= */
 
-const updateMyProfile = async (
-    userId,
-    { fullName }
-) => {
-    if (!userId) {
-        const error = new Error(
-            "User ID is required."
-        )
-
-        error.statusCode = 400
-        throw error
+const updateMyProfile = async (userId, input) => {
+    const identity = await saveIdentity(supabase, userId, input);
+    await invalidateLeaderboard();
+    try {
+        // Preserve the existing response contract whenever stats are available.
+        return await getMyProfile(userId);
+    } catch {
+        // Identity is already committed. Do not report a failed rename just
+        // because an unrelated platform analytics query is temporarily down.
+        return { profile: identity };
     }
-
-    const name =
-        fullName?.trim()
-
-    if (!name) {
-        const error = new Error(
-            "Full name is required."
-        )
-
-        error.statusCode = 400
-        throw error
-    }
-
-    const { error } =
-        await supabase
-            .from("student_profiles")
-            .upsert(
-                {
-                    user_id:
-                        userId,
-
-                    full_name:
-                        name,
-
-                    branch:
-                        "CSE",
-                },
-                {
-                    onConflict:
-                        "user_id",
-                }
-            )
-
-    if (error) {
-        throw new Error(
-            `Failed to save student profile: ${error.message}`
-        )
-    }
-
-    return getMyProfile(userId)
 }
 
 

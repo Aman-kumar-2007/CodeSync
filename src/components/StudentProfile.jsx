@@ -82,7 +82,7 @@ function ProfileLoading() { return <CodeSyncLoader label="Loading profile" /> }
 /* MAIN COMPONENT                                                */
 /* ============================================================= */
 
-function StudentProfile({ onPlatformsChanged, liveProfile }) {
+function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) {
 
     const [profile, setProfile] = useState(null)
 
@@ -96,6 +96,7 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
 
     const [editForm, setEditForm] = useState({
         name: "",
+        username: "",
     })
 
     const [savingProfile, setSavingProfile] =
@@ -165,9 +166,6 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
             if (cached) {
                 setProfile(cached.profile || null)
                 setSocialAccounts(cached.social || {})
-                setEditForm({
-                    name: cached.profile?.name || "",
-                })
                 setEmail(
                     cached.email ||
                     session.user?.email ||
@@ -223,9 +221,6 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
 
             setProfile(normalizedProfile)
             setSocialAccounts(social)
-            setEditForm({
-                name: normalizedProfile.name || "",
-            })
             setEmail(email)
 
             // Persist the fresh profile for instant display after refresh/navigation.
@@ -286,8 +281,8 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
         if (!profile) return
 
         setEditForm({
-            name:
-                profile.name || "",
+            name: profile.name || "",
+            username: profile.username || "",
         })
 
         setEditOpen(true)
@@ -318,10 +313,17 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
             editForm.name.trim()
 
 
-        if (!fullName) {
+        const username = editForm.username.trim()
+        const usernameChanged = username !== profile.username
+
+        if (!fullName || fullName.length > 120) {
+            toast.error("Enter a full name between 1 and 120 characters.")
             return
         }
-
+        if (usernameChanged && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{2,29}$/.test(username)) {
+            toast.error("Username: 3–30 letters, numbers, underscores, dots or hyphens; start with a letter, number or underscore.")
+            return
+        }
 
         try {
 
@@ -359,6 +361,7 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
 
                         body: JSON.stringify({
                             fullName,
+                            ...(usernameChanged ? { username } : {}),
                         }),
                     }
                 )
@@ -393,67 +396,31 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
                 data.streak || {}
 
 
-            setProfile((prev) => ({
-                ...prev,
-
-                ...profileData,
-
-                rank:
-                    ranking.rank ??
-                    prev.rank ??
-                    null,
-
-                score:
-                    ranking.score ??
-                    prev.score ??
-                    0,
-
-                solved:
-                    ranking.solved ??
-                    prev.solved ??
-                    0,
-
-                currentStreak:
-                    streak.current ??
-                    prev.currentStreak ??
-                    0,
-
-                maxStreak:
-                    streak.max ??
-                    prev.maxStreak ??
-                    0,
-
-                platforms:
-                    data.platforms ??
-                    prev.platforms ??
-                    {},
-
-                topics:
-                    data.topics ??
-                    prev.topics ??
-                    [],
-
-                contests:
-                    data.contests ??
-                    prev.contests ??
-                    0,
-
-                activity:
-                    data.activity ??
-                    prev.activity ??
-                    [],
-            }))
-
-
-            if (data.social) {
-                setSocialAccounts(
-                    data.social
-                )
+            if (usernameChanged && profileData.username !== username) {
+                throw new Error("Username was not updated. Please check that the latest backend is deployed.")
             }
-
+            const updated = {
+                ...profile,
+                ...profileData,
+                rank: ranking.rank ?? profile.rank ?? null,
+                score: ranking.score ?? profile.score ?? 0,
+                solved: ranking.solved ?? profile.solved ?? 0,
+                currentStreak: streak.current ?? profile.currentStreak ?? 0,
+                maxStreak: streak.max ?? profile.maxStreak ?? 0,
+                platforms: data.platforms ?? profile.platforms ?? {},
+                topics: data.topics ?? profile.topics ?? [],
+                contests: data.contests ?? profile.contests ?? 0,
+                activity: data.activity ?? profile.activity ?? [],
+            }
+            const social = data.social ?? socialAccounts
+            setProfile(updated)
+            setSocialAccounts(social)
+            setCachedData(`student_profile_${session.user.id}`, { profile: updated, social, email })
+            clearCachedData("leaderboard")
+            onIdentityChanged?.({ userId: session.user.id, username: updated.username, name: updated.name })
 
             setEditOpen(false)
-            toast.success("Profile updated successfully.")
+            toast.success(usernameChanged ? "Username updated. Use your new username to sign in." : "Profile updated successfully.")
 
         } catch (error) {
 
@@ -1918,14 +1885,15 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
 
                                     <ModalInput
                                         label="Username"
-                                        value={
-                                            profile.username
-                                        }
-                                        icon={
-                                            AtSign
-                                        }
-                                        disabled
+                                        name="username"
+                                        value={editForm.username}
+                                        onChange={handleProfileChange}
+                                        icon={AtSign}
+                                        editable
                                     />
+                                    <p className="text-xs leading-relaxed text-muted-foreground">
+                                        3–30 characters. Your sign-in username and public profile link will change.
+                                    </p>
 
 
                                     <ModalInput
@@ -1993,7 +1961,7 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
 
 
                                     <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
-                                        Username, email and institute information are managed through your CodeSync account.
+                                        Email and institute information remain protected. Your username can be edited above.
                                     </p>
 
                                 </div>
@@ -2025,7 +1993,8 @@ function StudentProfile({ onPlatformsChanged, liveProfile }) {
                                     disabled={
                                         savingProfile ||
                                         uploadingPhoto ||
-                                        !editForm.name.trim()
+                                        !editForm.name.trim() ||
+                                        !editForm.username.trim()
                                     }
                                     className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white shadow-[0_8px_25px_rgba(99,102,241,0.18)] transition-all hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
@@ -2766,6 +2735,7 @@ function ModalInput({
                 <input
                     type="text"
                     name={name}
+                    aria-label={label}
                     value={value || ""}
                     onChange={onChange}
                     disabled={disabled}

@@ -90,4 +90,12 @@ const getLeaderboard = async (currentUserId) => {
     }
 }
 
-module.exports = { getLeaderboard }
+async function invalidateLeaderboard() {
+    // Wait for an already-running read so an older snapshot cannot repopulate
+    // the cache after the invalidation.
+    if (pending) await pending.catch(() => {});
+    cache = null;
+    cachedAt = 0;
+    cacheRevision = -1;
+}
+module.exports = { getLeaderboard, invalidateLeaderboard }

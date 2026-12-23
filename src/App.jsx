@@ -652,6 +652,18 @@ function App() {
         return () => { cancelled = true }
     }, [currentPage, platformRevision])
 
+    function onIdentityChanged(identity) {
+        if (identity.userId !== activeUserRef.current) return
+        setProfile(previous => previous ? { ...previous, ...identity } : previous)
+        try {
+            const key = getProfileCacheKey(identity.userId)
+            const cached = JSON.parse(localStorage.getItem(key) || "null")
+            if (cached?.userId === identity.userId) {
+                localStorage.setItem(key, JSON.stringify({ ...cached, ...identity }))
+            }
+        } catch {}
+    }
+
     function onPlatformsChanged(nextProfile) {
         if (nextProfile.userId !== activeUserRef.current) return
         window.dispatchEvent(new Event("codesync:recheck-badges"))
@@ -1087,7 +1099,7 @@ function App() {
                                 className={activePage === "Leaderboard" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Leaderboard"}
                             >
-                                <Leaderboard key={platformRevision} />
+                                <Leaderboard key={JSON.stringify([platformRevision, profile?.username, profile?.name])} />
                             </div>
                         )}
 
@@ -1100,7 +1112,7 @@ function App() {
                                 className={activePage === "Student Profile" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Student Profile"}
                             >
-                                <StudentProfile onPlatformsChanged={onPlatformsChanged} liveProfile={profile} />
+                                <StudentProfile onPlatformsChanged={onPlatformsChanged} onIdentityChanged={onIdentityChanged} liveProfile={profile} />
                             </div>
                         )}
 

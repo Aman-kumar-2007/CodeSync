@@ -1,7 +1,10 @@
+import FeedbackForm from "./FeedbackForm"
+import { useSiteControls } from "../lib/SiteControls"
 import { toast } from "../feedback/store"
 import { useEffect, useState } from "react"
 import { supabase } from "../lib/supabase"
 import {
+    MessageSquare,
     Bell,
     Trophy,
     Medal,
@@ -76,6 +79,7 @@ function Settings({
     onLogout,
     onViewProfile,
 }) {
+    const flags = useSiteControls()
     const [notifications, setNotifications] =
         useState(DEFAULT_NOTIFICATIONS)
 
@@ -789,6 +793,23 @@ function Settings({
                         </a>
                     </div>
                 </section>
+
+                {flags.feedback && (
+                    <section className="mt-5 rounded-2xl border border-border bg-card">
+                        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+                            <div className="flex items-start gap-4">
+                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                    <MessageSquare size={19} />
+                                </span>
+                                <div>
+                                    <h2 className="text-base font-bold">Feedback & support</h2>
+                                    <p className="mt-1 text-sm text-muted-foreground">Suggest an improvement, report a bug, or ask for help.</p>
+                                </div>
+                            </div>
+                            <FeedbackForm variant="settings" />
+                        </div>
+                    </section>
+                )}
 
                 {/* Footer */}
                 <div className="py-8 text-center">
