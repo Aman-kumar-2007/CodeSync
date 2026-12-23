@@ -10,7 +10,8 @@ import {
     Clock3,
     Trash2,
 } from "lucide-react"
-import { supabase } from "../lib/supabase"
+import { useInbox } from "../lib/notifications"
+import { useSiteControls } from "../lib/SiteControls"
 
 
 const getNotificationIcon = (type) => {
@@ -84,252 +85,23 @@ const formatNotificationTime = (date) => {
 }
 
 
-function Notifications() {
-    const [notifications, setNotifications] =
-        useState([])
-
-    const [loading, setLoading] =
-        useState(true)
-
-    const [actionLoading, setActionLoading] =
-        useState(false)
-
-    const [error, setError] =
-        useState("")
-
-
-    const unreadCount =
-        notifications.filter(
-            (notification) =>
-                !notification.isRead
-        ).length
-
-
-    const getAccessToken = async () => {
-        const {
-            data: { session },
-        } = await supabase.auth.getSession()
-
-        if (!session?.access_token) {
-            throw new Error(
-                "Authentication session not found."
-            )
-        }
-
-        return session.access_token
-    }
-
-
-    const fetchNotifications = async () => {
-        try {
-            setLoading(true)
-            setError("")
-
-            const token =
-                await getAccessToken()
-
-            const response = await fetch(
-                "https://codesync-su2x.onrender.com/api/notifications",
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            )
-
-            const result =
-                await response.json()
-
-            if (!response.ok || !result.success) {
-                throw new Error(
-                    result.message ||
-                    "Failed to load notifications."
-                )
-            }
-
-            setNotifications(
-                result.data?.notifications || []
-            )
-        } catch (error) {
-            console.error(
-                "Notifications fetch error:",
-                error
-            )
-
-            setError(
-                error.message ||
-                "Failed to load notifications."
-            )
-        } finally {
-            setLoading(false)
-        }
-    }
-
-
+function Notifications({active = true}) {
+    const flags = useSiteControls()
+    const [offset,setOffset] = useState(0)
+    const {notifications, unreadCount, totalCount, loading, error, busy:actionLoading, refresh, act} = useInbox(active && flags.notifications,offset)
     useEffect(() => {
-        fetchNotifications()
-    }, [])
-
-
-    const markAsRead = async (
-        recipientId
-    ) => {
-        try {
-            const token =
-                await getAccessToken()
-
-            const response = await fetch(
-                `https://codesync-su2x.onrender.com/api/notifications/${recipientId}/read`,
-                {
-                    method: "PUT",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            )
-
-            const result =
-                await response.json()
-
-            if (!response.ok || !result.success) {
-                throw new Error(
-                    result.message ||
-                    "Failed to mark notification as read."
-                )
-            }
-
-            setNotifications((prev) =>
-                prev.map((notification) =>
-                    notification.id === recipientId
-                        ? {
-                            ...notification,
-                            isRead: true,
-                            readAt:
-                                result.data?.read_at ||
-                                new Date().toISOString(),
-                        }
-                        : notification
-                )
-            )
-            toast.success("Notification marked as read.")
-        } catch (error) {
-            console.error(
-                "Mark notification read error:",
-                error
-            )
-
-            toast.error(
-                error.message ||
-                "Failed to update notification."
-            )
-        }
+        if (active && !loading && !error && offset > 0 && offset >= totalCount) setOffset(Math.max(0,Math.floor((totalCount-1)/100)*100))
+    },[active,loading,error,offset,totalCount])
+    const perform = async (path, method, message) => {
+        try { if(await act(path,method)) { if(path === "" || path === "/read-all") setOffset(0); if(message)toast.success(message) } }
+        catch(error) {toast.error(error.message || "Could not update notifications.")}
     }
-
-
-    const markAllAsRead = async () => {
-        if (unreadCount === 0) return
-
-        try {
-            setActionLoading(true)
-            setError("")
-
-            const token =
-                await getAccessToken()
-
-            const response = await fetch(
-                "https://codesync-su2x.onrender.com/api/notifications/read-all",
-                {
-                    method: "PUT",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            )
-
-            const result =
-                await response.json()
-
-            if (!response.ok || !result.success) {
-                throw new Error(
-                    result.message ||
-                    "Failed to mark notifications as read."
-                )
-            }
-
-            setNotifications((prev) =>
-                prev.map((notification) => ({
-                    ...notification,
-                    isRead: true,
-                    readAt:
-                        notification.readAt ||
-                        new Date().toISOString(),
-                }))
-            )
-            toast.success("All notifications marked as read.")
-        } catch (error) {
-            console.error(
-                "Mark all notifications error:",
-                error
-            )
-
-            toast.error(
-                error.message ||
-                "Failed to update notifications."
-            )
-        } finally {
-            setActionLoading(false)
-        }
-    }
-
-
+    const markAsRead = id => perform("/"+encodeURIComponent(id)+"/read","PUT")
+    const markAllAsRead = () => perform("/read-all","PUT","All notifications marked as read.")
     const clearAll = async () => {
-        if (notifications.length === 0) return
-        if (!await confirmAction("Clear all notifications?", {title:"Clear notifications",confirmLabel:"Clear all",danger:true})) return
-
-        try {
-            setActionLoading(true)
-            setError("")
-
-            const token =
-                await getAccessToken()
-
-            const response = await fetch(
-                "https://codesync-su2x.onrender.com/api/notifications",
-                {
-                    method: "DELETE",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            )
-
-            const result =
-                await response.json()
-
-            if (!response.ok || !result.success) {
-                throw new Error(
-                    result.message ||
-                    "Failed to clear notifications."
-                )
-            }
-
-            setNotifications([])
-            toast.success("Notifications cleared.")
-        } catch (error) {
-            console.error(
-                "Clear notifications error:",
-                error
-            )
-
-            toast.error(
-                error.message ||
-                "Failed to clear notifications."
-            )
-        } finally {
-            setActionLoading(false)
-        }
+        if(!totalCount || !await confirmAction("Clear all notifications?", {title:"Clear notifications",confirmLabel:"Clear all",danger:true}))return
+        await perform("","DELETE","Notifications cleared.")
     }
-
 
     if (loading) return <CodeSyncLoader label="Loading notifications" />;
 
@@ -384,7 +156,7 @@ function Notifications() {
 
                 {error && (
                     <div className="mb-5 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-xs text-red-400">
-                        {error}
+                        {error} <button onClick={() => refresh()} className="ml-2 underline">Retry</button>
                     </div>
                 )}
 
@@ -422,7 +194,7 @@ function Notifications() {
                                 </div>
 
                                 <p className="mt-4 text-sm font-semibold">
-                                    No notifications
+                                    {error ? "Inbox unavailable" : "No notifications"}
                                 </p>
 
                                 <p className="mt-1 text-xs text-muted-foreground">
@@ -446,6 +218,7 @@ function Notifications() {
                                                 notification.id
                                             }
                                             type="button"
+                                            disabled={actionLoading}
                                             onClick={() => {
                                                 if (
                                                     !notification.isRead
@@ -501,6 +274,11 @@ function Notifications() {
                     </div>
 
 
+                    {totalCount > 100 && <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs">
+                        <button disabled={offset === 0 || actionLoading} onClick={() => setOffset(Math.max(0,offset-100))} className="rounded-lg border border-border px-3 py-2 disabled:opacity-40">Previous</button>
+                        <span className="text-muted-foreground">{Math.min(offset+1,totalCount)}–{Math.min(offset+100,totalCount)} of {totalCount}</span>
+                        <button disabled={offset+100 >= totalCount || actionLoading} onClick={() => setOffset(offset+100)} className="rounded-lg border border-border px-3 py-2 disabled:opacity-40">Next</button>
+                    </div>}
                     {/* Bottom */}
                     <div className="flex items-center justify-between border-t border-border bg-secondary/20 px-5 py-4">
 
@@ -514,7 +292,7 @@ function Notifications() {
                             onClick={clearAll}
                             disabled={
                                 actionLoading ||
-                                notifications.length === 0
+                                totalCount === 0
                             }
                             className="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
                         >

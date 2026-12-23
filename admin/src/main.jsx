@@ -2463,7 +2463,7 @@ function Communicate({ d, banner, initial, refresh }) {
           <small>
             {banner
               ? "Visible to matching students during the scheduled window."
-              : "Notifications go to the CodeSync inbox immediately after confirmation."}
+              : "Delivered to eligible students with Platform Updates enabled after confirmation."}
           </small>
         </section>
       </div>
@@ -2524,7 +2524,7 @@ function Communicate({ d, banner, initial, refresh }) {
         >
           <p>Review the content and audience before {banner ? "publishing" : "sending"}.</p>
           <div className="delivery-preview"><small>STUDENT VIEW · PREVIEW</small><div className="message4">{banner ? <Megaphone/> : <Bell/>}<div><b>{pending.title}</b><p className="text4">{pending.body}</p></div></div></div>
-          <div className="delivery-meta"><div><small>Audience</small><b>{pending.audience === "all" ? "All students" : pending.audience === "platform" ? providers[pending.key] || pending.key : pending.audience === "badge" ? initial?.name || "Badge recipients" : "Selected student"}</b></div><div><small>Matching recipients</small><b>{num(pending.count)}</b></div><div><small>Delivery</small><b>{banner ? "Dashboard banner" : "In-app notification"}</b></div>{banner && <div><small>Schedule</small><b>{pending.starts ? new Date(pending.starts).toLocaleString() : "Now"} → {new Date(pending.ends).toLocaleString()}</b></div>}</div>
+          <div className="delivery-meta"><div><small>Audience</small><b>{pending.audience === "all" ? "All students" : pending.audience === "platform" ? providers[pending.key] || pending.key : pending.audience === "badge" ? initial?.name || "Badge recipients" : "Selected student"}</b></div><div><small>Eligible recipients</small><b>{num(pending.count)}</b></div><div><small>Delivery</small><b>{banner ? "Dashboard banner" : "In-app notification"}</b></div>{banner && <div><small>Schedule</small><b>{pending.starts ? new Date(pending.starts).toLocaleString() : "Now"} → {new Date(pending.ends).toLocaleString()}</b></div>}</div>
           {error && <p role="alert">{error}</p>}
           <div className="delivery-actions"><button disabled={busy} onClick={()=>preview(null)}>Edit message</button><button className="primary" disabled={busy} onClick={submit}>
             <Send />

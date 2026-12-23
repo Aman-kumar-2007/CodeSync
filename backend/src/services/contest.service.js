@@ -71,6 +71,7 @@ const getLeetCodeUpcomingContests = async () => {
         "https://leetcode.com/graphql/",
         {
             method: "POST",
+            signal: AbortSignal.timeout(20000),
 
             headers: {
                 "Content-Type": "application/json",
@@ -275,5 +276,7 @@ const getPastContests = async (userId) => {
 
 module.exports = {
     getUpcomingContests,
+    getCodeforcesUpcomingContests,
+    getLeetCodeUpcomingContests,
     getPastContests,
 }

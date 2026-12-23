@@ -1159,7 +1159,7 @@ function App() {
                                 className={activePage === "Notifications" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Notifications"}
                             >
-                                <Notifications />
+                                <Notifications active={activePage === "Notifications"} />
                             </div>
                         )}
 

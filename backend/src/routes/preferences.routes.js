@@ -10,6 +10,7 @@ const {
 
 
 const router = express.Router()
+router.use((req,res,next)=>{res.set("Cache-Control","no-store");next()})
 
 
 /* ============================================================= */
@@ -40,7 +41,6 @@ router.get(
             return res.status(500).json({
                 success: false,
                 message:
-                    error.message ||
                     "Failed to load preferences.",
             })
         }
@@ -74,11 +74,10 @@ router.put(
                 error
             )
 
-            return res.status(400).json({
+            return res.status(error.status || 503).json({
                 success: false,
                 message:
-                    error.message ||
-                    "Failed to update preferences.",
+                    error.status === 400 ? "Invalid preferences." : "Failed to update preferences.",
             })
         }
     }

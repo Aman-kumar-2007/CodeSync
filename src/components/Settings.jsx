@@ -2,7 +2,7 @@ import FeedbackForm from "./FeedbackForm"
 import { useSiteControls } from "../lib/SiteControls"
 import { toast } from "../feedback/store"
 import { useEffect, useState } from "react"
-import { supabase } from "../lib/supabase"
+import { notificationRequest } from "../lib/notifications"
 import {
     MessageSquare,
     Bell,
@@ -86,6 +86,7 @@ function Settings({
     const [notificationsLoading, setNotificationsLoading] =
         useState(true)
 
+    const [notificationsError, setNotificationsError] = useState("")
     const [notificationsSaving, setNotificationsSaving] =
         useState(false)
 
@@ -144,119 +145,26 @@ function Settings({
     /* NOTIFICATIONS                                              */
     /* ========================================================= */
 
-    useEffect(() => {
-        const fetchNotificationPreferences = async () => {
-            try {
-                setNotificationsLoading(true)
-
-                const {
-                    data: { session },
-                } = await supabase.auth.getSession()
-
-                if (!session?.access_token) {
-                    throw new Error(
-                        "Authentication session not found."
-                    )
-                }
-
-                const response = await fetch(
-                    "https://codesync-su2x.onrender.com/api/preferences",
-                    {
-                        headers: {
-                            Authorization: `Bearer ${session.access_token}`,
-                        },
-                    }
-                )
-
-                const result = await response.json()
-
-                if (!response.ok || !result.success) {
-                    throw new Error(
-                        result.message ||
-                        "Failed to load notification preferences."
-                    )
-                }
-
-                setNotifications({
-                    ...DEFAULT_NOTIFICATIONS,
-                    ...result.data,
-                })
-            } catch (error) {
-                console.error(
-                    "Notification preferences fetch error:",
-                    error
-                )
-            } finally {
-                setNotificationsLoading(false)
-            }
-        }
-
-        fetchNotificationPreferences()
-    }, [])
-
+    const fetchNotificationPreferences = async () => {
+        setNotificationsLoading(true)
+        setNotificationsError("")
+        try { setNotifications(await notificationRequest("preferences")) }
+        catch(error) { setNotificationsError(error.message) }
+        finally {setNotificationsLoading(false)}
+    }
+    useEffect(() => { fetchNotificationPreferences() }, [])
 
     const toggleNotification = async (key) => {
-        if (notificationsSaving) {
-            return
-        }
-
-        const nextNotifications = {
-            ...notifications,
-            [key]: !notifications[key],
-        }
-
+        if (notificationsSaving || notificationsLoading || notificationsError || !flags.notifications) return
+        setNotificationsSaving(true)
         try {
-            setNotificationsSaving(true)
-
-            const {
-                data: { session },
-            } = await supabase.auth.getSession()
-
-            if (!session?.access_token) {
-                throw new Error(
-                    "Authentication session not found."
-                )
-            }
-
-            const response = await fetch(
-                "https://codesync-su2x.onrender.com/api/preferences",
-                {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${session.access_token}`,
-                    },
-                    body: JSON.stringify(
-                        nextNotifications
-                    ),
-                }
-            )
-
-            const result = await response.json()
-
-            if (!response.ok || !result.success) {
-                throw new Error(
-                    result.message ||
-                    "Failed to update notification preferences."
-                )
-            }
-
-            setNotifications({
-                ...DEFAULT_NOTIFICATIONS,
-                ...result.data,
-            })
+            setNotifications(await notificationRequest("preferences", {
+                method:"PUT", body:JSON.stringify({[key]:!notifications[key]})
+            }))
             toast.success("Notification preferences saved.")
-        } catch (error) {
-            console.error(
-                "Notification preferences update error:",
-                error
-            )
-            toast.error(error.message || "Could not update notification preferences.")
-        } finally {
-            setNotificationsSaving(false)
-        }
+        } catch(error) {setNotificationsError(error.message);toast.error("Could not save preferences.")}
+        finally {setNotificationsSaving(false)}
     }
-
 
     /* ========================================================= */
     /* LOGOUT                                                     */
@@ -438,7 +346,7 @@ function Settings({
                 {/* MAIN GRID                                         */}
                 {/* ================================================= */}
 
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.05fr_0.95fr]">
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.05fr_0.95fr]">
 
 
                     {/* ================================================= */}
@@ -456,9 +364,13 @@ function Settings({
                         />
 
 
+                        {(notificationsLoading || notificationsError || notificationsSaving || !flags.notifications) && <div className="border-b border-border px-5 py-3 text-xs text-muted-foreground" role="status">
+                            {notificationsLoading ? "Loading preferences…" : notificationsError ? <>{notificationsError} <button onClick={fetchNotificationPreferences} className="ml-2 text-primary underline">Retry</button></> : notificationsSaving ? "Saving preferences…" : "Notifications are temporarily paused."}
+                        </div>}
                         <div className="divide-y divide-border">
 
                             <NotificationRow
+                                disabled={notificationsLoading || notificationsSaving || !!notificationsError || !flags.notifications}
                                 icon={Trophy}
                                 iconClass="text-amber-400"
                                 title="Contest Notifications"
@@ -475,6 +387,7 @@ function Settings({
 
 
                             <NotificationRow
+                                disabled={notificationsLoading || notificationsSaving || !!notificationsError || !flags.notifications}
                                 icon={Medal}
                                 iconClass="text-blue-400"
                                 title="Leaderboard Updates"
@@ -490,10 +403,11 @@ function Settings({
                             />
 
                             <NotificationRow
+                                disabled={notificationsLoading || notificationsSaving || !!notificationsError || !flags.notifications}
                                 icon={Megaphone}
                                 iconClass="text-cyan-400"
                                 title="Platform Updates"
-                                description="Features, maintenance and important announcements."
+                                description="Optional platform notices, revision reminders and announcements."
                                 enabled={
                                     notifications.platform
                                 }
@@ -641,12 +555,11 @@ function Settings({
                                     <div>
 
                                         <p className="text-xs font-bold">
-                                            Your preferences are saved
+                                            Notification preferences
                                         </p>
 
-                                        <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
-                                            Your notification preferences
-                                            are saved to your CodeSync account.
+                                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                                            Changes apply to future notifications. Existing inbox messages stay until cleared.
                                         </p>
 
                                     </div>
@@ -914,7 +827,7 @@ function NotificationRow({
                     {title}
                 </p>
 
-                <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
                     {description}
                 </p>
 
@@ -923,6 +836,7 @@ function NotificationRow({
 
             <Toggle
                 enabled={enabled}
+                label={title}
                 onClick={onToggle}
                 disabled={disabled}
             />
@@ -938,6 +852,7 @@ function NotificationRow({
 
 function Toggle({
     enabled,
+    label,
     onClick,
     disabled = false,
 }) {
@@ -946,17 +861,15 @@ function Toggle({
             type="button"
             onClick={onClick}
             disabled={disabled}
-            aria-label={
-                enabled
-                    ? "Disable notification"
-                    : "Enable notification"
-            }
+            role="switch"
+            aria-checked={enabled}
+            aria-label={label}
             className={`relative h-6 w-11 shrink-0 rounded-full p-1 transition-all ${disabled
                 ? "cursor-not-allowed opacity-60"
                 : ""
                 } ${enabled
                     ? "bg-primary"
-                    : "bg-slate-700"
+                    : "bg-muted-foreground/40"
                 }`}
         >
 

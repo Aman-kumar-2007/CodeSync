@@ -1,134 +1,30 @@
 const express = require("express")
 const requireAuth = require("../middleware/auth.middleware")
-
-const {
-    getUserNotifications,
-    markNotificationAsRead,
-    markAllNotificationsAsRead,
-    clearAllNotifications,
-} = require("../services/notification.service")
-
+const service = require("../services/notification.service")
 const router = express.Router()
 
-
-router.get("/", requireAuth, async (req, res) => {
-    try {
-        const data = await getUserNotifications(
-            req.userId
-        )
-
-        return res.json({
-            success: true,
-            data,
-        })
-    } catch (error) {
-        console.error(
-            "Get notifications error:",
-            error
-        )
-
-        return res.status(500).json({
-            success: false,
-            message:
-                error.message ||
-                "Failed to load notifications.",
-        })
-    }
+router.use(requireAuth, (req, res, next) => {
+    res.set("Cache-Control", "no-store")
+    next()
 })
-
-
-router.put(
-    "/:id/read",
-    requireAuth,
-    async (req, res) => {
-        try {
-            const data =
-                await markNotificationAsRead(
-                    req.userId,
-                    req.params.id
-                )
-
-            return res.json({
-                success: true,
-                data,
-            })
-        } catch (error) {
-            console.error(
-                "Mark notification read error:",
-                error
-            )
-
-            return res.status(400).json({
-                success: false,
-                message:
-                    error.message ||
-                    "Failed to mark notification as read.",
-            })
-        }
+const handle = operation => async (req, res) => {
+    try {
+        return res.json({ success: true, data: await operation(req) })
+    } catch (error) {
+        return res.status(error.status || 503).json({
+            success: false,
+            message: error.status === 400 ? "Invalid notification or request."
+                : error.status === 403 ? "Notifications are unavailable for this account."
+                : "Notifications are temporarily unavailable. Please retry.",
+        })
     }
-)
-
-
-router.put(
-    "/read-all",
-    requireAuth,
-    async (req, res) => {
-        try {
-            const data =
-                await markAllNotificationsAsRead(
-                    req.userId
-                )
-
-            return res.json({
-                success: true,
-                data,
-            })
-        } catch (error) {
-            console.error(
-                "Mark all notifications read error:",
-                error
-            )
-
-            return res.status(400).json({
-                success: false,
-                message:
-                    error.message ||
-                    "Failed to mark notifications as read.",
-            })
-        }
-    }
-)
-
-
-router.delete(
-    "/",
-    requireAuth,
-    async (req, res) => {
-        try {
-            const data =
-                await clearAllNotifications(
-                    req.userId
-                )
-
-            return res.json({
-                success: true,
-                data,
-            })
-        } catch (error) {
-            console.error(
-                "Clear notifications error:",
-                error
-            )
-
-            return res.status(400).json({
-                success: false,
-                message:
-                    error.message ||
-                    "Failed to clear notifications.",
-            })
-        }
-    }
-)
-
-
+}
+router.get("/", handle(req => {
+    const offset = req.query.offset === undefined ? 0 : Number(req.query.offset)
+    if (!Number.isInteger(offset) || offset < 0 || offset > 100000) throw Object.assign(Error(), {status:400})
+    return service.getUserNotifications(req.userId, offset)
+}))
+router.put("/:id/read", handle(req => service.markNotificationAsRead(req.userId, req.params.id)))
+router.put("/read-all", handle(req => service.markAllNotificationsAsRead(req.userId)))
+router.delete("/", handle(req => service.clearAllNotifications(req.userId)))
 module.exports = router

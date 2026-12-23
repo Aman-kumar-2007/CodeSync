@@ -73,6 +73,9 @@ const updateUserPreferences = async (
     }
 
 
+    if (!preferences || typeof preferences !== "object" || Array.isArray(preferences) || Object.keys(preferences).some(key => !["contests","leaderboard","platform"].includes(key) || typeof preferences[key] !== "boolean")) {
+        throw Object.assign(new Error("Invalid preferences"), {status:400})
+    }
     const updateData = {}
 
 
@@ -106,9 +109,7 @@ const updateUserPreferences = async (
     if (
         Object.keys(updateData).length === 0
     ) {
-        throw new Error(
-            "No valid preference values provided."
-        )
+        throw Object.assign(new Error("No valid preference values provided."), {status:400})
     }
 
 
@@ -124,6 +125,7 @@ const updateUserPreferences = async (
             },
             {
                 onConflict: "user_id",
+                defaultToNull: false,
             }
         )
         .select(`
