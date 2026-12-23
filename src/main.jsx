@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router"
 import "./index.css"
 import "./motion/motion.css"
 import App from "./App.jsx"
+import AuthPage from "./components/AuthPage.jsx"
 import {SiteControlsProvider} from "./lib/SiteControls"
 
 // Apply the saved theme before React renders the application.
@@ -19,10 +20,12 @@ const actualTheme =
 
 document.documentElement.dataset.theme = actualTheme
 
+const adminLogin = window.location.pathname === "/login" && new URLSearchParams(window.location.search).get("mode") === "admin"
+
 createRoot(document.getElementById("root")).render(
     <StrictMode>
         <BrowserRouter>
-            <SiteControlsProvider><App /><FeedbackHost /></SiteControlsProvider>
+            {adminLogin ? <><AuthPage adminMode /><FeedbackHost /></> : <SiteControlsProvider><App /><FeedbackHost /></SiteControlsProvider>}
         </BrowserRouter>
     </StrictMode>,
 )
