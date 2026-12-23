@@ -686,7 +686,7 @@ function Console({ me, logout, onRename=()=>{} }) {
               "compare",
               "reports",
               "contests",
-            ].includes(tab) && <div className="actions utility">{range}</div>}
+            ].includes(tab) && !rankedTab && <div className="actions utility">{range}</div>}
           {notice && (
             <div role="status" className="glow row">
               {notice}
@@ -721,7 +721,7 @@ function Console({ me, logout, onRename=()=>{} }) {
             tab === "leaderboard" ||
             tab === "compare" ||
             tab === "reports") && (
-            <div className="tools">
+            <div className={rankedTab ? "tools ranked-filters" : "tools"}>
               <label className="field">
                 <Search />
                 <input
@@ -788,6 +788,12 @@ function Console({ me, logout, onRename=()=>{} }) {
                   <option value="unknown">No history</option>
                 </select>
               )}
+              {rankedTab && (
+                <>
+                  {range}
+                  <RankingSelect metric={metric} onChange={v=>{setMetric(v);to(1)}}/>
+                </>
+              )}
               {directory && me.role !== "MODERATOR" && (
                 <button onClick={() => nav("reports", search, filter)}>
                   <FileDown />
@@ -796,7 +802,12 @@ function Console({ me, logout, onRename=()=>{} }) {
               )}
             </div>
           )}
-          {rankedTab && <div className="perf-toolbar"><RankingSelect metric={metric} onChange={v=>{setMetric(v);to(1)}}/></div>}
+          {tab === "talent" && (
+            <div className="tools ranked-filters talent-filters">
+              {range}
+              <RankingSelect metric={metric} onChange={v=>{setMetric(v);to(1)}}/>
+            </div>
+          )}
           {!d && !error && (
             <div className="admin-page-loader" role="status" aria-live="polite">
               <div className="admin-page-loader-content">
