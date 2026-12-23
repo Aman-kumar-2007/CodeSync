@@ -51,6 +51,7 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
+import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
 const env = import.meta.env;
 const db =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_KEY && env.VITE_API_URL
@@ -63,7 +64,7 @@ async function api(op, args = {}) {
   if (!session) throw Error("Session expired. Please sign in again.");
   const r = await fetch(env.VITE_API_URL + "/api/admin/" + op, {
     method: "POST",
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(op==="studentSync"?65000:20000),
     headers: {
       Authorization: "Bearer " + session.access_token,
       "Content-Type": "application/json",
@@ -126,9 +127,10 @@ function App() {
         });
         if (error) throw error;
         const current = (await db.auth.getUser()).data.user;
+        const staff=await api("me");
         setMe({
-          ...(await api("me")),
-          name: String(
+          ...staff,
+          name: String(staff.displayName ||
             current?.user_metadata?.full_name ||
               current?.email?.split("@")[0] ||
               "Admin",
@@ -152,7 +154,7 @@ function App() {
       location.reload();
     }
   }
-  if (me) return <Console me={me} logout={logout} />;
+  if (me) return <Console me={me} logout={logout} onRename={name=>setMe(old=>({...old,name}))} />;
   return (
     <main className="login grid min-h-screen place-items-center p-5">
       <form onSubmit={enter} className="panel grid gap-5 w-full max-w-sm">
@@ -256,6 +258,9 @@ const pages = {
   tickets: ["Reports & feedback", MessageSquare],
   security: ["Security center", Shield],
   settings: ["Platform settings", Settings],
+  integrity: ["Data integrity", ShieldCheck],
+  backupHistory: ["Backup & recovery", FileDown],
+  accountSettings: ["Admin settings", Settings],
   health: ["System monitor", Activity],
   overview: ["Dashboard", LayoutDashboard],
   analytics: ["Analytics", ChartNoAxesCombined],
@@ -283,7 +288,8 @@ const groups = [
     ["platforms", "sync", "leaderboard", "badges", "reports", "health"],
   ],
   ["Communication", ["notifications", "announcements", "tickets"]],
-  ["Administration", ["staff", "audit", "security", "settings"]],
+  ["Administration", ["staff", "audit", "security", "settings", "integrity", "backupHistory"]],
+  ["Account", ["accountSettings"]],
 ];
 const shades = [
   "#6366f1",
@@ -338,7 +344,7 @@ function Modal({ title, close, children, wide = false }) {
     </dialog>
   );
 }
-function Console({ me, logout }) {
+function Console({ me, logout, onRename=()=>{} }) {
   const [notice, notify] = useState("");
   const [provider, platform] = useState("all"),
     [aud, setAud] = useState(null);
@@ -361,7 +367,7 @@ function Console({ me, logout }) {
       shades.includes(localStorage.csColor) ? localStorage.csColor : shades[0],
     );
   const superuser = me.role === "SUPER_ADMIN",
-    allowed = groups.slice(0, superuser ? 5 : me.role === "ADMIN" ? 4 : 2).map(([name,keys])=>[name,keys.filter(k=>me.role!=="MODERATOR"||k!=="rewind")]),
+    allowed = [...groups.slice(0, superuser ? 5 : me.role === "ADMIN" ? 4 : 2).map(([name,keys])=>[name,keys.filter(k=>me.role!=="MODERATOR"||k!=="rewind")]),groups[5]],
     directory = tab === "students",
     links = ["sync", "platforms"].includes(tab),
     dashboard = ["overview", "analytics"].includes(tab);
@@ -445,6 +451,8 @@ function Console({ me, logout }) {
             };
             if (active && value.chosen.length !== picked.length)
               pick(value.chosen.map((r) => r.id));
+          } else if (["integrity","backupHistory","accountSettings"].includes(tab)) {
+            value=await api(tab,{});
           } else
             value = await api(
               tab === "settings" ? "siteSettings" : tab === "analytics"
@@ -564,7 +572,7 @@ function Console({ me, logout }) {
           ))}
         </nav>
         <div className="account">
-          <Person r={{ username: me.name }} />
+          <button className="plain" onClick={()=>nav("accountSettings")} title="Admin settings"><Person r={{ username: me.name }} /></button>
           <small>{me.role.replace("_", " ").toLowerCase()}</small>
           <button title="Sign out" onClick={logout}>
             <LogOut />
@@ -759,7 +767,7 @@ function Console({ me, logout }) {
           {d && tab === "analytics" && <Insights d={d} />}
           {d && ["intelligence", "inactive"].includes(tab) && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} />}
           {d && directory && (
-            <Roster rows={d.rows} total={d.total} detail={show} days={days} />
+            <Roster rows={d.rows} total={d.total} detail={show} days={days} manage={me.role!=="MODERATOR"} refresh={()=>reload(t=>t+1)} />
           )}
           {d && tab === "compare" && (
             <Compare d={d} picked={picked} pick={pick} days={days} />
@@ -836,6 +844,9 @@ function Console({ me, logout }) {
               ])}
             />
           )}
+          {d && tab === "integrity" && <Integrity data={d} api={api} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)}/>}
+          {d && tab === "backupHistory" && <BackupRecovery data={d} api={api} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)}/>}
+          {d && tab === "accountSettings" && <AdminAccount data={d} api={api} db={db} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)} me={me} onRename={onRename} dark={dark} setTheme={v=>{theme(v);localStorage.csTheme=v?"dark":"light"}} accent={accent} colors={shades} setAccent={v=>{color(v);localStorage.csColor=v}}/>}
           {d && tab === "staff" && <StaffControls d={d} me={me} busy={busy} save={(op,body)=>run(async()=>{await api(op,body);notify("Staff access updated");reload(t=>t+1)})}/>}
           {d && tab === "audit" && (
             <Table
@@ -851,7 +862,7 @@ function Console({ me, logout }) {
           )}
           {d &&
             !dashboard &&
-            !["staff", "talent", "badges"].includes(tab) &&
+            !["staff", "talent", "badges","integrity","backupHistory","accountSettings"].includes(tab) &&
             (more || page > 1) && (
               <footer className="actions">
                 <button disabled={page === 1} onClick={() => to(page - 1)}>
@@ -932,6 +943,7 @@ function Console({ me, logout }) {
             {modal.active_days} active days out of {days}
           </h2>
           <Bars r={modal} days={days} />
+          {me.role!=="MODERATOR"&&<StudentOperations superuser={superuser} uid={modal.id} api={api} Modal={Modal} Table={Table} onRefresh={()=>reload(t=>t+1)}/>}
           <p>
             Development uses GitHub, CP uses Codeforces and DSA uses LeetCode or
             GFG. These are activity signals, not skill ratings.
@@ -990,7 +1002,11 @@ function Table({ headers, rows }) {
     </div>
   );
 }
-function Roster({ rows, total, detail, nav, days }) {
+function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{} }) {
+  const [filterStatus,setFilterStatus]=useState("all"),[selected,setSelected]=useState([]),[bulk,setBulk]=useState(null),[message,setMessage]=useState("");
+  const visible=rows.filter(r=>filterStatus==="all"||(filterStatus==="suspended")===!!r.suspended);
+  const ids=selected.filter(id=>visible.some(r=>r.id===id));
+  useEffect(()=>{setSelected([])},[rows]);
   return (
     <section className="panel roster">
       <div className="row">
@@ -1003,8 +1019,12 @@ function Roster({ rows, total, detail, nav, days }) {
           </button>
         )}
       </div>
+      {manage&&<div className="v7-roster-tools"><div className="actions"><select aria-label="Account status on this page" value={filterStatus} onChange={e=>{setFilterStatus(e.target.value);setSelected([])}}><option value="all">All account statuses (page)</option><option value="active">Enabled</option><option value="suspended">Suspended</option></select><button disabled={!visible.length} onClick={()=>setSelected(ids.length===visible.length?[]:visible.map(r=>r.id))}>{ids.length===visible.length&&ids.length?"Clear selection":"Select page"}</button></div><div className="actions"><small>{ids.length} selected</small><button disabled={!ids.length} onClick={()=>setBulk(true)}>Suspend</button><button disabled={!ids.length} onClick={()=>setBulk(false)}>Reactivate</button></div></div>}
+      {message&&<p role="status">{message}</p>}
+      {bulk!==null&&<RestrictionDialog Modal={Modal} api={api} ids={ids} suspended={bulk} close={()=>setBulk(null)} onDone={n=>{setMessage(n+" student accounts updated");setSelected([]);refresh()}}/>}
       <Table
         headers={[
+          ...(manage?["Select","Account"]:[]),
           ...(!nav ? ["Joined"] : []),
           "Student",
           "Active days",
@@ -1014,7 +1034,7 @@ function Roster({ rows, total, detail, nav, days }) {
           "Main activity",
           "Last recorded",
         ]}
-        rows={rows.map((r) => {
+        rows={visible.map((r) => {
           const vals = metrics.slice(1).map((k) => r[k]),
             max = Math.max(...vals),
             focus =
@@ -1024,6 +1044,7 @@ function Roster({ rows, total, detail, nav, days }) {
                   ? "Mixed"
                   : tracks[vals.indexOf(max)];
           return [
+            ...(manage?[<input type="checkbox" aria-label={"Select "+label(r)} checked={ids.includes(r.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,r.id]:old.filter(x=>x!==r.id))}/>,<span className={"tag "+(r.suspended?"t3":"t2")}>{r.suspended?"Suspended":"Enabled"}</span>]:[]),
             ...(nav ? [] : [r.created_at?.slice(0, 10) || "—"]),
             <button className="plain" onClick={() => detail(r)}>
               <Person r={r} />
@@ -2628,7 +2649,7 @@ function StaffControls({d,me,busy,save}){
  const [email,setEmail]=useState(""),[found,find]=useState(null),[lookupBusy,loading]=useState(false),[error,err]=useState(""),[action,choose]=useState(null),[role,setRole]=useState("MODERATOR"),[reason,note]=useState("");
  async function lookup(e){e.preventDefault();loading(true);find(null);err("");try{const list=await api("stafflookup",{email:email.trim()});find(list[0]||false)}catch(x){err(x.message)}finally{loading(false)}}
  function open(r,kind){setRole(r.access_level==="ADMIN"?"ADMIN":"MODERATOR");note("");choose({r,kind})}
- const matrix=[["Dashboard, analytics, student insights",true,true,true],["Platform monitoring, reports, leaderboard review",true,true,false],["Awards and communication",true,true,false],["Staff access, audit, security and settings",true,false,false]];
+ const matrix=[["Dashboard, analytics, student insights",true,true,true],["Platform monitoring, reports, leaderboard review",true,true,false],["Awards and communication",true,true,false],["Student restriction and sync",true,true,false],["Staff access, integrity, recovery and platform settings",true,false,false]];
  return <>
  <div className="panel stack"><div className="row"><div><h2>Staff directory</h2><p>Invite access for an existing, email-verified Supabase account. No password or service key is required.</p></div><ShieldCheck/></div><form className="tools" onSubmit={lookup}><label className="field"><Search/><input type="email" required maxLength={254} placeholder="Exact verified email address" value={email} onChange={e=>{setEmail(e.target.value);find(null)}}/></label><button disabled={lookupBusy}><Search/> {lookupBusy?"Searching…":"Find account"}</button></form>{error&&<p role="alert">{error}</p>}{found===false&&<p>No verified account found.</p>}{found&&<div className="row glow"><div><b>{found.email}</b><p>{found.access_level||"No staff access"}</p></div>{found.access_level!=="SUPER_ADMIN"&&<button className="primary" onClick={()=>open({...found,uid:found.id},"access")}><UserPlus/> Configure access</button>}</div>}</div>
  <section className="panel stack"><div className="row"><h2>Administrators</h2><small>{d.filter(r=>r.enabled).length} enabled of {d.length}</small></div><div className="staff-list">{d.map(r=><div className="staff-entry" key={r.uid}><div className="person"><span>{(r.email||"CS").slice(0,2).toUpperCase()}</span><div><b>{r.email||r.uid}</b><small>{r.access_level.replaceAll("_"," ")} · {r.sessions} active MFA sessions</small></div></div><span className={"tag "+(r.enabled?"t2":"t3")}>{r.enabled?"Enabled":"Disabled"}</span><div className="actions">{r.uid===me.id||r.access_level==="SUPER_ADMIN"?<small>Protected</small>:<><button disabled={busy} onClick={()=>open(r,"access")}>Manage</button><button disabled={busy} onClick={()=>open(r,"revokeSessions")}>Revoke sessions</button></>}</div></div>)}</div></section>
