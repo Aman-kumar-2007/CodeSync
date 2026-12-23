@@ -29,6 +29,8 @@ const v5 = [
 const custom = (x) =>
   typeof x === "string" && x.startsWith("custom-") && uuid.test(x.slice(7));
 const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
+const performanceMetrics = ["all","questions","github_contributions","current_streak","max_streak","lc_rating","cf_rating","score","active_days","period_submissions","period_github_contributions","lc_solved","cf_solved","gfg_solved","dev_days","cp_days","dsa_days"];
+const performanceOps = ["students","export","compare","leaderboard","talent"];
 const v7Ops=["studentDeletionReview","studentDetails","studentRestrict","studentSync","integrity","quarantineActivity","backupHistory","snapshot","writeRecovery","accountSettings","saveAdminName","revokeOwnSessions","passwordAuthorize","mfaAuthorize"];
 const freshOps=["studentDeletionReview","studentRestrict","studentSync","quarantineActivity","snapshot","writeRecovery","revokeOwnSessions","passwordAuthorize","mfaAuthorize"];
 const configOps=["siteSettings","saveSite","stafflookup","revokeSessions"];
@@ -189,6 +191,11 @@ function validate(op, b) {
     const { provider, ...rest } = b;
     b = rest;
   }
+  if (b.metric !== undefined) {
+    if (!performanceOps.includes(op) || op === "compare" || !performanceMetrics.includes(b.metric)) return false;
+    const { metric, ...rest } = b;
+    b = rest;
+  }
   if (op === "leaderboard" && b.filter === "flagged")
     b = { ...b, filter: "all" };
   if (op === "compare")
@@ -300,8 +307,11 @@ module.exports = (db, origin) => {
     (req,res,next)=>["integrity","snapshot"].includes(req.params.op)?scanLimit(req,res,next):next(),
     async (req, res) => {
       const start = Date.now();
+      // Legacy leaderboard/talent clients retain their original response shape.
+      const performance = req.params.op === "compare" ||
+        (["students","export","leaderboard","talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        "cs_console_v7",
+        performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
@@ -336,6 +346,10 @@ module.exports = (db, origin) => {
         return res
           .status(409)
           .json({ error: "Check student, badge and reason, then refresh." });
+      if (error && performance && ["22023","22P02"].includes(error.code))
+        return res.status(400).json({error:"Invalid performance filters."});
+      if (error && performance && ["PGRST202","42883"].includes(error.code))
+        return res.status(503).json({error:"Apply the V8.3 admin performance SQL migration first."});
       if (error?.code === "22023")
         return res
           .status(409)

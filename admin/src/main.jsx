@@ -50,6 +50,7 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
+import { RankingSelect, PerformanceSummary, PerformanceNote, performanceHeaders, performanceCells, performanceFields, performanceExportKeys, rankKey, metricLabel, metricValue, value as perfValue } from "./Performance";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
 import { ADMIN_STORAGE_KEY, resumeAdmin, sessionDenied } from "./adminSession";
 import { getAdminClient } from "./adminClient";
@@ -81,6 +82,11 @@ async function api(op, args = {}) {
     result.data?.scope !== "auth-v3"
   )
     throw Error("Apply the console_students SQL migration and refresh.");
+  if (op === "compare" ||
+      (["students","export","leaderboard","talent"].includes(op) && args.metric !== undefined)) {
+    if (result.data?.performanceVersion !== 1)
+      throw Error("Deploy the V8.3 backend and admin performance SQL migration.");
+  }
   return result.data;
 }
 const brand = (
@@ -345,6 +351,7 @@ function Console({ me, logout, onRename=()=>{} }) {
     [days, period] = useState(30),
     [search, query] = useState(""),
     [filter, change] = useState("all"),
+    [metric, setMetric] = useState("all"),
     [tick, reload] = useState(0),
     [data, set] = useState(null),
     [picked, pick] = useState([]),
@@ -363,12 +370,14 @@ function Console({ me, logout, onRename=()=>{} }) {
     directory = tab === "students",
     links = ["sync", "platforms"].includes(tab),
     dashboard = ["overview", "analytics"].includes(tab);
+  const rankedTab = ["students","intelligence","leaderboard","talent","reports"].includes(tab);
   const args = {
       days,
       page,
       search,
       filter,
       ...(links ? { provider } : {}),
+      ...(rankedTab ? { metric } : tab==="inactive" ? { metric:"active_days" } : {}),
     },
     key = JSON.stringify([tab, args, tick, tab === "compare" ? picked : null]);
   const d = data?.key === key ? data.value : null;
@@ -394,6 +403,7 @@ function Console({ me, logout, onRename=()=>{} }) {
     to(1);
     query(s);
     change(f);
+    setMetric("all");
     drawer(false);
     close();
     err("");
@@ -639,6 +649,7 @@ function Console({ me, logout, onRename=()=>{} }) {
               "analytics",
               "students",
               "talent",
+              "leaderboard",
               "compare",
               "reports",
               "contests",
@@ -752,6 +763,7 @@ function Console({ me, logout, onRename=()=>{} }) {
               )}
             </div>
           )}
+          {rankedTab && <div className="perf-toolbar"><RankingSelect metric={metric} onChange={v=>{setMetric(v);to(1)}}/></div>}
           {!d && !error && (
             <div className="admin-page-loader" role="status" aria-live="polite">
               <div className="admin-page-loader-content">
@@ -764,9 +776,9 @@ function Console({ me, logout, onRename=()=>{} }) {
             <Overview d={d} nav={nav} detail={show} days={days} />
           )}
           {d && tab === "analytics" && <Insights d={d} />}
-          {d && ["intelligence", "inactive"].includes(tab) && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} />}
+          {d && ["intelligence", "inactive"].includes(tab) && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} metric={metric} onExport={me.role!=="MODERATOR"?()=>run(async()=>exportRows((await api("export",{...args,filter:tab==="inactive"?"inactive":filter})).rows,["username","id","last_day",...performanceExportKeys],"student-performance.csv")):null} />}
           {d && directory && (
-            <Roster rows={d.rows} total={d.total} detail={show} days={days} manage={me.role!=="MODERATOR"} refresh={()=>reload(t=>t+1)} />
+            <Roster rows={d.rows} total={d.total} detail={show} days={days} manage={me.role!=="MODERATOR"} refresh={()=>reload(t=>t+1)} onExport={me.role!=="MODERATOR"?()=>run(async()=>exportRows((await api("export",args)).rows,["username","id","created_at","last_day",...performanceExportKeys],"students-page.csv")):null} />
           )}
           {d && tab === "compare" && (
             <Compare d={d} picked={picked} pick={pick} days={days} />
@@ -775,6 +787,7 @@ function Console({ me, logout, onRename=()=>{} }) {
             <Talent
               d={d}
               days={days}
+              metric={metric}
               nav={nav}
               compare={(ids) => {
                 pick(ids);
@@ -785,6 +798,8 @@ function Console({ me, logout, onRename=()=>{} }) {
           {d && tab === "leaderboard" && (
             <Ranks
               d={d}
+              days={days}
+              metric={metric}
               busy={busy}
               update={(fn) =>
                 run(async () => {
@@ -943,11 +958,12 @@ function Console({ me, logout, onRename=()=>{} }) {
           <h2>
             {modal.active_days} active days out of {days}
           </h2>
+          {Object.hasOwn(modal,"questions") && <PerformanceSummary r={modal} days={days} />}
           <Bars r={modal} days={days} />
+          {Object.hasOwn(modal,"questions") && <PerformanceNote days={days} />}
           {me.role!=="MODERATOR"&&<StudentOperations superuser={superuser} uid={modal.id} api={api} Modal={Modal} Table={Table} onRefresh={()=>reload(t=>t+1)}/>}
           <p>
-            Development uses GitHub, CP uses Codeforces and DSA uses LeetCode or
-            GFG. These are activity signals, not skill ratings.
+            Track days measure activity only: GitHub (Development), Codeforces (CP), and LeetCode/GFG (DSA).
           </p>
           <button
             className="primary"
@@ -1003,7 +1019,7 @@ function Table({ headers, rows }) {
     </div>
   );
 }
-function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{} }) {
+function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{}, onExport=null }) {
   const [filterStatus,setFilterStatus]=useState("all"),[selected,setSelected]=useState([]),[bulk,setBulk]=useState(null),[message,setMessage]=useState("");
   const visible=rows.filter(r=>filterStatus==="all"||(filterStatus==="suspended")===!!r.suspended);
   const ids=selected.filter(id=>visible.some(r=>r.id===id));
@@ -1012,7 +1028,7 @@ function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{} }
     <section className="panel roster">
       <div className="row">
         <h2>{nav ? "Most active students" : num(total) + " students"}</h2>
-        {!nav && <button onClick={()=>exportRows(rows,["username","id","created_at","active_days","dev_days","cp_days","dsa_days","last_day"],"students-page.csv")}><Download/> Export page</button>}
+        {onExport && <button onClick={onExport}><Download/> Export page</button>}
         {nav && (
           <button className="link" onClick={() => nav("students")}>
             View all
@@ -1028,10 +1044,7 @@ function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{} }
           ...(manage?["Select","Account"]:[]),
           ...(!nav ? ["Joined"] : []),
           "Student",
-          "Active days",
-          "Dev",
-          "CP",
-          "DSA",
+          ...(nav ? ["Active days","Dev","CP","DSA"] : performanceHeaders),
           "Main activity",
           "Last recorded",
         ]}
@@ -1050,15 +1063,13 @@ function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{} }
             <button className="plain" onClick={() => detail(r)}>
               <Person r={r} />
             </button>,
-            <b>
-              {r.active_days} / {days}
-            </b>,
-            ...vals,
+            ...(nav ? [<b>{r.active_days} / {days}</b>,...vals] : performanceCells(r,days)),
             <span className={"tag t" + tracks.indexOf(focus)}>{focus}</span>,
             r.last_day || "No history",
           ];
         })}
       />
+      {!nav && <PerformanceNote days={days}/>}
     </section>
   );
 }
@@ -1456,10 +1467,7 @@ function Compare({ d, pick, picked, days }) {
                   <X />
                 </button>
               </div>
-              <div className="score">
-                {r.active_days}
-                <small> / {days} days active</small>
-              </div>
+              <PerformanceSummary r={r} days={days} />
               <Bars r={r} days={days} />
               <p>Last activity · {r.last_day || "No history"}</p>
             </div>
@@ -1470,26 +1478,15 @@ function Compare({ d, pick, picked, days }) {
         <section className="panel stack">
           <h2>Side by side</h2>
           <Table
-            headers={["Active days", ...list.map(label)]}
-            rows={metrics.map((m, i) => [
-              ["Overall", ...tracks][i],
-              ...list.map((r) => (
-                <b
-                  className={
-                    r[m] && r[m] === Math.max(...list.map((a) => a[m]))
-                      ? "leader"
-                      : ""
-                  }
-                >
-                  {r[m]}
-                </b>
-              )),
-            ])}
+            headers={["Metric", ...list.map(label)]}
+            rows={performanceFields.map(([m,title]) => {
+              const known = list.filter(r=>r[m]!=null).map(r=>Number(r[m]));
+              const best = known.length ? (m==="rank"?Math.min(...known):Math.max(...known)) : null;
+              return [title,...list.map(r=><b className={r[m]!=null && best===Number(r[m]) && new Set(known).size>1 ? "leader":""}>{perfValue(r[m])}</b>)];
+            })}
           />
-          <p>
-            Development uses GitHub, CP uses Codeforces, DSA uses LeetCode and
-            GFG. Highlighted values show the most recorded days.
-          </p>
+          <PerformanceNote days={days}/>
+          <p>Highlights show the best available value for each metric (lower is better for global rank).</p>
         </section>
       ) : (
         <div className="empty">
@@ -1498,7 +1495,7 @@ function Compare({ d, pick, picked, days }) {
             Select {list.length ? "one more student" : "at least two students"}
           </h2>
           <p>
-            Compare consistency and coding tracks over the same {days} days.
+            Compare platform performance and activity over the same {days} days.
           </p>
         </div>
       )}
@@ -1583,7 +1580,7 @@ function Links({ d, monitor }) {
   );
 }
 function Reports({ d, args, busy, run }) {
-  const options = ["username", "id", "created_at", "last_day", ...metrics];
+  const options = ["username", "id", "created_at", "last_day", ...performanceExportKeys];
   const [keys, fields] = useState(options.filter((k) => k !== "id"));
   return (
     <>
@@ -1609,7 +1606,7 @@ function Reports({ d, args, busy, run }) {
         </section>
         <div className="stack">
           <section className="panel stack">
-            <h2>Student activity report</h2>
+            <h2>Student performance report</h2>
             <div className="score">
               {num(d.total)} <small>matching students</small>
             </div>
@@ -1639,7 +1636,7 @@ function Reports({ d, args, busy, run }) {
               <Download />
               Download current page
             </button>
-            <small>Each export is logged. Up to 25 students per file.</small>
+            <small>Each export is logged. Up to 25 students per file.</small><PerformanceNote days={args.days}/>
           </section>
         </div>
       </div>
@@ -1662,178 +1659,60 @@ const providers = {
   GFG: "GeeksforGeeks",
   GITHUB: "GitHub",
 };
-const trackData = [
-  ["Consistency", Activity, "All platforms"],
-  ["Development", GitBranch, "GitHub"],
-  ["DSA", CodeXml, "LeetCode + GFG"],
-  ["CP", Trophy, "Codeforces"],
-];
-function Talent({ d, days, nav, compare }) {
-  const [track, select] = useState("Consistency"),
-    [focus, setFocus] = useState(null);
-  const list = d.filter((r) => r.track === track);
-  const best = list.find((r) => r.id === focus) || list[0];
-  const today = new Date(
-    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
-  );
-  const calendar = Array.from({ length: days }, (_, i) =>
-    new Date(
-      Date.UTC(
-        today.getFullYear(),
-        today.getMonth(),
-        today.getDate() + i - days + 1,
-      ),
-    )
-      .toISOString()
-      .slice(0, 10),
-  );
-  const index = trackData.findIndex((t) => t[0] === track);
-  return (
-    <>
-      <div className="tracks">
-        {trackData.map(([k, I, sub], i) => {
-          const ranked = d.filter((r) => r.track === k);
-          return (
-            <button
-              className={"panel track t" + i}
-              aria-pressed={track === k}
-              key={k}
-              onClick={() => {
-                select(k);
-                setFocus(null);
-              }}
-            >
-              <div className="row">
-                <i>
-                  <I />
-                </i>
-                {k}
-              </div>
-              <small>{sub}</small>
-              <div className="tracknum">
-                {ranked[0] ? ranked[0].n : "—"}{" "}
-                <small>
-                  {ranked.length ? "top active days" : "No activity"}
-                </small>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-      {best ? (
-        <div className="spot">
-          <section className="panel stack">
-            <div className="row">
-              <h2>{track} · Top 10</h2>
-              <small>Ranked by active days</small>
-            </div>
-            {list.map((r) => (
-              <button
-                key={r.id}
-                aria-pressed={best.id === r.id}
-                className="talrow"
-                onClick={() => setFocus(r.id)}
-              >
-                <b>#{r.pos}</b>
-                <Person r={r} />
-                <progress value={r.n} max={days} />
-                <b>
-                  {r.n}/{days}d
-                </b>
-                <ChevronRight />
-              </button>
-            ))}
-            {list.length > 1 && (
-              <button
-                onClick={() =>
-                  compare(
-                    [...new Set([best.id, ...list.map((r) => r.id)])].slice(
-                      0,
-                      4,
-                    ),
-                  )
-                }
-              >
-                <GitCompareArrows />
-                Compare with top students
-              </button>
-            )}
-          </section>
-          <section className="panel stack profile4">
-            <div className="row">
-              <Person r={best} />
-              <span className="tag t0">
-                #{best.pos} · {track}
-              </span>
-            </div>
-            <div>
-              <strong className="score">
-                {Math.round((best.n * 100) / days)}%
-              </strong>
-              <p>
-                {best.n} of {days} days · {trackData[index][2]}
-              </p>
-            </div>
-            <Bars r={best} days={days} />
-            <div className="row">
-              <b>Across all platforms</b>
-              <small>
-                {best.active_days - best.prev > 0 ? "+" : ""}
-                {best.active_days - best.prev} days vs prior period
-              </small>
-            </div>
-            <div className="daystrip">
-              {calendar.map((date) => (
-                <span
-                  key={date}
-                  title={
-                    date +
-                    (best.dates.includes(date) ? " · Active" : " · No activity")
-                  }
-                  className={best.dates.includes(date) ? "filled" : ""}
-                />
-              ))}
-            </div>
-            <small>
-              {best.active_days} active days · Last recorded {best.last_day}
-            </small>
-            <button
-              className="primary"
-              onClick={() => nav("students", best.id)}
-            >
-              View student
-              <ArrowUpRight />
-            </button>
-          </section>
-        </div>
-      ) : (
-        <div className="empty">
-          <Activity />
-          <h2>
-            No {track} activity in the last {days} days
-          </h2>
-          <p>Change the date range or select another track.</p>
-        </div>
-      )}
-    </>
-  );
+function Talent({ d, days, metric, nav, compare }) {
+  const [focus,setFocus]=useState(null);
+  const list=d.rows || [];
+  const best=list.find(r=>r.id===focus)||list[0];
+  const sort=rankKey(metric);
+  const today = new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Kolkata"}));
+  const calendar=Array.from({length:days},(_,i)=>new Date(Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()+i-days+1)).toISOString().slice(0,10));
+  return <>
+    <div className="perf-highlight panel">
+      <div><h2>Talent discovery</h2><p>Top performers across verified platform statistics and coding activity.</p><small>Ranked by {metricLabel(metric).toLowerCase()} · up to 10 students with recorded values</small></div>
+      <div className="perf-highlight-number"><Trophy/><strong>{best ? metricValue(list[0],sort,days):"—"}</strong><small>{metricLabel(metric)}</small></div>
+    </div>
+    {best ? <div className="spot perf-talent">
+      <section className="panel stack">
+        <div className="row"><h2>Top performers</h2><small>{d.total} eligible students</small></div>
+        {list.map(r=><button key={r.id} className="perf-talent-row" aria-pressed={best.id===r.id} onClick={()=>setFocus(r.id)}>
+          <span className="perf-position">#{r.position}</span><Person r={r}/><div className="perf-talent-value"><b>{metricValue(r,sort,days)}</b><small>{metricLabel(metric)}</small></div><ChevronRight/>
+          {metric==="all" && <div className="perf-talent-facts">
+            <span>LC / CF / GFG <b>{perfValue(r.lc_solved)} / {perfValue(r.cf_solved)} / {perfValue(r.gfg_solved)}</b></span>
+            <span>Solved <b>{perfValue(r.questions)}</b></span><span>GitHub <b>{perfValue(r.github_contributions)}</b></span>
+            <span>LC / CF rating <b>{perfValue(r.lc_rating)} / {perfValue(r.cf_rating)}</b></span>
+            <span>Score <b>{perfValue(r.score)}</b></span><span>Active <b>{metricValue(r,"active_days",days)}</b></span>
+          </div>}
+        </button>)}
+        {list.length>1 && <button onClick={()=>compare([...new Set([best.id,...list.map(r=>r.id)])].slice(0,4))}><GitCompareArrows/> Compare with top students</button>}
+      </section>
+      <section className="panel stack profile4">
+        <div className="row"><Person r={best}/><span className="tag t0">#{best.position} · {metricLabel(metric)}</span></div>
+        <PerformanceSummary r={best} days={days}/>
+        <h3>Track activity · last {days} days</h3><Bars r={best} days={days}/>
+        <div className="row"><b>Activity calendar</b><small>{best.active_days-best.prev>0?"+":""}{best.active_days-best.prev} days vs prior period</small></div>
+        <div className="daystrip">{calendar.map(date=><span key={date} title={date+((best.dates||[]).includes(date)?" · Active":" · No activity")} className={(best.dates||[]).includes(date)?"filled":""}/>)}</div>
+        <small>Last recorded {best.last_day||"No activity history"}</small>
+        <button className="primary" onClick={()=>nav("students",best.id)}>View student <ArrowUpRight/></button>
+      </section>
+    </div> : <div className="empty"><Activity/><h2>No recorded values</h2><p>Choose another metric or wait for platform sync.</p></div>}
+    <PerformanceNote days={days}/>
+  </>;
 }
-function Ranks({ d, update, busy }) {
+function Ranks({ d, update, busy, days, metric }) {
   const [item, show] = useState(null);
   return (
     <>
       <section className="panel stack">
         <div className="row">
-          <h2>CodeSync rankings</h2>
-          <small>{d.total} matching students · Global ranks preserved</small>
+          <h2>Performance rankings</h2>
+          <small>{d.total} matching students · Sorted by {metricLabel(metric).toLowerCase()}</small>
         </div>
         <Table
-          headers={["Rank", "Student", "Score", "Solved", "Review"]}
+          headers={["Position", "Student", ...performanceHeaders, "Review"]}
           rows={d.rows.map((r) => [
-            <b>#{r.rank}</b>,
+            <b>#{r.position}</b>,
             <Person r={r} />,
-            num(r.score),
-            num(r.solved),
+            ...performanceCells(r,days),
             <button
               onClick={() => show(r)}
               className={r.flagged ? "flagged" : ""}
@@ -1843,10 +1722,12 @@ function Ranks({ d, update, busy }) {
             </button>,
           ])}
         />
+        <PerformanceNote days={days}/>
+        <small>Position reflects the selected admin ranking; global CodeSync ranks and scores are unchanged.</small>
       </section>
       {item && (
         <Modal
-          title={"Rank #" + item.rank + " · " + label(item)}
+          title={"Review · " + label(item)}
           close={() => show(null)}
         >
           <p>Review flags are private and do not change the public score.</p>
@@ -2611,17 +2492,18 @@ function Communicate({ d, banner, initial, refresh }) {
   );
 }
 
-function StudentSignals({d,days,inactive,detail}) {
- const rows=d.rows || [];
- const [sort,setSort]=useState("active_days");
- const ordered=[...rows].sort((a,b)=>Number(b[sort]||0)-Number(a[sort]||0));
- const score=r=>Math.round(100*Number(r.active_days||0)/days);
- return <section className="panel stack signal-panel">
- <div className="row"><div><h2>{inactive?"Students needing attention":"Coding activity intelligence"}</h2><p>{inactive?"Inactive accounts returned by the selected period filter.":"Activity-based indicators, not skill or placement scores."}</p></div><button onClick={()=>exportRows(rows,["username","active_days","dev_days","cp_days","dsa_days","last_day"],"student-activity.csv")}><Download/> Export page</button></div>
- <div className="signal-grid"><div><small>Matching students</small><strong>{num(d.total)}</strong></div><div><small>Students on this page</small><strong>{rows.length}</strong></div><div><small>Period</small><strong>{days} days</strong></div></div>
- {!inactive && <label>Sort this page <select value={sort} onChange={e=>setSort(e.target.value)}>{metrics.map((k,i)=><option key={k} value={k}>{["Consistency","Development","CP","DSA"][i]}</option>)}</select></label>}
- {!rows.length?<p>No matching students in this period.</p>:<Table headers={["Student","Consistency","Development","CP","DSA","Last recorded"]} rows={ordered.map(r=>[<button className="plain" onClick={()=>detail(r)}><Person r={r}/></button>,<div className="signal-meter"><progress max={100} value={score(r)}/><b>{score(r)}%</b></div>,r.dev_days,r.cp_days,r.dsa_days,r.last_day||"No history"])}/>}
- </section>;
+function StudentSignals({d,days,inactive,detail,metric,onExport}) {
+  const rows=d.rows||[];
+  const top=(key)=>rows.filter(r=>r[key]!=null).reduce((best,r)=>!best||Number(r[key])>Number(best[key])?r:best,null);
+  return <section className="panel stack signal-panel">
+    <div className="row"><div><h2>{inactive?"Students needing attention":"Student performance intelligence"}</h2><p>{inactive?"Accounts with recorded activity before the selected period.":"Discover development, problem-solving, competitive programming and consistency signals."}</p></div>{onExport&&<button onClick={onExport}><Download/> Export page</button>}</div>
+    <div className="perf-insight-grid">
+      {[["Matching students",perfValue(d.total),"All matching accounts"],["Top questions · page",perfValue(top("questions")?.questions),top("questions")?label(top("questions")):"No synced data"],["Top GitHub · page",perfValue(top("github_contributions")?.github_contributions),top("github_contributions")?label(top("github_contributions")):"No synced data"],["Top current streak · page",top("current_streak")?metricValue(top("current_streak"),"current_streak",days):"—",top("current_streak")?label(top("current_streak")):"No history"]].map(([t,n,sub])=><div className="perf-stat" key={t}><span>{t}</span><strong>{n}</strong><small>{sub}</small></div>)}
+    </div>
+    {!inactive&&<small>All matching students ranked by {metricLabel(metric).toLowerCase()}, before pagination.</small>}
+    <Table headers={["Student",...performanceHeaders,"Last recorded"]} rows={rows.map(r=>[<button className="plain" onClick={()=>detail(r)}><Person r={r}/></button>,...performanceCells(r,days),r.last_day||"No history"])}/>
+    <PerformanceNote days={days}/>
+  </section>;
 }
 
 function PlatformControls({d,busy,save}){
