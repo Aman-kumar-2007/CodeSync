@@ -3,7 +3,7 @@ import Rewind from "../rewind/Rewind"
 import { toast } from "../feedback/store"
 import {sections,icons,pageFor} from "../revision/nav"
 import { useEffect, useRef, useState } from "react"
-import { supabase } from "../lib/supabase"
+import { useInbox } from "../lib/notifications"
 
 import {
   Search,
@@ -72,17 +72,13 @@ function Topbar({
   const [notificationOpen, setNotificationOpen] =
     useState(false)
 
-  const [notifications, setNotifications] =
-    useState([])
-
-  const [notificationsLoading, setNotificationsLoading] =
-    useState(false)
+  const { notifications, unreadCount: unreadNotificationCount, loading: notificationsLoading,
+    error: notificationsError, refresh: fetchNotifications, act: inboxAction } = useInbox(flags.notifications)
 
   const [searchQuery, setSearchQuery] =
     useState("")
 
   const searchRef = useRef(null)
-  const notificationFetch = useRef(false)
 
 
   /* ========================================================= */
@@ -218,132 +214,14 @@ function Topbar({
   /* NOTIFICATIONS                                              */
   /* ========================================================= */
 
-  const fetchNotifications = async (quiet = false) => {
-    if(!flags.notifications)return
-    if (notificationFetch.current) return
-    notificationFetch.current = true
-    try {
-      if (!quiet) setNotificationsLoading(true)
-
-      const {
-        data: { session },
-      } = await supabase.auth.getSession()
-
-      if (!session?.access_token) {
-        return
-      }
-
-      const response = await fetch(
-        "https://codesync-su2x.onrender.com/api/notifications",
-        {
-          headers: {
-            Authorization:
-              `Bearer ${session.access_token}`,
-          },
-        }
-      )
-
-      const result = await response.json()
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message ||
-          "Failed to load notifications."
-        )
-      }
-
-      setNotifications(
-        result.data?.notifications || []
-      )
-    } catch (error) {
-      console.error(
-        "Topbar notifications error:",
-        error
-      )
-    } finally {
-      notificationFetch.current = false
-      setNotificationsLoading(false)
-    }
-  }
-
   useEffect(() => {
-    if(!flags.notifications){setNotificationOpen(false);setNotifications([]);return}
-    fetchNotifications()
-    const refresh = () => {
-      if (!document.hidden) fetchNotifications(true)
-    }
-    const timer = setInterval(refresh, 60000)
-    window.addEventListener("focus", refresh)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener("focus", refresh)
-    }
+    if (!flags.notifications) setNotificationOpen(false)
   }, [flags.notifications])
 
-
-  const unreadNotificationCount =
-    notifications.filter(
-      (notification) =>
-        !notification.isRead
-    ).length
-
-
-  const markNotificationAsRead = async (
-    recipientId
-  ) => {
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession()
-
-      if (!session?.access_token) {
-        toast.error("Your session has expired. Please sign in again.")
-        return
-      }
-
-      const response = await fetch(
-        `https://codesync-su2x.onrender.com/api/notifications/${recipientId}/read`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization:
-              `Bearer ${session.access_token}`,
-          },
-        }
-      )
-
-      const result = await response.json()
-
-      if (!response.ok || !result.success) {
-        throw new Error(
-          result.message ||
-          "Failed to mark notification as read."
-        )
-      }
-
-      setNotifications((prev) =>
-        prev.map((notification) =>
-          notification.id === recipientId
-            ? {
-              ...notification,
-              isRead: true,
-              readAt:
-                result.data?.read_at ||
-                new Date().toISOString(),
-            }
-            : notification
-        )
-      )
-      toast.success("Notification marked as read.")
-    } catch (error) {
-      toast.error(error.message || "Could not update notification.")
-      console.error(
-        "Topbar mark notification error:",
-        error
-      )
-    }
+  const markNotificationAsRead = async (recipientId) => {
+    try { await inboxAction("/" + encodeURIComponent(recipientId) + "/read", "PUT") }
+    catch (error) { toast.error(error.message || "Could not update notification.") }
   }
-
 
   const getNotificationIcon = (type) => {
     switch (type) {
@@ -526,6 +404,8 @@ function Topbar({
 
               <button
                 type="button"
+                aria-label={`Notifications, ${unreadNotificationCount} unread`}
+                aria-expanded={notificationOpen}
                 onClick={() => {
                   if (!notificationOpen) fetchNotifications(true)
                   setNotificationOpen((prev) => !prev)
@@ -544,7 +424,7 @@ function Topbar({
                 />
 
                 {unreadNotificationCount > 0 && (
-                  <span className="absolute right-2.5 top-2 h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_8px_rgba(99,102,241,0.8)]" />
+                  <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-primary px-1 text-[9px] font-semibold leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span>
                 )}
 
               </button>
@@ -582,6 +462,8 @@ function Topbar({
                           Loading notifications...
                         </p>
                       </div>
+                    ) : notificationsError ? (
+                      <button type="button" onClick={() => fetchNotifications()} className="w-full px-4 py-6 text-xs text-muted-foreground">Unable to load. Click to retry.</button>
                     ) : notifications.length === 0 ? (
                       <div className="px-4 py-8 text-center">
                         <Bell
