@@ -16,20 +16,16 @@ import {
 import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
 
-// Only a configured console URL is used; no student tokens or credentials are transferred.
-function adminLoginUrl() {
-    const configured = import.meta.env.VITE_ADMIN_URL || (import.meta.env.DEV ? "http://localhost:5174" : "")
-    if (!configured) return null
-    try {
-        const url = new URL(configured)
-        const local = import.meta.env.DEV && url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)
-        return (url.protocol === "https:" || local) && !url.username && !url.password && !url.search && !url.hash ? url.href : null
-    } catch { return null }
-}
+import { getAdminClient } from "../../admin/src/adminClient"
+import { ADMIN_PATH, ADMIN_LOGIN_PATH, startAdminGoogle } from "../../admin/src/adminOAuth"
 
-function AuthPage({ onLogin }) {
+function AuthPage({ onLogin, adminMode = false }) {
     const flags=useSiteControls()
-    const consoleUrl = adminLoginUrl()
+    const reason = adminMode ? new URLSearchParams(window.location.search).get("reason") : null
+    const adminNotice = reason === "denied" ? "This account does not have active admin access." :
+        reason === "oauth" ? "Google sign-in could not be completed. Please try again." :
+        reason === "expired" ? "Admin session expired. Please sign in again." :
+        reason === "signed-out" ? "Signed out of the admin console." : ""
     const [showPassword, setShowPassword] = useState(false)
     const [signingIn, setSigningIn] = useState(false)
     const [resetSending, setResetSending] = useState(false)
@@ -55,8 +51,8 @@ function AuthPage({ onLogin }) {
 
         const identifier = formData.email.trim()
 
-        if (!identifier) {
-            toast.warning("Email or username is required.")
+        if (!identifier || (adminMode && !identifier.includes("@"))) {
+            toast.warning(adminMode ? "Enter your admin email address." : "Email or username is required.")
             return
         }
 
@@ -64,6 +60,14 @@ function AuthPage({ onLogin }) {
         setSigningIn(true)
         try {
             const password = formData.password
+            if (adminMode) {
+                const {data,error} = await getAdminClient().auth.signInWithPassword({
+                    email: identifier.toLowerCase(), password,
+                })
+                if (error || !data?.session) return toast.error("Admin sign-in failed. Check your credentials and try again.")
+                window.location.replace(ADMIN_PATH)
+                return
+            }
             let result
             if (identifier.includes("@")) {
                 result = await supabase.auth.signInWithPassword({
@@ -127,15 +131,22 @@ function AuthPage({ onLogin }) {
     }
 
     const handleGoogleLogin = async () => {
+        if (signingIn) return
+        setSigningIn(true)
         try {
+            if (adminMode) {
+                await startAdminGoogle(getAdminClient().auth, window.location.origin)
+                return
+            }
             const { error } = await supabase.auth.signInWithOAuth({
                 provider: "google",
                 options: { redirectTo: window.location.origin },
             })
             if (error) throw error
         } catch (error) {
-            console.error("OAuth error:", error)
             toast.error("Could not start Google sign-in. Please try again.")
+        } finally {
+            setSigningIn(false)
         }
     }
 
@@ -382,10 +393,22 @@ function AuthPage({ onLogin }) {
                                         </h2>
 
                                         <p className="mt-2 text-xs text-muted-foreground">
-                                            Sign in to continue your coding journey.
+                                            {adminMode ? "Sign in to the CodeSync admin console." : "Sign in to continue your coding journey."}
                                         </p>
                                     </div>
 
+                                    <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-[#dce1eb] bg-[#f5f7fb] p-1 text-xs font-semibold">
+                                        <a href="/" aria-current={!adminMode ? "page" : undefined}
+                                            className={"flex items-center justify-center gap-2 rounded-lg px-2 py-2.5 " + (!adminMode ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-indigo-600")}>
+                                            <Users size={16}/> Student Login
+                                        </a>
+                                        <a href={ADMIN_LOGIN_PATH} aria-current={adminMode ? "page" : undefined}
+                                            className={"flex items-center justify-center gap-2 rounded-lg px-2 py-2.5 " + (adminMode ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-indigo-600")}>
+                                            <ShieldCheck size={16}/> Admin Login
+                                        </a>
+                                    </div>
+                                    {adminNotice && <p role="status" className="mb-4 rounded-lg border border-[#dce1eb] bg-[#f5f7fb] p-3 text-xs text-slate-600">{adminNotice}</p>}
+                                    {adminMode && <p className="mb-4 text-xs text-slate-500">Authorized staff only. Authenticator verification is required after sign-in.</p>}
                                     <form
                                         onSubmit={handleSubmit}
                                         className="space-y-5"
@@ -393,13 +416,13 @@ function AuthPage({ onLogin }) {
 
                                         {/* Email */}
                                         <InputField
-                                            label="Email or Username"
+                                            label={adminMode ? "Admin email" : "Email or Username"}
                                             icon={Mail}
-                                            type="text"
+                                            type={adminMode ? "email" : "text"}
                                             name="email"
                                             value={formData.email}
                                             onChange={handleChange}
-                                            placeholder="you@example.com or username"
+                                            placeholder={adminMode ? "you@example.com" : "you@example.com or username"}
                                         />
 
                                         {/* Password */}
@@ -474,7 +497,7 @@ function AuthPage({ onLogin }) {
                                             type="submit" disabled={signingIn}
                                             className="group flex h-[54px] w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 text-sm font-semibold text-white shadow-[0_10px_35px_rgba(99,102,241,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:from-indigo-400 hover:to-violet-400 hover:shadow-[0_14px_40px_rgba(99,102,241,0.30)]"
                                         >
-                                            Sign In
+                                            {adminMode ? "Sign In as Admin" : "Sign In"}
 
                                             <ArrowRight
                                                 size={17}
@@ -498,6 +521,7 @@ function AuthPage({ onLogin }) {
                                     <button
                                         type="button"
                                         onClick={handleGoogleLogin}
+                                        disabled={signingIn}
                                         className="flex h-[53px] w-full items-center justify-center gap-3 rounded-xl border border-[#dce1eb] bg-white text-xs font-semibold text-slate-500 transition-all hover:border-slate-600 hover:bg-[#f1f3f8]"
                                     >
                                         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white font-bold text-[#4285F4]">
@@ -506,15 +530,6 @@ function AuthPage({ onLogin }) {
 
                                         Continue with Google
                                     </button>
-
-                                    {consoleUrl && <a
-                                        href={consoleUrl}
-                                        className="mt-3 flex h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#dce1eb] bg-white text-xs font-semibold text-primary transition-colors hover:bg-primary/[0.06] focus-visible:outline-2 focus-visible:outline-primary"
-                                    >
-                                        <ShieldCheck size={17} />
-                                        Login as Admin
-                                        <ArrowRight size={15} />
-                                    </a>}
 
                                     {/* Security */}
                                     <div className="mt-7 flex items-center justify-center gap-3">
@@ -533,7 +548,7 @@ function AuthPage({ onLogin }) {
                                         </div>
                                     </div>
 
-                                    {!flags.registration && <p className="text-sm text-amber-700">New registrations are temporarily paused. Existing accounts can sign in.</p>}
+                                    {!adminMode && !flags.registration && <p className="text-sm text-amber-700">New registrations are temporarily paused. Existing accounts can sign in.</p>}
                                     <div className="mt-7 border-t border-[#dce1eb] pt-6 text-center">
                                         <p className="text-[10px] text-muted-foreground">
                                             Don't have access?

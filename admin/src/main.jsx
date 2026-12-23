@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { createClient } from "@supabase/supabase-js";
 import {
   Rewind,
   Settings,
@@ -52,21 +51,19 @@ import {
 } from "lucide-react";
 import "./style.css";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
-import { ADMIN_STORAGE_KEY, adminAuthOptions, resumeAdmin, sessionDenied } from "./adminSession";
+import { ADMIN_STORAGE_KEY, resumeAdmin, sessionDenied } from "./adminSession";
+import { getAdminClient } from "./adminClient";
+import { ADMIN_LOGIN_PATH, finishAdminOAuth } from "./adminOAuth";
 const env = import.meta.env;
-const db =
-  env.VITE_SUPABASE_URL && env.VITE_SUPABASE_KEY && env.VITE_API_URL
-    ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_KEY, {
-        auth: adminAuthOptions(window.sessionStorage),
-      })
-    : null;
+let db = null;
+try { if (env.VITE_API_URL) db = getAdminClient(); } catch { /* locked until configured */ }
 async function api(op, args = {}) {
   const {data:sessionData,error:sessionError}=await db.auth.getSession();
   if(sessionError)throw sessionError;
   const session=sessionData.session;
   if (!session) throw Object.assign(Error("Session expired. Please sign in again."), {status:401});
   let r;
-  try { r = await fetch(env.VITE_API_URL + "/api/admin/" + op, {
+  try { r = await fetch(env.VITE_API_URL.replace(/\/$/, "") + "/api/admin/" + op, {
     method: "POST",
     signal: AbortSignal.timeout(op==="studentSync"?65000:op==="integrity"?35000:20000),
     headers: {
@@ -97,19 +94,24 @@ const brand = (
 function App() {
   const [me, setMe] = useState(null),
     [factor, setFactor] = useState(null),
-    [mode, setMode] = useState(db ? "checking" : "password"),
+    [mode, setMode] = useState(db ? "checking" : "configuration"),
     [error, err] = useState(""),
     [busy, setBusy] = useState(false);
+  const leaving=React.useRef(false);
 
+  function goToLogin(reason) {
+    leaving.current=true;
+    window.location.replace(ADMIN_LOGIN_PATH+(reason?"&reason="+reason:""));
+  }
   async function clearSession() {
+    leaving.current=true;
     try {
       const {error} = await db.auth.signOut({scope:"local"});
       if (error) throw error;
     } catch {
-      // A failed network sign-out must not restore local credentials.
+      // Even when offline, never restore this browser's local admin credentials.
       window.sessionStorage.removeItem(ADMIN_STORAGE_KEY);
       window.sessionStorage.removeItem(ADMIN_STORAGE_KEY+"-code-verifier");
-      location.reload();
     }
   }
   async function restore() {
@@ -117,6 +119,8 @@ function App() {
     err("");
     try {
       const result=await resumeAdmin(db.auth,api);
+      if(leaving.current)return;
+      if(result.mode==="password"){goToLogin();return;}
       setFactor(result.factor||null);
       setMe(result.staff||null);
       setMode(result.mode);
@@ -124,8 +128,7 @@ function App() {
       setMe(null);setFactor(null);
       if(sessionDenied(e)){
         await clearSession();
-        setMode("password");
-        err("Admin access or session is no longer valid. Sign in again.");
+        goToLogin(e.status===403?"denied":"expired");
       }else{
         setMode("retry");
         err(e.message||"Unable to verify admin session.");
@@ -135,11 +138,19 @@ function App() {
   useEffect(()=>{
     if(!db)return;
     const {data:{subscription}}=db.auth.onAuthStateChange(event=>{
-      if(event==="SIGNED_OUT"){
-        setMe(null);setFactor(null);setMode("password");
+      if(event==="SIGNED_OUT"&&!leaving.current){
+        setMe(null);setFactor(null);goToLogin("expired");
       }
     });
-    restore();
+    async function initialize(){
+      try {
+        await finishAdminOAuth(db.auth,location.href,path=>history.replaceState(history.state,"",path));
+      }catch{
+        await clearSession();goToLogin("oauth");return;
+      }
+      await restore();
+    }
+    initialize();
     return ()=>subscription.unsubscribe();
   },[]);
   async function enter(e) {
@@ -149,7 +160,7 @@ function App() {
     try {
       if(mode==="retry"){await restore();return;}
       if(mode==="enroll"){
-        await api("check");
+        if(await api("check")!==true)throw Object.assign(Error("Admin access denied."),{status:403});
         const factors=await db.auth.mfa.listFactors();
         if(factors.error)throw factors.error;
         const verified=factors.data.totp.find(f=>f.status==="verified");
@@ -160,89 +171,48 @@ function App() {
         if(enrolled.error)throw enrolled.error;
         setFactor(enrolled.data);setMode("mfa");return;
       }
-      if(mode==="mfa"){
-        const {error}=await db.auth.mfa.challengeAndVerify({factorId:factor.id,code:fields.get("code")});
-        if(error)throw error;
-      }else{
-        const {error}=await db.auth.signInWithPassword({email:fields.get("email").trim(),password:fields.get("password")});
-        if(error)throw error;
-      }
+      if(mode!=="mfa"||!factor)return;
+      const {error}=await db.auth.mfa.challengeAndVerify({factorId:factor.id,code:fields.get("code")});
+      if(error)throw error;
       await restore();
-    }catch(e){err(e.message||"Unable to sign in.");}
+    }catch(e){err(e.message||"Unable to verify identity.");}
     finally{setBusy(false);}
   }
   async function logout() {
     setMode("checking");setMe(null);setFactor(null);err("");
     await clearSession();
-    setMode("password");
+    goToLogin("signed-out");
   }
   if (me) return <Console me={me} logout={logout} onRename={name=>setMe(old=>({...old,name}))} />;
   return (
     <main className="login grid min-h-screen place-items-center p-5">
       <form onSubmit={enter} className="panel grid gap-5 w-full max-w-sm">
         {brand}
-        <h1>{mode==="checking"?"Verifying session":mode==="retry"?"Session verification":mode==="enroll"?"Set up MFA":factor?"Verify your identity":"Staff sign in"}</h1>
+        <h1>{mode==="configuration"?"Admin unavailable":mode==="checking"?"Verifying session":mode==="retry"?"Session verification":mode==="enroll"?"Set up MFA":"Verify your identity"}</h1>
         {!db ? (
-          <p>Configure the admin app environment first.</p>
+          <><p>Configure the CodeSync environment first.</p><a href={ADMIN_LOGIN_PATH}>Return to login</a></>
         ) : (
           <>
             {mode==="checking" ? <p role="status">Checking your secure admin session…</p> : mode==="retry" ? <p>Access stays locked until verification succeeds.</p> : mode==="enroll" ? <p>Set up an authenticator to continue. MFA is mandatory.</p> : factor ? (
               <>
                 {factor.totp && (
                   <>
-                    <p>
-                      Scan with your authenticator. Keep this QR code private.
-                    </p>
-                    <img
-                      className="mx-auto"
-                      width="192"
-                      src={factor.totp.qr_code}
-                      alt="Authenticator enrollment QR code"
-                    />
+                    <p>Scan with your authenticator. Keep this QR code private.</p>
+                    <img className="mx-auto" width="192" src={factor.totp.qr_code} alt="Authenticator enrollment QR code" />
                   </>
                 )}
                 <label>
                   Authenticator code
-                  <input
-                    required
-                    autoComplete="one-time-code"
-                    name="code"
-                    maxLength={6}
-                    inputMode="numeric"
-                    pattern="[0-9]{6}"
-                  />
+                  <input required autoComplete="one-time-code" name="code" maxLength={6} inputMode="numeric" pattern="[0-9]{6}" />
                 </label>
               </>
-            ) : (
-              <>
-                <label>
-                  Email
-                  <input
-                    type="email"
-                    name="email"
-                    autoComplete="username"
-                    required
-                  />
-                </label>
-                <label>
-                  Password
-                  <input
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                  />
-                </label>
-              </>
-            )}
+            ) : null}
             <button className="primary" disabled={busy||mode==="checking"}>
-              {busy||mode==="checking" ? "Checking…" : mode==="retry"?"Retry verification":mode==="enroll"?"Set up authenticator":factor?"Verify":"Continue"}
+              {busy||mode==="checking" ? "Checking…" : mode==="retry"?"Retry verification":mode==="enroll"?"Set up authenticator":"Verify"}
               <ArrowUpRight />
             </button>
             {["mfa","enroll","retry"].includes(mode) && (
-              <button type="button" disabled={busy} onClick={logout}>
-                Start over
-              </button>
+              <button type="button" disabled={busy} onClick={logout}>Back to login</button>
             )}
           </>
         )}

@@ -3,7 +3,7 @@ export const ADMIN_STORAGE_KEY = "codesync-admin-auth-v1";
 
 export function adminAuthOptions(storage) {
   return { persistSession: true, storage, storageKey: ADMIN_STORAGE_KEY,
-    autoRefreshToken: true, detectSessionInUrl: false };
+    autoRefreshToken: true, detectSessionInUrl: false, flowType: "pkce" };
 }
 
 export function sessionDenied(error) {
@@ -17,12 +17,15 @@ export async function resumeAdmin(auth, api) {
   const { data, error } = await auth.getSession();
   if (error) throw error;
   if (!data.session) return { mode: "password" };
-  await api("check");
+  if (await api("check") !== true) throw Object.assign(Error("Admin access denied."), {status:403});
   const assurance = await auth.mfa.getAuthenticatorAssuranceLevel();
   if (assurance.error) throw assurance.error;
   if (assurance.data.currentLevel === "aal2") {
     const staff = await api("me"); // verified token, active membership, live AAL2 session
     const user = data.session.user;
+    if (!staff || !["SUPER_ADMIN","ADMIN","MODERATOR"].includes(staff.role) || staff.id !== user?.id) {
+      throw Object.assign(Error("Admin membership could not be verified."), {status:403});
+    }
     return { mode: "console", staff: { ...staff, name: String(staff.displayName ||
       user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Admin").slice(0,45) } };
   }
