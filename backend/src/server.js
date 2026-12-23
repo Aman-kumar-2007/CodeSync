@@ -4,6 +4,7 @@ const helmet = require("helmet")
 require("dotenv").config()
 
 const supabase = require("./config/supabase")
+const { gate } = require("./services/siteControls")
 
 const verificationRoutes = require("./routes/verification.routes")
 const analyticsRoutes = require("./routes/analytics.routes")
@@ -113,13 +114,14 @@ app.use("/api/lc-import", cors((req, done) => {
         return done(null, { origin, methods: ["POST"], allowedHeaders: ["Content-Type", "Authorization"] })
     }
     return done(null, corsOptions)
-}), express.json({ limit: "256kb" }), require("./routes/lcImport.routes"))
+}), (req,res,next)=>gate({method:req.method,path:"/lc-import"+req.path},res,next), express.json({ limit: "256kb" }), require("./routes/lcImport.routes"))
 
 if (process.env.ADMIN_ORIGIN) {
     app.use("/api/admin", require("./admin/router")(supabase, process.env.ADMIN_ORIGIN))
 }
 
 app.use(cors(corsOptions))
+app.use("/api", gate)
 
 app.use("/api/revision/google",require("./revision/google").router)
 app.use("/api/revision", express.json({limit:"2mb"}), require("./revision/routes"))
@@ -206,5 +208,5 @@ app.listen(PORT, () => {
     // Start ONLY the 6-hour scheduler.
     // Do NOT run a global sync on server startup.
     startPlatformSyncJob()
-    // require("./revision/jobs").start()
+    require("./revision/jobs").start()
 })

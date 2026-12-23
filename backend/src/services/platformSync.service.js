@@ -26,7 +26,10 @@ const {
 } = require("./topicProgress.service")
 
 
+const {controls,providerEnabled}=require("./siteControls")
 const syncUserPlatforms = async (userId) => {
+    const initialControls=await controls()
+    if(initialControls.maintenance)return {synced:[],failed:[]}
 
     // =====================================================
     // GET VERIFIED PLATFORM ACCOUNTS
@@ -59,7 +62,8 @@ const syncUserPlatforms = async (userId) => {
     // PLATFORM SYNC
     // =====================================================
 
-    const syncTasks = accounts.map(async (account) => {
+    const enabledAccounts=accounts.filter(account=>providerEnabled(initialControls,account.platform))
+    const syncTasks = enabledAccounts.map(async (account) => {
 
         try {
 
@@ -176,7 +180,9 @@ const syncUserPlatforms = async (userId) => {
     // =====================================================
 
     try {
-
+        // Preserve cached combined topic totals while a coding provider is paused.
+        const latestControls=await controls()
+        if(latestControls.maintenance || accounts.some(a=>a.platform!=="GITHUB"&&!providerEnabled(latestControls,a.platform))) throw Error("Topic refresh paused")
         const topicPlatformData = {
             leetcode: [],
             codeforces: [],
@@ -184,7 +190,7 @@ const syncUserPlatforms = async (userId) => {
         }
 
 
-        const topicTasks = accounts.map(
+        const topicTasks = enabledAccounts.map(
             async (account) => {
 
                 try {

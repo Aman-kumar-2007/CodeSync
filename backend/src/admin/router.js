@@ -29,7 +29,11 @@ const v5 = [
 const custom = (x) =>
   typeof x === "string" && x.startsWith("custom-") && uuid.test(x.slice(7));
 const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
-const writes = [
+const v7Ops=["studentDeletionReview","studentDetails","studentRestrict","studentSync","integrity","quarantineActivity","backupHistory","snapshot","writeRecovery","accountSettings","saveAdminName","revokeOwnSessions","passwordAuthorize","mfaAuthorize"];
+const freshOps=["studentDeletionReview","studentRestrict","studentSync","quarantineActivity","snapshot","writeRecovery","revokeOwnSessions","passwordAuthorize","mfaAuthorize"];
+const configOps=["siteSettings","saveSite","stafflookup","revokeSessions"];
+const configFlags=["maintenance","registration","smart_revision","achievements","leaderboard","public_profiles","notifications","rewind","leetcode","codeforces","github","gfg","auto_sync","feedback","awards"];
+const writes = [...freshOps,"saveAdminName","access","saveSite","revokeSessions",
   "createbadge",
   "grant",
   "revoke",
@@ -64,7 +68,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = [
+const ops = [...v7Ops,...configOps,
   ...v5,
   ...v4,
   "check",
@@ -90,6 +94,18 @@ function validate(op, b) {
     v.trim().length > 0 &&
     v.length <= max &&
     !v.includes("\0");
+  const reason=(v)=>valid(v,200)&&v.trim().length>=5;
+  if(["integrity","backupHistory","accountSettings","snapshot","revokeOwnSessions","passwordAuthorize","mfaAuthorize"].includes(op))return only();
+  if(op==="studentDetails")return only("uid")&&isId(b.uid);
+  if(op==="studentRestrict")return only("ids","suspended","reason")&&Array.isArray(b.ids)&&b.ids.length>=1&&b.ids.length<=25&&new Set(b.ids).size===b.ids.length&&b.ids.every(isId)&&typeof b.suspended==="boolean"&&reason(b.reason);
+  if(op==="studentDeletionReview")return only("uid","confirm","reason")&&isId(b.uid)&&b.confirm===b.uid&&reason(b.reason);
+  if(op==="studentSync")return only("uid","reason")&&isId(b.uid)&&reason(b.reason);
+  if(op==="quarantineActivity")return only("expected","confirm","reason")&&Number.isInteger(b.expected)&&b.expected>=1&&b.expected<=500&&b.confirm==="QUARANTINE"&&reason(b.reason);
+  if(op==="writeRecovery")return only("kind","label","note","digest")&&["external_backup","restore_drill"].includes(b.kind)&&valid(b.label,120)&&b.label.trim().length>=3&&valid(b.note,240)&&b.note.trim().length>=5&&(b.digest===null||typeof b.digest==="string"&&/^[a-f0-9]{64}$/.test(b.digest));
+  if(op==="saveAdminName")return only("name")&&valid(b.name,45)&&b.name.trim().length>=2;
+  if(op==="saveSite")return only(...configFlags,"revision","message","sync_hours","manual_daily","cache_seconds","run_retention","hours","reason")&&configFlags.every(k=>typeof b[k]==="boolean")&&Number.isSafeInteger(b.revision)&&b.revision>=0&&valid(b.message,240)&&b.message.trim().length>=5&&valid(b.reason,180)&&b.reason.trim().length>=5&&[6,8,12,24].includes(b.sync_hours)&&[2,4,8,12,24,48].includes(b.manual_daily)&&[15,30,60,120].includes(b.cache_seconds)&&[7,30,90].includes(b.run_retention)&&[6,12,24,48].includes(b.hours);
+  if(op==="stafflookup")return only("email")&&valid(b.email,254)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email);
+  if(op==="revokeSessions")return only("uid","reason")&&isId(b.uid)&&valid(b.reason,200)&&b.reason.trim().length>=5;
   if (op === "configure")
     return (
       only("hours", "feedback", "awards") &&
@@ -237,6 +253,7 @@ module.exports = (db, origin) => {
     express.json({ limit: "6kb" }),
   );
   const writeLimit = limiter(10, true);
+  const scanLimit=limiter(4,true);
   router.post(
     "/:op",
     async (req, res, next) => {
@@ -262,16 +279,16 @@ module.exports = (db, origin) => {
       if (op !== "check" && claims.aal !== "aal2")
         return res.status(403).json({ error: "MFA required" });
       if (
-        op === "access" &&
-        !claims.amr?.some(
+        ["access","saveSite","revokeSessions","configure",...freshOps].includes(op) &&
+        (!Array.isArray(claims.amr) || !claims.amr?.some(
           (x) =>
-            x.method === "totp" &&
+            x?.method === "totp" && Number.isFinite(x.timestamp) &&
             Math.abs(Date.now() / 1000 - x.timestamp) < 300,
-        )
+        ))
       )
         return res.status(403).json({
           error:
-            "Sign in again to confirm a staff change within five minutes of MFA.",
+            "Sign in again to confirm a sensitive admin change within five minutes of MFA.",
         });
       req.staffId = data.user.id;
       req.sid = claims.session_id;
@@ -280,14 +297,11 @@ module.exports = (db, origin) => {
     limiter(60, true),
     (req, res, next) =>
       writes.includes(req.params.op) ? writeLimit(req, res, next) : next(),
+    (req,res,next)=>["integrity","snapshot"].includes(req.params.op)?scanLimit(req,res,next):next(),
     async (req, res) => {
       const start = Date.now();
       const { data, error } = await db.rpc(
-        v5.includes(req.params.op)
-          ? "cs_console_v5"
-          : v4.includes(req.params.op)
-            ? "cs_console_v4"
-            : "cs_console_v1",
+        "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
@@ -308,6 +322,7 @@ module.exports = (db, origin) => {
               : req.body,
         },
       );
+      if(error?.code==="40001")return res.status(409).json({error:"Settings changed. Refresh before saving."});
       if (error?.code === "42501")
         return res
           .status(403)
@@ -316,6 +331,7 @@ module.exports = (db, origin) => {
         return res
           .status(409)
           .json({ error: "Badge name or award already exists." });
+      if(error?.code==="22023" && v7Ops.includes(req.params.op)) return res.status(409).json({error:"Action unavailable. Refresh status, check maintenance, selection and confirmation."});
       if (error?.code === "22023" && v5.includes(req.params.op))
         return res
           .status(409)
@@ -324,7 +340,19 @@ module.exports = (db, origin) => {
         return res
           .status(409)
           .json({ error: "Check schedule or refresh the audience preview." });
+      if (error && ["integrity","snapshot"].includes(req.params.op)) {
+        // Diagnose only by SQLSTATE, never log sensitive query details or response data.
+        const code = /^[A-Z0-9]{5}$/.test(error.code || "") ? error.code : "unknown";
+        console.error("Admin integrity/snapshot failed", code);
+        return res.status(503).json({error:code==="57014" ? "Database scan timed out. Retry shortly." : "Database scan unavailable. Check protected backend logs and the integrity migration."});
+      }
       if (error) throw error;
+      if(req.params.op==="studentSync"){
+        // The exact existing manual sync guard retains hourly and daily limits.
+        const result=await require("../services/syncGuard").guardedSync(req.body.uid,()=>{},"manual");
+        return res.json({data:{accepted:result?.admission?.accepted===true,reason:result?.admission?.reason||null,failed:result?.result?.failed?.length??0,synced:result?.result?.synced?.length??0}});
+      }
+      if(req.params.op==="saveSite")require("../services/siteControls").invalidate();
       if (req.params.op === "badges") {
         const years = new Set([
           ...annual.map((x) => x.id + "-" + year()),

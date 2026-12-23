@@ -107,13 +107,14 @@ router.post(
         .eq("secret_hash", hash(code))
         .eq("pending", true)
         .gt("expires_at", until(0))
-        .select("handle")
+        .select("handle,user_id")
         .maybeSingle(),
     );
     if (!row)
       return res
         .status(401)
         .json({ message: "Code expired or used. Generate a new one." });
+    if (!(await require("../services/studentAccess").studentAllowed(row.user_id))) return res.sendStatus(403);
     res.json({ token, handle: row.handle });
   }),
 );
@@ -179,6 +180,8 @@ router.post(
       return res
         .status(400)
         .json({ message: "Invalid problem metadata. Check your file." });
+    const device=check(await db.from("cs_lc_devices").select("user_id").eq("secret_hash",hash(token)).eq("pending",false).gt("expires_at",until(0)).maybeSingle());
+    if(!device || !(await require("../services/studentAccess").studentAllowed(device.user_id))) return res.sendStatus(403);
     const result = check(
       await db.rpc("cs_lc_import", {
         p_hash: hash(token),

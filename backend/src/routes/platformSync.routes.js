@@ -12,18 +12,20 @@ router.use(requireAuth, (req, res, next) => {
 
 function rejected(res, admission) {
     const { reason, accepted, ...quota } = admission
+    if (reason === "suspended") return res.status(403).json({success:false,code:"ACCOUNT_SUSPENDED",message:"CodeSync account suspended."})
     if (reason === "initial_used") {
         return res.status(409).json({ success: false, code: "INITIAL_SYNC_USED", message: "Initial sync has already been used. Use Sync on your dashboard.", quota })
     }
     if (reason === "setup_required") {
         return res.status(403).json({ success: false, message: "Complete your profile setup first." })
     }
-    const limited = reason === "limit"
+    if (reason === "maintenance") return res.status(503).json({success:false,message:"Platform sync paused during maintenance.",quota})
+    const limited = reason === "limit" || reason === "daily_limit"
     const retry = limited ? Math.max(1, quota.retryAfterSeconds || 1) : 60
     return res.set("Retry-After", String(retry)).status(429).json({
         success: false,
         code: limited ? "MANUAL_SYNC_LIMIT" : "SYNC_BUSY",
-        message: limited ? "You have used both manual syncs for this hour." : "Sync running or recently started. Try again in a minute.",
+        message: reason === "daily_limit" ? "Daily manual sync limit reached. Resets at midnight IST." : limited ? "You have used both manual syncs for this hour." : "Sync running or recently started. Try again in a minute.",
         retryAfterSeconds: retry, quota,
     })
 }

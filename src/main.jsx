@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router"
 import "./index.css"
 import "./motion/motion.css"
 import App from "./App.jsx"
+import {SiteControlsProvider} from "./lib/SiteControls"
 
 // Apply the saved theme before React renders the application.
 const savedTheme = localStorage.getItem("codesync-theme") || "light"
@@ -21,8 +22,7 @@ document.documentElement.dataset.theme = actualTheme
 createRoot(document.getElementById("root")).render(
     <StrictMode>
         <BrowserRouter>
-            <App />
-            <FeedbackHost />
+            <SiteControlsProvider><App /><FeedbackHost /></SiteControlsProvider>
         </BrowserRouter>
     </StrictMode>,
 )

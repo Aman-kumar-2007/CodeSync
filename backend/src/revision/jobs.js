@@ -58,8 +58,10 @@ async function notices(uid, data, stats, clock) {
   }
 }
 async function processUser(uid) {
+  // Release claimed lease normally, but skip suspended accounts.
   const started = new Date().toISOString();
   try {
+    if (!(await require("../services/studentAccess").studentAllowed(uid))) return;
     const data = await snapshot(uid, true);
     const stats = (await model).analyze(data);
     try {
@@ -70,7 +72,7 @@ async function processUser(uid) {
           .eq("user_id", uid)
           .maybeSingle(),
       );
-      if (prefs?.platform_notifications !== false)
+      if ((await require("../services/siteControls").controls()).notifications && prefs?.platform_notifications !== false)
         await notices(
           uid,
           data,
@@ -114,6 +116,8 @@ async function tick() {
   if (busy) return;
   busy = true;
   try {
+    const c=await require("../services/siteControls").controls()
+    if(c.maintenance||!c.smart_revision)return
     for (let i = 0; i < 12; i++) {
       const users = await get(db.rpc("sr_claim"));
       if (!users?.length) break;

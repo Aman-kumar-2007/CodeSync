@@ -1,3 +1,4 @@
+import {useSiteControls} from "../lib/SiteControls"
 import { toast, getToasts } from "../feedback/store"
 import {
     GraduationCap,
@@ -18,6 +19,8 @@ function DashboardHeader({
     setActivePage,
 }) {
 
+    const flags=useSiteControls()
+    const available=flags.leetcode||flags.codeforces||flags.github||flags.gfg
     const [syncing, setSyncing] = useState(false)
     const [quota, setQuota] = useState(null)
     const [now, setNow] = useState(Date.now)
@@ -30,6 +33,7 @@ function DashboardHeader({
         setNow(received)
         setQuota({
             remaining: value.remaining,
+            dailyRemaining:value.dailyRemaining, dailyLimit:value.dailyLimit,
             until: value.remaining < 2 ? received + Math.max(1, Number(value.nextSlotInSeconds || value.retryAfterSeconds) || 1) * 1000 : 0,
         })
     }, [])
@@ -86,9 +90,9 @@ function DashboardHeader({
     }
 
     const handleSync = async () => {
-        if (inFlight.current) return
+        if (inFlight.current || !available) return
         if (locked && quota.until > Date.now()) {
-            toast.warning(`You have used both manual syncs. Try again in ${formatWait(Math.ceil((quota.until - Date.now()) / 1000))}.`, { title: "Manual sync limit reached" })
+            toast.warning(`Manual sync limit reached. Try again in ${formatWait(Math.ceil((quota.until - Date.now()) / 1000))}.`, { title: "Manual sync limit reached" })
             return
         }
         inFlight.current = true
@@ -110,7 +114,7 @@ function DashboardHeader({
             if (response.status === 429) {
                 const limited = payload.code === "MANUAL_SYNC_LIMIT"
                 toast.warning(limited
-                    ? `You have used both manual syncs. Try again in ${formatWait(payload.retryAfterSeconds || 1)}.`
+                    ? `Manual sync limit reached. Try again in ${formatWait(payload.retryAfterSeconds || 1)}.`
                     : payload.message || "Sync already running. Try again in a minute.",
                 { id, title: limited ? "Manual sync limit reached" : "Sync temporarily unavailable" })
                 return
@@ -267,7 +271,7 @@ function DashboardHeader({
                         <button
                             type="button"
                             onClick={handleSync}
-                            disabled={syncing}
+                            disabled={syncing||!available}
                             aria-disabled={locked || syncing}
                             title={locked ? "Manual sync limit reached" : quota ? `${quota.remaining} of 2 manual syncs remaining per hour` : "Refresh connected platforms"}
                             className={`
@@ -289,10 +293,10 @@ function DashboardHeader({
                                 className={syncing ? "animate-spin" : ""}
                             />
 
-                            {syncing ? "Syncing..." : locked ? `Sync in ${formatWait(waitSeconds)}` : "Sync"}
+                            {!available?"Sync paused":syncing ? "Syncing..." : locked ? `Sync in ${formatWait(waitSeconds)}` : "Sync"}
                         </button>
                         {!syncing && quota && !locked && quota.remaining > 0 && (
-                            <span className="text-[10px] text-muted-foreground tabular-nums">{quota.remaining}/2 syncs left</span>
+                            <span className="text-[10px] text-muted-foreground tabular-nums">{quota.remaining}/2 syncs left · {Number.isInteger(quota.dailyRemaining)?quota.dailyRemaining+" today":"hourly"}</span>
                         )}
 
                     </div>

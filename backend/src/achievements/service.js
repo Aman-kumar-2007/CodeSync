@@ -32,6 +32,7 @@ const collect = (uid) =>
     return result;
   });
 async function featured(uid) {
+  if(!(await require("../services/siteControls").controls()).achievements)return [];
   const ids = await action(uid, "featured", { rules, annual });
   const extra = await specials(ids);
   return ids
@@ -39,7 +40,7 @@ async function featured(uid) {
     .filter(Boolean);
 }
 function record(uid) {
-  collect(uid).catch((e) =>
+  require("../services/siteControls").controls().then(c=>c.achievements&&!c.maintenance?collect(uid):null).catch((e) =>
     console.warn("[badges] deferred until next refresh", e.code || e.name),
   );
 }

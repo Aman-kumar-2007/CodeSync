@@ -51,27 +51,34 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
+import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
+import { ADMIN_STORAGE_KEY, adminAuthOptions, resumeAdmin, sessionDenied } from "./adminSession";
 const env = import.meta.env;
 const db =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_KEY && env.VITE_API_URL
     ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_KEY, {
-        auth: { persistSession: false, detectSessionInUrl: false },
+        auth: adminAuthOptions(window.sessionStorage),
       })
     : null;
 async function api(op, args = {}) {
-  const session = (await db.auth.getSession()).data.session;
-  if (!session) throw Error("Session expired. Please sign in again.");
-  const r = await fetch(env.VITE_API_URL + "/api/admin/" + op, {
+  const {data:sessionData,error:sessionError}=await db.auth.getSession();
+  if(sessionError)throw sessionError;
+  const session=sessionData.session;
+  if (!session) throw Object.assign(Error("Session expired. Please sign in again."), {status:401});
+  let r;
+  try { r = await fetch(env.VITE_API_URL + "/api/admin/" + op, {
     method: "POST",
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(op==="studentSync"?65000:op==="integrity"?35000:20000),
     headers: {
       Authorization: "Bearer " + session.access_token,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(args),
-  });
-  const result = await r.json();
-  if (!r.ok) throw Error(result.error || "Request failed");
+  }); } catch (e) {
+    throw Error(e.name === "TimeoutError" ? "Request timed out. Please retry shortly." : "Cannot reach CodeSync API. Please retry shortly.");
+  }
+  const result = await r.json().catch(()=>({}));
+  if (!r.ok) throw Object.assign(Error(result.error || "Request failed ("+r.status+")"),{status:r.status});
   if (
     ["students", "overview", "compare", "export"].includes(op) &&
     result.data?.scope !== "auth-v3"
@@ -90,79 +97,96 @@ const brand = (
 function App() {
   const [me, setMe] = useState(null),
     [factor, setFactor] = useState(null),
+    [mode, setMode] = useState(db ? "checking" : "password"),
     [error, err] = useState(""),
     [busy, setBusy] = useState(false);
-  async function enter(e) {
-    e.preventDefault();
-    const fields = new FormData(e.target);
-    setBusy(true);
-    err("");
+
+  async function clearSession() {
     try {
-      if (!factor) {
-        const { error } = await db.auth.signInWithPassword({
-          email: fields.get("email").trim(),
-          password: fields.get("password"),
-        });
-        if (error) throw error;
-        await api("check");
-        const factors = await db.auth.mfa.listFactors();
-        if (factors.error) throw factors.error;
-        const existing = factors.data.totp[0];
-        if (existing) {
-          setFactor(existing);
-          return;
-        }
-        const enrolled = await db.auth.mfa.enroll({
-          factorType: "totp",
-          issuer: "CodeSync",
-          friendlyName: "Console " + Date.now(),
-        });
-        if (enrolled.error) throw enrolled.error;
-        setFactor(enrolled.data);
-      } else {
-        const { error } = await db.auth.mfa.challengeAndVerify({
-          factorId: factor.id,
-          code: fields.get("code"),
-        });
-        if (error) throw error;
-        const current = (await db.auth.getUser()).data.user;
-        setMe({
-          ...(await api("me")),
-          name: String(
-            current?.user_metadata?.full_name ||
-              current?.email?.split("@")[0] ||
-              "Admin",
-          ).slice(0, 45),
-        });
-      }
-    } catch (x) {
-      err(x.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function logout() {
-    setMe(null);
-    setFactor(null);
-    err("");
-    setBusy(true);
-    try {
-      await db.auth.signOut({ scope: "local" });
-    } finally {
+      const {error} = await db.auth.signOut({scope:"local"});
+      if (error) throw error;
+    } catch {
+      // A failed network sign-out must not restore local credentials.
+      window.sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+      window.sessionStorage.removeItem(ADMIN_STORAGE_KEY+"-code-verifier");
       location.reload();
     }
   }
-  if (me) return <Console me={me} logout={logout} />;
+  async function restore() {
+    setMode("checking");
+    err("");
+    try {
+      const result=await resumeAdmin(db.auth,api);
+      setFactor(result.factor||null);
+      setMe(result.staff||null);
+      setMode(result.mode);
+    } catch (e) {
+      setMe(null);setFactor(null);
+      if(sessionDenied(e)){
+        await clearSession();
+        setMode("password");
+        err("Admin access or session is no longer valid. Sign in again.");
+      }else{
+        setMode("retry");
+        err(e.message||"Unable to verify admin session.");
+      }
+    }
+  }
+  useEffect(()=>{
+    if(!db)return;
+    const {data:{subscription}}=db.auth.onAuthStateChange(event=>{
+      if(event==="SIGNED_OUT"){
+        setMe(null);setFactor(null);setMode("password");
+      }
+    });
+    restore();
+    return ()=>subscription.unsubscribe();
+  },[]);
+  async function enter(e) {
+    e.preventDefault();
+    const fields = new FormData(e.target);
+    setBusy(true);err("");
+    try {
+      if(mode==="retry"){await restore();return;}
+      if(mode==="enroll"){
+        await api("check");
+        const factors=await db.auth.mfa.listFactors();
+        if(factors.error)throw factors.error;
+        const verified=factors.data.totp.find(f=>f.status==="verified");
+        if(verified){setFactor(verified);setMode("mfa");return;}
+        const enrolled=await db.auth.mfa.enroll({
+          factorType:"totp",issuer:"CodeSync",friendlyName:"Console "+Date.now(),
+        });
+        if(enrolled.error)throw enrolled.error;
+        setFactor(enrolled.data);setMode("mfa");return;
+      }
+      if(mode==="mfa"){
+        const {error}=await db.auth.mfa.challengeAndVerify({factorId:factor.id,code:fields.get("code")});
+        if(error)throw error;
+      }else{
+        const {error}=await db.auth.signInWithPassword({email:fields.get("email").trim(),password:fields.get("password")});
+        if(error)throw error;
+      }
+      await restore();
+    }catch(e){err(e.message||"Unable to sign in.");}
+    finally{setBusy(false);}
+  }
+  async function logout() {
+    setMode("checking");setMe(null);setFactor(null);err("");
+    await clearSession();
+    setMode("password");
+  }
+  if (me) return <Console me={me} logout={logout} onRename={name=>setMe(old=>({...old,name}))} />;
   return (
     <main className="login grid min-h-screen place-items-center p-5">
       <form onSubmit={enter} className="panel grid gap-5 w-full max-w-sm">
         {brand}
-        <h1>{factor ? "Verify your identity" : "Staff sign in"}</h1>
+        <h1>{mode==="checking"?"Verifying session":mode==="retry"?"Session verification":mode==="enroll"?"Set up MFA":factor?"Verify your identity":"Staff sign in"}</h1>
         {!db ? (
           <p>Configure the admin app environment first.</p>
         ) : (
           <>
-            {factor ? (
+            {mode==="checking" ? <p role="status">Checking your secure admin session…</p> : mode==="retry" ? <p>Access stays locked until verification succeeds.</p> : mode==="enroll" ? <p>Set up an authenticator to continue. MFA is mandatory.</p> : factor ? (
               <>
                 {factor.totp && (
                   <>
@@ -211,12 +235,12 @@ function App() {
                 </label>
               </>
             )}
-            <button className="primary" disabled={busy}>
-              {busy ? "Checking…" : factor ? "Verify" : "Continue"}
+            <button className="primary" disabled={busy||mode==="checking"}>
+              {busy||mode==="checking" ? "Checking…" : mode==="retry"?"Retry verification":mode==="enroll"?"Set up authenticator":factor?"Verify":"Continue"}
               <ArrowUpRight />
             </button>
-            {factor && (
-              <button type="button" onClick={logout}>
+            {["mfa","enroll","retry"].includes(mode) && (
+              <button type="button" disabled={busy} onClick={logout}>
                 Start over
               </button>
             )}
@@ -256,12 +280,17 @@ const pages = {
   tickets: ["Reports & feedback", MessageSquare],
   security: ["Security center", Shield],
   settings: ["Platform settings", Settings],
+  integrity: ["Data integrity", ShieldCheck],
+  backupHistory: ["Backup & recovery", FileDown],
+  accountSettings: ["Admin settings", Settings],
   health: ["System monitor", Activity],
   overview: ["Dashboard", LayoutDashboard],
   analytics: ["Analytics", ChartNoAxesCombined],
   students: ["All students", Users],
   compare: ["Compare students", GitCompareArrows],
   talent: ["Talent discovery", Medal],
+  intelligence: ["Student intelligence", Activity],
+  inactive: ["Inactive students", Users],
   platforms: ["Connected platforms", Link2],
   sync: ["Sync monitor", RefreshCw],
   reports: ["Export reports", FileDown],
@@ -275,13 +304,14 @@ const pages = {
 };
 const groups = [
   ["Overview", ["overview", "analytics", "rewind"]],
-  ["Student insights", ["students", "compare", "talent", "contests"]],
+  ["Student insights", ["students", "intelligence", "compare", "inactive", "talent", "contests"]],
   [
     "Operations",
     ["platforms", "sync", "leaderboard", "badges", "reports", "health"],
   ],
   ["Communication", ["notifications", "announcements", "tickets"]],
-  ["Administration", ["staff", "audit", "security", "settings"]],
+  ["Administration", ["staff", "audit", "security", "settings", "integrity", "backupHistory"]],
+  ["Account", ["accountSettings"]],
 ];
 const shades = [
   "#6366f1",
@@ -308,7 +338,7 @@ function Person({ r }) {
     </div>
   );
 }
-function Modal({ title, close, children }) {
+function Modal({ title, close, children, wide = false }) {
   const ref = React.useRef();
   useEffect(() => {
     const m = ref.current;
@@ -318,7 +348,8 @@ function Modal({ title, close, children }) {
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      className={wide ? "wide-modal" : undefined}
+      onCancel={(e) => { e.preventDefault(); close(); }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
@@ -335,7 +366,7 @@ function Modal({ title, close, children }) {
     </dialog>
   );
 }
-function Console({ me, logout }) {
+function Console({ me, logout, onRename=()=>{} }) {
   const [notice, notify] = useState("");
   const [provider, platform] = useState("all"),
     [aud, setAud] = useState(null);
@@ -358,7 +389,7 @@ function Console({ me, logout }) {
       shades.includes(localStorage.csColor) ? localStorage.csColor : shades[0],
     );
   const superuser = me.role === "SUPER_ADMIN",
-    allowed = groups.slice(0, superuser ? 5 : me.role === "ADMIN" ? 4 : 2),
+    allowed = [...groups.slice(0, superuser ? 5 : me.role === "ADMIN" ? 4 : 2).map(([name,keys])=>[name,keys.filter(k=>me.role!=="MODERATOR"||k!=="rewind")]),groups[5]],
     directory = tab === "students",
     links = ["sync", "platforms"].includes(tab),
     dashboard = ["overview", "analytics"].includes(tab);
@@ -374,7 +405,7 @@ function Console({ me, logout }) {
   const close = () => show("");
   useEffect(() => {
     function refresh() {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && tab !== "integrity") {
         set(null);
         show("");
         reload((t) => t + 1);
@@ -382,7 +413,7 @@ function Console({ me, logout }) {
     }
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
-  }, []);
+  }, [tab]);
   function nav(k, s = "", f = "all") {
     set(null);
     window.scrollTo(0, 0);
@@ -425,6 +456,8 @@ function Console({ me, logout }) {
               api("students", { ...args, filter: "active" }),
             ]);
             value = { ...info, top: list.rows.slice(0, 5) };
+          } else if (["intelligence", "inactive"].includes(tab)) {
+            value = await api("students", {...args, filter: tab === "inactive" ? "inactive" : "all"});
           } else if (tab === "compare") {
             const [options, result] = await Promise.all([
               api("students", args),
@@ -440,9 +473,11 @@ function Console({ me, logout }) {
             };
             if (active && value.chosen.length !== picked.length)
               pick(value.chosen.map((r) => r.id));
+          } else if (["integrity","backupHistory","accountSettings"].includes(tab)) {
+            value=await api(tab,{});
           } else
             value = await api(
-              tab === "analytics"
+              tab === "settings" ? "siteSettings" : tab === "analytics"
                 ? "overview"
                 : tab === "reports"
                   ? "students"
@@ -472,19 +507,8 @@ function Console({ me, logout }) {
       lock(false);
     }
   }
-  function access(e) {
-    e.preventDefault();
-    const form = e.target,
-      b = Object.fromEntries(new FormData(form));
-    if (confirm("Set " + b.uid + " to " + b.role + "?"))
-      run(async () => {
-        await api("access", b);
-        form.reset();
-        reload(tick + 1);
-      });
-  }
   const more =
-    directory ||
+    ["intelligence", "inactive"].includes(tab) || directory ||
     links ||
     tab === "leaderboard" ||
     tab === "reports" ||
@@ -570,9 +594,11 @@ function Console({ me, logout }) {
           ))}
         </nav>
         <div className="account">
-          <Person r={{ username: me.name }} />
-          <small>{me.role.replace("_", " ").toLowerCase()}</small>
-          <button title="Sign out" onClick={logout}>
+          <button className="account-profile plain" onClick={()=>nav("accountSettings")} title="Admin settings" aria-label="Admin settings">
+            <span className="account-avatar">{me.name.slice(0,2).toUpperCase()}</span>
+            <span className="account-meta"><b title={me.name}>{me.name}</b><small>{me.role.replaceAll("_", " ").toLowerCase()}</small></span>
+          </button>
+          <button className="account-logout" title="Sign out" aria-label="Sign out" onClick={logout}>
             <LogOut />
           </button>
         </div>
@@ -589,7 +615,7 @@ function Console({ me, logout }) {
           <div className="crumb">
             <small>CodeSync　/　<b>{tab==="overview"?"Dashboard":groups.find(g=>g[1].includes(tab))?.[0]}</b></small><h2>{tab==="overview"?"Overview":title}</h2>
           </div>
-          {tab === "overview" && (
+          {tab === "overview" && me.role!=="MODERATOR" && (
             <button
               className="rewind"
               title="Annual activity"
@@ -610,29 +636,10 @@ function Console({ me, logout }) {
             <span>Search anything…</span>
             <kbd>⌘ K</kbd>
           </button>
-          {me.role !== "MODERATOR" && (
-            <button title="Admin alerts" onClick={() => nav("health")}>
-              <Bell />
-            </button>
-          )}
-          <button title="Sign out" className="mobile" onClick={logout}>
-            <LogOut />
-          </button>
-        </header>
-        <article>
-          <div className="actions utility">
-            {" "}
-            {[
-              "overview",
-              "analytics",
-              "students",
-              "talent",
-              "compare",
-              "reports",
-              "contests",
-            ].includes(tab) && range}
+          <div className="header-controls">
             <button
               title="Refresh data"
+              hidden={tab==="integrity" && !!d}
               disabled={busy}
               onClick={() => reload((t) => t + 1)}
             >
@@ -651,6 +658,21 @@ function Console({ me, logout }) {
               {dark ? <Sun /> : <Moon />}
             </button>
           </div>
+          <button title="Sign out" className="mobile" onClick={logout}>
+            <LogOut />
+          </button>
+        </header>
+        <article>
+          {[
+              "overview",
+              "intelligence", "inactive",
+              "analytics",
+              "students",
+              "talent",
+              "compare",
+              "reports",
+              "contests",
+            ].includes(tab) && <div className="actions utility">{range}</div>}
           {notice && (
             <div role="status" className="glow row">
               {notice}
@@ -659,6 +681,8 @@ function Console({ me, logout }) {
               </button>
             </div>
           )}
+          {error && <p role="alert">{error}</p>}
+          {tab==="integrity" && error && !d && <button onClick={()=>reload(t=>t+1)}><RefreshCw/> Retry scan</button>}
           {d && (
             <ToolsPage
               tab={tab}
@@ -671,14 +695,14 @@ function Console({ me, logout }) {
                 run(async () => {
                   await api(op, body);
                   notify(
-                    op === "configure" ? "Settings saved" : "Ticket updated",
+                    op === "saveSite" ? "Settings saved" : "Ticket updated",
                   );
                   reload((t) => t + 1);
                 })
               }
             />
           )}
-          {(directory ||
+          {(directory || ["intelligence", "inactive"].includes(tab) ||
             links ||
             tab === "leaderboard" ||
             tab === "compare" ||
@@ -758,7 +782,6 @@ function Console({ me, logout }) {
               )}
             </div>
           )}
-          {error && <p role="alert">{error}</p>}
           {!d && !error && (
             <div className="skeleton" role="status">
               Loading {title.toLowerCase()}…
@@ -768,8 +791,9 @@ function Console({ me, logout }) {
             <Overview d={d} nav={nav} detail={show} days={days} />
           )}
           {d && tab === "analytics" && <Insights d={d} />}
+          {d && ["intelligence", "inactive"].includes(tab) && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} />}
           {d && directory && (
-            <Roster rows={d.rows} total={d.total} detail={show} days={days} />
+            <Roster rows={d.rows} total={d.total} detail={show} days={days} manage={me.role!=="MODERATOR"} refresh={()=>reload(t=>t+1)} />
           )}
           {d && tab === "compare" && (
             <Compare d={d} picked={picked} pick={pick} days={days} />
@@ -822,7 +846,7 @@ function Console({ me, logout }) {
               }}
             />
           )}
-          {d && links && <Links d={d} monitor={tab === "sync"} />}
+          {d && links && <Links key={tab} d={d} monitor={tab === "sync"} />}
           {d && tab === "reports" && (
             <Reports d={d} args={args} busy={busy} run={run} />
           )}
@@ -846,47 +870,10 @@ function Console({ me, logout }) {
               ])}
             />
           )}
-          {d && tab === "staff" && (
-            <>
-              <form onSubmit={access} className="panel stack">
-                <h2>Update staff access</h2>
-                <p>
-                  Use the confirmed Supabase Auth user ID. Sign in with MFA
-                  within five minutes of this change.
-                </p>
-                <input
-                  required
-                  placeholder="Confirmed user UUID"
-                  aria-label="User UUID"
-                  name="uid"
-                />
-                <select name="role" aria-label="Role">
-                  <option>MODERATOR</option>
-                  <option>ADMIN</option>
-                  <option>DISABLED</option>
-                </select>
-                <input
-                  name="reason"
-                  placeholder="Reason for change"
-                  aria-label="Reason"
-                  required
-                  minLength={5}
-                  maxLength={200}
-                />
-                <button className="primary" disabled={busy}>
-                  Review change
-                </button>
-              </form>
-              <Table
-                headers={["User ID", "Role", "Status"]}
-                rows={d.map((r) => [
-                  r.uid,
-                  r.access_level,
-                  r.enabled ? "Enabled" : "Disabled",
-                ])}
-              />
-            </>
-          )}
+          {d && tab === "integrity" && <Integrity data={d} api={api} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)}/>}
+          {d && tab === "backupHistory" && <BackupRecovery data={d} api={api} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)}/>}
+          {d && tab === "accountSettings" && <AdminAccount data={d} api={api} db={db} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)} me={me} onRename={onRename} dark={dark} setTheme={v=>{theme(v);localStorage.csTheme=v?"dark":"light"}} accent={accent} colors={shades} setAccent={v=>{color(v);localStorage.csColor=v}}/>}
+          {d && tab === "staff" && <StaffControls d={d} me={me} busy={busy} save={(op,body)=>run(async()=>{await api(op,body);notify("Staff access updated");reload(t=>t+1)})}/>}
           {d && tab === "audit" && (
             <Table
               headers={["When", "Action", "Actor", "Target", "Details"]}
@@ -901,7 +888,7 @@ function Console({ me, logout }) {
           )}
           {d &&
             !dashboard &&
-            !["staff", "talent", "badges"].includes(tab) &&
+            !["staff", "talent", "badges","integrity","backupHistory","accountSettings"].includes(tab) &&
             (more || page > 1) && (
               <footer className="actions">
                 <button disabled={page === 1} onClick={() => to(page - 1)}>
@@ -982,6 +969,7 @@ function Console({ me, logout }) {
             {modal.active_days} active days out of {days}
           </h2>
           <Bars r={modal} days={days} />
+          {me.role!=="MODERATOR"&&<StudentOperations superuser={superuser} uid={modal.id} api={api} Modal={Modal} Table={Table} onRefresh={()=>reload(t=>t+1)}/>}
           <p>
             Development uses GitHub, CP uses Codeforces and DSA uses LeetCode or
             GFG. These are activity signals, not skill ratings.
@@ -1004,10 +992,10 @@ function Console({ me, logout }) {
 const tracks = ["Development", "CP", "DSA"];
 function Bars({ r, days }) {
   return metrics.slice(1).map((m, i) => (
-    <div className="meter" key={m}>
-      {tracks[i]}
-      <progress style={{ "--c": shades[i] }} value={r[m]} max={days} />
-      {r[m]}
+    <div className="meter track-meter" key={m}>
+      <span className="track-meter-label">{tracks[i]}</span>
+      <progress aria-label={tracks[i]+" active days"} style={{ "--c": shades[i] }} value={r[m]} max={days} />
+      <span className="track-meter-value">{r[m]}</span>
     </div>
   ));
 }
@@ -1040,11 +1028,16 @@ function Table({ headers, rows }) {
     </div>
   );
 }
-function Roster({ rows, total, detail, nav, days }) {
+function Roster({ rows, total, detail, nav, days, manage=false, refresh=()=>{} }) {
+  const [filterStatus,setFilterStatus]=useState("all"),[selected,setSelected]=useState([]),[bulk,setBulk]=useState(null),[message,setMessage]=useState("");
+  const visible=rows.filter(r=>filterStatus==="all"||(filterStatus==="suspended")===!!r.suspended);
+  const ids=selected.filter(id=>visible.some(r=>r.id===id));
+  useEffect(()=>{setSelected([])},[rows]);
   return (
     <section className="panel roster">
       <div className="row">
         <h2>{nav ? "Most active students" : num(total) + " students"}</h2>
+        {!nav && <button onClick={()=>exportRows(rows,["username","id","created_at","active_days","dev_days","cp_days","dsa_days","last_day"],"students-page.csv")}><Download/> Export page</button>}
         {nav && (
           <button className="link" onClick={() => nav("students")}>
             View all
@@ -1052,8 +1045,12 @@ function Roster({ rows, total, detail, nav, days }) {
           </button>
         )}
       </div>
+      {manage&&<div className="v7-roster-tools"><div className="actions"><select aria-label="Account status on this page" value={filterStatus} onChange={e=>{setFilterStatus(e.target.value);setSelected([])}}><option value="all">All account statuses (page)</option><option value="active">Enabled</option><option value="suspended">Suspended</option></select><button disabled={!visible.length} onClick={()=>setSelected(ids.length===visible.length?[]:visible.map(r=>r.id))}>{ids.length===visible.length&&ids.length?"Clear selection":"Select page"}</button></div><div className="actions"><small>{ids.length} selected</small><button disabled={!ids.length} onClick={()=>setBulk(true)}>Suspend</button><button disabled={!ids.length} onClick={()=>setBulk(false)}>Reactivate</button></div></div>}
+      {message&&<p role="status">{message}</p>}
+      {bulk!==null&&<RestrictionDialog Modal={Modal} api={api} ids={ids} suspended={bulk} close={()=>setBulk(null)} onDone={n=>{setMessage(n+" student accounts updated");setSelected([]);refresh()}}/>}
       <Table
         headers={[
+          ...(manage?["Select","Account"]:[]),
           ...(!nav ? ["Joined"] : []),
           "Student",
           "Active days",
@@ -1063,7 +1060,7 @@ function Roster({ rows, total, detail, nav, days }) {
           "Main activity",
           "Last recorded",
         ]}
-        rows={rows.map((r) => {
+        rows={visible.map((r) => {
           const vals = metrics.slice(1).map((k) => r[k]),
             max = Math.max(...vals),
             focus =
@@ -1073,6 +1070,7 @@ function Roster({ rows, total, detail, nav, days }) {
                   ? "Mixed"
                   : tracks[vals.indexOf(max)];
           return [
+            ...(manage?[<input type="checkbox" aria-label={"Select "+label(r)} checked={ids.includes(r.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,r.id]:old.filter(x=>x!==r.id))}/>,<span className={"tag "+(r.suspended?"t3":"t2")}>{r.suspended?"Suspended":"Enabled"}</span>]:[]),
             ...(nav ? [] : [r.created_at?.slice(0, 10) || "—"]),
             <button className="plain" onClick={() => detail(r)}>
               <Person r={r} />
@@ -1533,6 +1531,10 @@ function Compare({ d, pick, picked, days }) {
   );
 }
 function Links({ d, monitor }) {
+  const [status, setStatus] = useState("all");
+  const rows = d.rows.filter(r => status === "all" || (monitor ? (status === "never" ? !r.last_synced_at : status === "late" ? !!r.last_synced_at && r.freshness !== "Within " + d.hours + "h" : r.freshness === "Within " + d.hours + "h") : r.status === status));
+  const controls = <div className="actions"><select aria-label="Filter current page by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses (this page)</option>{(monitor ? [["fresh","Within threshold"],["late","Delayed"],["never","Never synced"]] : [...new Set(d.rows.map(r=>r.status))].filter(Boolean).map(v=>[v,v])).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select><button onClick={()=>exportRows(rows,monitor?["username","provider","handle","last_synced_at","freshness"]:["username","provider","handle","status"],monitor?"sync-page.csv":"connections-page.csv")}><Download/> Export filtered page</button><small>{rows.length} of {d.rows.length} on this page</small></div>;
+
   if (!monitor)
     return (
       <section className="panel stack">
@@ -1540,9 +1542,10 @@ function Links({ d, monitor }) {
           <h2>{d.total} linked accounts</h2>
           <span className="tag t2">{d.verified} verified</span>
         </div>
+        {controls}
         <Table
           headers={["Student", "Platform", "Handle", "Verification"]}
-          rows={d.rows.map((r) => [
+          rows={rows.map((r) => [
             r.username || "Unnamed",
             <span className="provider">
               {providers[r.provider] || r.provider}
@@ -1575,7 +1578,8 @@ function Links({ d, monitor }) {
           Based on account timestamps. A delayed sync does not confirm a failed
           job.
         </p>
-        {d.rows.map((r) => (
+        {controls}
+        {rows.map((r) => (
           <div key={r.id} className="row syncrow">
             <div>
               <b>{r.handle}</b>
@@ -1598,7 +1602,7 @@ function Links({ d, monitor }) {
             </span>
           </div>
         ))}
-        {!d.rows.length && <p>No verified connections found.</p>}
+        {!rows.length && <p>No matching connections on this page.</p>}
       </div>
     </>
   );
@@ -2189,45 +2193,24 @@ function Badges({ d, message, refresh }) {
     </>
   );
 }
+function AnnualRewind({ d }) {
+  const months = Array.from({length:12}, (_,i) => ({m:i+1,n:Number(d.months?.find(r=>Number(r.m)===i+1)?.n || 0)}));
+  const max = Math.max(1,...months.map(r=>r.n));
+  const best = months.reduce((a,b)=>b.n>a.n?b:a,months[0]);
+  const month = m => new Date(Number(d.year),m-1,1).toLocaleString("en",{month:"short"});
+  return <>
+    <section className="panel rewind-hero">
+      <div className="row"><span className="rewind-kicker"><Rewind /> ANNUAL INSIGHTS</span><button onClick={()=>exportRows(months.map(r=>({year:d.year,month:month(r.m),student_days:r.n})),["year","month","student_days"],`codesync-rewind-${d.year}.csv`)}><Download/> Export CSV</button></div>
+      <h1>CodeSync Rewind {d.year}</h1><p>A year of coding consistency across your student community.</p>
+      <strong>{num(d.sessions)}</strong><p>Active student-days · one count per student per day</p>
+    </section>
+    <div className="stats rewind-stats">{[[CalendarDays,"Active calendar days",num(d.days)],[Users,"Peak daily students",num(d.peak || 0)],[Trophy,"Most active month",best.n?month(best.m):"—"],[Activity,"Students per active day",Number(d.days)?(Number(d.sessions)/Number(d.days)).toFixed(1):"—"]].map(([I,t,v])=><section className="panel" key={t}><span className="rewind-kicker"><I/>{t}</span><strong>{v}</strong></section>)}</div>
+    <section className="panel stack"><div className="row"><div><h2>Monthly coding activity</h2><p>Student-days recorded by month</p></div><small>{d.year}</small></div><div className="rewind-chart">{months.map(r=><div className="rewind-column" key={r.m}><b>{num(r.n)}</b><div className="rewind-track"><div className={r.n===max?"peak":""} style={{height:`${r.n/max*100}%`}} title={`${month(r.m)}: ${num(r.n)} student-days`}/></div><small>{month(r.m)}</small></div>)}</div></section>
+    <section className="panel row"><div><h2>Peak activity day</h2><p>{d.best ? `${d.best} · ${num(d.peak)} active students` : "No activity recorded yet."}</p></div><Trophy/></section>
+  </>;
+}
 function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
-  if (tab === "rewind")
-    return (
-      <>
-        <div className="glow year">
-          <Rewind />
-          <h2>CodeSync Rewind · {d.year}</h2>
-          <strong>{Number(d.sessions).toLocaleString("en-IN")}</strong>
-          <p>
-            Active student-days this year · each student counts once per day
-          </p>
-        </div>
-        <section className="panel stack">
-          <div className="row">
-            <h2>Monthly activity</h2>
-            <b>{d.days} active days</b>
-          </div>
-          {d.months.map((r) => (
-            <div className="meter" key={r.m}>
-              <b>
-                {new Date(2026, r.m - 1, 1).toLocaleString("en", {
-                  month: "short",
-                })}
-              </b>
-              <progress
-                value={r.n}
-                max={Math.max(...d.months.map((x) => x.n))}
-              />
-              <b>{r.n}</b>
-            </div>
-          ))}
-          <p>
-            {d.best
-              ? "Peak day · " + d.best + " · " + d.peak + " students"
-              : "No activity recorded yet."}
-          </p>
-        </section>
-      </>
-    );
+  if (tab === "rewind") return <AnnualRewind d={d} />;
   if (tab === "security")
     return (
       <>
@@ -2258,61 +2241,7 @@ function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
         />
       </>
     );
-  if (tab === "settings")
-    return (
-      <form
-        className="panel stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          save("configure", {
-            feedback: f.has("feedback"),
-            awards: f.has("awards"),
-            hours: Number(f.get("hours")),
-          });
-        }}
-      >
-        <h2>Feature controls</h2>
-        {[
-          [
-            "feedback",
-            "Accept student feedback",
-            "Pause new reports while keeping the inbox available.",
-          ],
-          [
-            "awards",
-            "Allow special awards",
-            "Controls creation and grants. Revocation remains available.",
-          ],
-        ].map(([k, t, p]) => (
-          <label className="row pref" key={k}>
-            <span>
-              <b>{t}</b>
-              <p>{p}</p>
-            </span>
-            <input type="checkbox" name={k} defaultChecked={d[k]} />
-          </label>
-        ))}
-        <label className="row pref">
-          <span>
-            <b>Sync warning threshold</b>
-            <p>
-              Used by monitoring and alerts. The sync schedule stays unchanged.
-            </p>
-          </span>
-          <select name="hours" defaultValue={d.hours}>
-            {[6, 12, 24, 48].map((n) => (
-              <option key={n} value={n}>
-                {n} hours
-              </option>
-            ))}
-          </select>
-        </label>
-        <button disabled={busy} className="primary">
-          Save settings
-        </button>
-      </form>
-    );
+  if (tab === "settings") return <PlatformControls key={d.revision} d={d} busy={busy} save={save}/>;
   if (tab === "tickets")
     return (
       <>
@@ -2399,6 +2328,7 @@ function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
           r.latest ? new Date(r.latest).toLocaleString() : "Never",
         ])}
       />
+      <section className="panel stack"><div className="row"><h2>Background sync history</h2><small>{d.autoSync?"Scheduler enabled":"Scheduler paused"}</small></div><p>Next scheduled attempt: {d.autoSync&&d.nextSync?new Date(d.nextSync).toLocaleString():"Paused"}</p>{d.runs?.length?<Table headers={["Start","Status","Successful","Partial","Failed","Skipped"]} rows={d.runs.map(r=>[new Date(r.started).toLocaleString(),r.status,r.successful??"—",r.partial??"—",r.failed??"—",r.skipped??"—"])}/>:<p>No scheduled runs recorded since this update.</p>}</section>
       <div className="tools">
         <button onClick={() => nav("tickets")}>
           {d.open} unresolved reports
@@ -2688,30 +2618,68 @@ function Communicate({ d, banner, initial, refresh }) {
       </section>
       {pending && (
         <Modal
+          wide
           title={banner ? "Confirm announcement" : "Confirm delivery"}
           close={() => !busy && preview(null)}
         >
-          <b>{pending.title}</b>
-          <p className="text4">{pending.body}</p>
-          <p>
-            {pending.audience} · {pending.key} · {pending.count} matching
-            students
-          </p>
-          {banner && (
-            <small>
-              {pending.starts
-                ? new Date(pending.starts).toLocaleString()
-                : "Now"}{" "}
-              → {new Date(pending.ends).toLocaleString()}
-            </small>
-          )}
+          <p>Review the content and audience before {banner ? "publishing" : "sending"}.</p>
+          <div className="delivery-preview"><small>STUDENT VIEW · PREVIEW</small><div className="message4">{banner ? <Megaphone/> : <Bell/>}<div><b>{pending.title}</b><p className="text4">{pending.body}</p></div></div></div>
+          <div className="delivery-meta"><div><small>Audience</small><b>{pending.audience === "all" ? "All students" : pending.audience === "platform" ? providers[pending.key] || pending.key : pending.audience === "badge" ? initial?.name || "Badge recipients" : "Selected student"}</b></div><div><small>Matching recipients</small><b>{num(pending.count)}</b></div><div><small>Delivery</small><b>{banner ? "Dashboard banner" : "In-app notification"}</b></div>{banner && <div><small>Schedule</small><b>{pending.starts ? new Date(pending.starts).toLocaleString() : "Now"} → {new Date(pending.ends).toLocaleString()}</b></div>}</div>
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={busy} onClick={submit}>
+          <div className="delivery-actions"><button disabled={busy} onClick={()=>preview(null)}>Edit message</button><button className="primary" disabled={busy} onClick={submit}>
             <Send />
             {busy ? "Submitting…" : banner ? "Publish schedule" : "Send now"}
-          </button>
+          </button></div>
         </Modal>
       )}
     </>
   );
+}
+
+function StudentSignals({d,days,inactive,detail}) {
+ const rows=d.rows || [];
+ const [sort,setSort]=useState("active_days");
+ const ordered=[...rows].sort((a,b)=>Number(b[sort]||0)-Number(a[sort]||0));
+ const score=r=>Math.round(100*Number(r.active_days||0)/days);
+ return <section className="panel stack signal-panel">
+ <div className="row"><div><h2>{inactive?"Students needing attention":"Coding activity intelligence"}</h2><p>{inactive?"Inactive accounts returned by the selected period filter.":"Activity-based indicators, not skill or placement scores."}</p></div><button onClick={()=>exportRows(rows,["username","active_days","dev_days","cp_days","dsa_days","last_day"],"student-activity.csv")}><Download/> Export page</button></div>
+ <div className="signal-grid"><div><small>Matching students</small><strong>{num(d.total)}</strong></div><div><small>Students on this page</small><strong>{rows.length}</strong></div><div><small>Period</small><strong>{days} days</strong></div></div>
+ {!inactive && <label>Sort this page <select value={sort} onChange={e=>setSort(e.target.value)}>{metrics.map((k,i)=><option key={k} value={k}>{["Consistency","Development","CP","DSA"][i]}</option>)}</select></label>}
+ {!rows.length?<p>No matching students in this period.</p>:<Table headers={["Student","Consistency","Development","CP","DSA","Last recorded"]} rows={ordered.map(r=>[<button className="plain" onClick={()=>detail(r)}><Person r={r}/></button>,<div className="signal-meter"><progress max={100} value={score(r)}/><b>{score(r)}%</b></div>,r.dev_days,r.cp_days,r.dsa_days,r.last_day||"No history"])}/>}
+ </section>;
+}
+
+function PlatformControls({d,busy,save}){
+ const [draft,setDraft]=useState(d),[review,show]=useState(false),[reason,note]=useState("");
+ const update=(k,v)=>setDraft(old=>({...old,[k]:v}));
+ const sections=[
+ ["Availability",ShieldCheck,[["maintenance","Maintenance mode","Pause student website and API operations. Staff console stays reachable."],["registration","New registrations","Allow creation of new Supabase Auth users, including first-time Google sign-in."]]],
+ ["Student features",LayoutDashboard,[["smart_revision","Smart Revision","Pause revision API and reminder jobs."],["achievements","Achievements","Pause student achievement collection and automatic background awards."],["leaderboard","Leaderboard","Pause student rankings API."],["public_profiles","Public profiles","Pause other-user profile endpoints. Own profile remains available."],["notifications","Notifications","Pause inbox API, new admin sends and revision notices."],["rewind","Annual Rewind","Student-side visibility only. Shared historical analytics remain available."]]],
+ ["Integrations",Link2,[["leetcode","LeetCode","Pause verification, imports and future platform fetches."],["codeforces","Codeforces","Pause verification and future sync fetches."],["github","GitHub","Pause OAuth connection and future sync fetches."],["gfg","GeeksforGeeks","Pause verification and future sync fetches."]]],
+ ["Administrative controls",Settings,[["feedback","Student feedback","Allow new reports. Existing inbox stays available."],["awards","Special achievements","Allow badge creation and manual grants. Revocation stays available."],["auto_sync","Automatic sync","Enable scheduled background platform sync."]]]
+ ];
+ const numbers=[["sync_hours","Automatic sync interval",[6,8,12,24],"hours"],["manual_daily","Manual starts per student per IST day",[2,4,8,12,24,48],"starts"],["hours","Sync warning threshold",[6,12,24,48],"hours"],["cache_seconds","Leaderboard backend cache",[15,30,60,120],"seconds"],["run_retention","Scheduler history retention",[7,30,90],"days"]];
+ const keys=[...sections.flatMap(s=>s[2].map(x=>x[0])),"message",...numbers.map(x=>x[0])];
+ const changed=keys.filter(k=>draft[k]!==d[k]);
+ const names=Object.fromEntries([...sections.flatMap(s=>s[2].map(([k,t])=>[k,t])),...numbers.map(([k,t])=>[k,t]),["message","Maintenance message"]]);
+ const value=v=>typeof v==="boolean"?(v?"On":"Off"):String(v);
+ return <>
+ <section className="panel controls-summary"><div className="row"><div><span className={"tag "+(d.maintenance?"t3":"t2")}>{d.maintenance?"Maintenance active":"Student services available"}</span><h2>Platform configuration</h2><small>Live settings · requires recent MFA to save</small></div><ShieldCheck/></div><div className="control-overview"><div><small>Automatic sync</small><b>{d.auto_sync?"Every "+d.sync_hours+" hours":"Paused"}</b></div><div><small>Daily manual sync</small><b>{d.manual_daily} starts</b></div><div><small>Next scheduled attempt</small><b>{d.auto_sync&&!d.maintenance&&d.nextSync?new Date(d.nextSync).toLocaleString():"Paused"}</b></div></div></section>
+ <div className="control-grid">{sections.map(([heading,Icon,items])=><section className="panel stack control-section" key={heading}><h2><Icon/> {heading}</h2>{items.map(([k,name,desc])=><label className="control-toggle" key={k}><span><b>{name}</b><small>{desc}</small></span><input type="checkbox" role="switch" checked={draft[k]} onChange={e=>update(k,e.target.checked)}/></label>)}{heading==="Availability"&&<label className="control-message"><small>Maintenance message</small><textarea value={draft.message} maxLength={240} onChange={e=>update("message",e.target.value)} rows={3}/></label>}</section>)}</div>
+ <section className="panel stack"><h2><Activity/> System limits</h2><p>The existing two-per-hour limit remains active. Running jobs may finish before changed controls apply.</p><div className="control-grid">{numbers.map(([k,t,opts,unit])=><label className="control-select" key={k}><b>{t}</b><select value={draft[k]} onChange={e=>update(k,Number(e.target.value))}>{opts.map(n=><option key={n} value={n}>{n} {unit}</option>)}</select></label>)}</div><small>Retention affects scheduler history only. Administrative audit logs are retained.</small></section>
+ <div className="panel row control-save"><div><b>{changed.length?changed.length+" unsaved changes":"All changes saved"}</b><p>Backend refreshes settings within 15 seconds, student UI within 30 seconds.</p></div><div className="actions"><button disabled={!changed.length||busy} onClick={()=>{setDraft(d);note("")}}>Discard</button><button className="primary" disabled={!changed.length||busy||draft.message.trim().length<5} onClick={()=>show(true)}><Eye/> Review changes</button></div></div>
+ {review&&<Modal wide title="Confirm platform settings" close={()=>!busy&&show(false)}><p>These changes affect student access and background operations.</p><div className="change-list">{changed.map(k=><div className="row" key={k}><b>{names[k]}</b><small>{value(d[k])} → {value(draft[k])}</small></div>)}</div>{draft.maintenance&&<p role="alert">Maintenance will pause the student API and website. The console remains accessible.</p>}<form className="stack" onSubmit={e=>{e.preventDefault();save("saveSite",{...Object.fromEntries(keys.map(k=>[k,draft[k]])),revision:d.revision,reason});show(false)}}><input aria-label="Reason for settings change" value={reason} onChange={e=>note(e.target.value)} placeholder="Reason for audit log" required minLength={5} maxLength={180}/><button className="primary" disabled={busy||reason.trim().length<5}>Apply changes</button></form></Modal>}
+ </>;
+}
+function StaffControls({d,me,busy,save}){
+ const [email,setEmail]=useState(""),[found,find]=useState(null),[lookupBusy,loading]=useState(false),[error,err]=useState(""),[action,choose]=useState(null),[role,setRole]=useState("MODERATOR"),[reason,note]=useState("");
+ async function lookup(e){e.preventDefault();loading(true);find(null);err("");try{const list=await api("stafflookup",{email:email.trim()});find(list[0]||false)}catch(x){err(x.message)}finally{loading(false)}}
+ function open(r,kind){setRole(r.access_level==="ADMIN"?"ADMIN":"MODERATOR");note("");choose({r,kind})}
+ const matrix=[["Dashboard, analytics, student insights",true,true,true],["Platform monitoring, reports, leaderboard review",true,true,false],["Awards and communication",true,true,false],["Student restriction and sync",true,true,false],["Staff access, integrity, recovery and platform settings",true,false,false]];
+ return <>
+ <div className="panel stack"><div className="row"><div><h2>Staff directory</h2><p>Invite access for an existing, email-verified Supabase account. No password or service key is required.</p></div><ShieldCheck/></div><form className="tools" onSubmit={lookup}><label className="field"><Search/><input type="email" required maxLength={254} placeholder="Exact verified email address" value={email} onChange={e=>{setEmail(e.target.value);find(null)}}/></label><button disabled={lookupBusy}><Search/> {lookupBusy?"Searching…":"Find account"}</button></form>{error&&<p role="alert">{error}</p>}{found===false&&<p>No verified account found.</p>}{found&&<div className="row glow"><div><b>{found.email}</b><p>{found.access_level||"No staff access"}</p></div>{found.access_level!=="SUPER_ADMIN"&&<button className="primary" onClick={()=>open({...found,uid:found.id},"access")}><UserPlus/> Configure access</button>}</div>}</div>
+ <section className="panel stack"><div className="row"><h2>Administrators</h2><small>{d.filter(r=>r.enabled).length} enabled of {d.length}</small></div><div className="staff-list">{d.map(r=><div className="staff-entry" key={r.uid}><div className="person"><span>{(r.email||"CS").slice(0,2).toUpperCase()}</span><div><b>{r.email||r.uid}</b><small>{r.access_level.replaceAll("_"," ")} · {r.sessions} active MFA sessions</small></div></div><span className={"tag "+(r.enabled?"t2":"t3")}>{r.enabled?"Enabled":"Disabled"}</span><div className="actions">{r.uid===me.id||r.access_level==="SUPER_ADMIN"?<small>Protected</small>:<><button disabled={busy} onClick={()=>open(r,"access")}>Manage</button><button disabled={busy} onClick={()=>open(r,"revokeSessions")}>Revoke sessions</button></>}</div></div>)}</div></section>
+ <section className="panel stack"><h2>Role permissions</h2><Table headers={["Permission","Super Admin","Admin","Moderator"]} rows={matrix.map(([t,...v])=>[t,...v.map((yes,i)=><span key={i} className={yes?"pos":"muted"}>{yes?<Check aria-label="Allowed"/>:<Minus aria-label="Unavailable"/>}</span>)])}/><small>Role changes and revocation require MFA within the previous five minutes. Super Admin access is protected from modification in the console.</small></section>
+ {action&&<Modal title={action.kind==="access"?"Manage staff access":"Revoke console sessions"} close={()=>!busy&&choose(null)}><b>{action.r.email||action.r.uid}</b><form className="stack" onSubmit={e=>{e.preventDefault();save(action.kind,{uid:action.r.uid,reason,...(action.kind==="access"?{role}:{})});choose(null);find(null)}}>{action.kind==="access"&&<select value={role} onChange={e=>setRole(e.target.value)}><option value="ADMIN">Admin · operations and communications</option><option value="MODERATOR">Moderator · student insights</option>{action.r.access_level&&<option value="DISABLED">Disable staff access</option>}</select>}<p>Current console sessions are revoked. The staff member must sign in again for future access.</p><input required minLength={5} maxLength={200} placeholder="Reason for audit log" value={reason} onChange={e=>note(e.target.value)}/><button className="primary" disabled={busy||reason.trim().length<5}>Confirm change</button></form></Modal>}
+ </>;
 }

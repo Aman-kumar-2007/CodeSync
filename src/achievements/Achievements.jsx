@@ -1,3 +1,4 @@
+import {useSiteControls} from "../lib/SiteControls";
 import {
   createContext,
   useContext,
@@ -140,6 +141,7 @@ function chime() {
   }
 }
 export function AchievementProvider({ children, uid, profile, activePage }) {
+  const enabled=useSiteControls().achievements;
   const [state, set] = useState(null),
     [error, fail] = useState(""),
     [saving, save] = useState(false);
@@ -157,7 +159,7 @@ export function AchievementProvider({ children, uid, profile, activePage }) {
     live = useRef(false),
     serial = useRef(0);
   const refresh = useCallback(async () => {
-    if (!uid) return;
+    if (!uid || !enabled) return;
     const current = ++serial.current;
     try {
       const data = await request(uid, "collect");
@@ -171,8 +173,9 @@ export function AchievementProvider({ children, uid, profile, activePage }) {
     } catch (e) {
       if (live.current && current === serial.current) fail(e.message);
     }
-  }, [uid]);
+  }, [uid,enabled]);
   useEffect(() => {
+    if(!enabled){set(null);show(null);return;}
     live.current = true;
     let timer,
       latest = 0;
@@ -212,7 +215,7 @@ export function AchievementProvider({ children, uid, profile, activePage }) {
           Object.keys(palette).indexOf(a.rarity) || b.goal - a.goal,
     )[0];
   useEffect(() => {
-    if (!next || dialog || pending.current) return;
+    if (!enabled || !next || dialog || pending.current) return;
     let timer;
     async function claim() {
       if (
@@ -302,7 +305,7 @@ export function AchievementProvider({ children, uid, profile, activePage }) {
       }}
     >
       {children}
-      {dialog &&
+      {enabled && dialog &&
         state &&
         createPortal(
           <AwardDialog
@@ -370,12 +373,14 @@ export function FeaturedBadges({ badges = [] }) {
   );
 }
 export function Collection() {
+  const enabled=useSiteControls().achievements;
   const ctx = useContext(Context);
   const [expanded, expand] = useState(false),
     [status, filter] = useState("All"),
     [rarity, choose] = useState("All rarities"),
     [period, setPeriod] = useState("Current"),
     [group, select] = useState("All categories");
+  if (!enabled) return <section className="aw-panel">Achievements are temporarily paused.</section>;
   if (!ctx) return null;
   const { state, error, saving, toggle, show, sound, changeSound, refresh } =
     ctx;

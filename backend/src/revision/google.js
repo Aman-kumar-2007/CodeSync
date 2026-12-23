@@ -126,6 +126,7 @@ router.get("/callback", async (req, res) => {
     );
     if (!row) return back("expired");
     const { uid } = row;
+    if (!(await require("../services/studentAccess").studentAllowed(uid))) return back("expired");
     const tokens = await exchange({ code, grant_type: "authorization_code" });
     if (!tokens.refresh_token) return back("retry");
     const prior = await get(
