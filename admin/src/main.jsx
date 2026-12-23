@@ -52,27 +52,33 @@ import {
 } from "lucide-react";
 import "./style.css";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
+import { ADMIN_STORAGE_KEY, adminAuthOptions, resumeAdmin, sessionDenied } from "./adminSession";
 const env = import.meta.env;
 const db =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_KEY && env.VITE_API_URL
     ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_KEY, {
-        auth: { persistSession: false, detectSessionInUrl: false },
+        auth: adminAuthOptions(window.sessionStorage),
       })
     : null;
 async function api(op, args = {}) {
-  const session = (await db.auth.getSession()).data.session;
-  if (!session) throw Error("Session expired. Please sign in again.");
-  const r = await fetch(env.VITE_API_URL + "/api/admin/" + op, {
+  const {data:sessionData,error:sessionError}=await db.auth.getSession();
+  if(sessionError)throw sessionError;
+  const session=sessionData.session;
+  if (!session) throw Object.assign(Error("Session expired. Please sign in again."), {status:401});
+  let r;
+  try { r = await fetch(env.VITE_API_URL + "/api/admin/" + op, {
     method: "POST",
-    signal: AbortSignal.timeout(op==="studentSync"?65000:20000),
+    signal: AbortSignal.timeout(op==="studentSync"?65000:op==="integrity"?35000:20000),
     headers: {
       Authorization: "Bearer " + session.access_token,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(args),
-  });
-  const result = await r.json();
-  if (!r.ok) throw Error(result.error || "Request failed");
+  }); } catch (e) {
+    throw Error(e.name === "TimeoutError" ? "Request timed out. Please retry shortly." : "Cannot reach CodeSync API. Please retry shortly.");
+  }
+  const result = await r.json().catch(()=>({}));
+  if (!r.ok) throw Object.assign(Error(result.error || "Request failed ("+r.status+")"),{status:r.status});
   if (
     ["students", "overview", "compare", "export"].includes(op) &&
     result.data?.scope !== "auth-v3"
@@ -91,80 +97,96 @@ const brand = (
 function App() {
   const [me, setMe] = useState(null),
     [factor, setFactor] = useState(null),
+    [mode, setMode] = useState(db ? "checking" : "password"),
     [error, err] = useState(""),
     [busy, setBusy] = useState(false);
+
+  async function clearSession() {
+    try {
+      const {error} = await db.auth.signOut({scope:"local"});
+      if (error) throw error;
+    } catch {
+      // A failed network sign-out must not restore local credentials.
+      window.sessionStorage.removeItem(ADMIN_STORAGE_KEY);
+      window.sessionStorage.removeItem(ADMIN_STORAGE_KEY+"-code-verifier");
+      location.reload();
+    }
+  }
+  async function restore() {
+    setMode("checking");
+    err("");
+    try {
+      const result=await resumeAdmin(db.auth,api);
+      setFactor(result.factor||null);
+      setMe(result.staff||null);
+      setMode(result.mode);
+    } catch (e) {
+      setMe(null);setFactor(null);
+      if(sessionDenied(e)){
+        await clearSession();
+        setMode("password");
+        err("Admin access or session is no longer valid. Sign in again.");
+      }else{
+        setMode("retry");
+        err(e.message||"Unable to verify admin session.");
+      }
+    }
+  }
+  useEffect(()=>{
+    if(!db)return;
+    const {data:{subscription}}=db.auth.onAuthStateChange(event=>{
+      if(event==="SIGNED_OUT"){
+        setMe(null);setFactor(null);setMode("password");
+      }
+    });
+    restore();
+    return ()=>subscription.unsubscribe();
+  },[]);
   async function enter(e) {
     e.preventDefault();
     const fields = new FormData(e.target);
-    setBusy(true);
-    err("");
+    setBusy(true);err("");
     try {
-      if (!factor) {
-        const { error } = await db.auth.signInWithPassword({
-          email: fields.get("email").trim(),
-          password: fields.get("password"),
-        });
-        if (error) throw error;
+      if(mode==="retry"){await restore();return;}
+      if(mode==="enroll"){
         await api("check");
-        const factors = await db.auth.mfa.listFactors();
-        if (factors.error) throw factors.error;
-        const existing = factors.data.totp[0];
-        if (existing) {
-          setFactor(existing);
-          return;
-        }
-        const enrolled = await db.auth.mfa.enroll({
-          factorType: "totp",
-          issuer: "CodeSync",
-          friendlyName: "Console " + Date.now(),
+        const factors=await db.auth.mfa.listFactors();
+        if(factors.error)throw factors.error;
+        const verified=factors.data.totp.find(f=>f.status==="verified");
+        if(verified){setFactor(verified);setMode("mfa");return;}
+        const enrolled=await db.auth.mfa.enroll({
+          factorType:"totp",issuer:"CodeSync",friendlyName:"Console "+Date.now(),
         });
-        if (enrolled.error) throw enrolled.error;
-        setFactor(enrolled.data);
-      } else {
-        const { error } = await db.auth.mfa.challengeAndVerify({
-          factorId: factor.id,
-          code: fields.get("code"),
-        });
-        if (error) throw error;
-        const current = (await db.auth.getUser()).data.user;
-        const staff=await api("me");
-        setMe({
-          ...staff,
-          name: String(staff.displayName ||
-            current?.user_metadata?.full_name ||
-              current?.email?.split("@")[0] ||
-              "Admin",
-          ).slice(0, 45),
-        });
+        if(enrolled.error)throw enrolled.error;
+        setFactor(enrolled.data);setMode("mfa");return;
       }
-    } catch (x) {
-      err(x.message);
-    } finally {
-      setBusy(false);
-    }
+      if(mode==="mfa"){
+        const {error}=await db.auth.mfa.challengeAndVerify({factorId:factor.id,code:fields.get("code")});
+        if(error)throw error;
+      }else{
+        const {error}=await db.auth.signInWithPassword({email:fields.get("email").trim(),password:fields.get("password")});
+        if(error)throw error;
+      }
+      await restore();
+    }catch(e){err(e.message||"Unable to sign in.");}
+    finally{setBusy(false);}
   }
   async function logout() {
-    setMe(null);
-    setFactor(null);
-    err("");
-    setBusy(true);
-    try {
-      await db.auth.signOut({ scope: "local" });
-    } finally {
-      location.reload();
-    }
+    setMode("checking");setMe(null);setFactor(null);err("");
+    await clearSession();
+    setMode("password");
   }
   if (me) return <Console me={me} logout={logout} onRename={name=>setMe(old=>({...old,name}))} />;
   return (
     <main className="login grid min-h-screen place-items-center p-5">
       <form onSubmit={enter} className="panel grid gap-5 w-full max-w-sm">
         {brand}
-        <h1>{factor ? "Verify your identity" : "Staff sign in"}</h1>
+        <h1>{mode==="checking"?"Verifying session":mode==="retry"?"Session verification":mode==="enroll"?"Set up MFA":factor?"Verify your identity":"Staff sign in"}</h1>
         {!db ? (
           <p>Configure the admin app environment first.</p>
         ) : (
           <>
-            {factor ? (
+            {mode==="checking" ? <p role="status">Checking your secure admin session…</p> : mode==="retry" ? <p>Access stays locked until verification succeeds.</p> : mode==="enroll" ? <p>Set up an authenticator to continue. MFA is mandatory.</p> : factor ? (
               <>
                 {factor.totp && (
                   <>
@@ -213,12 +235,12 @@ function App() {
                 </label>
               </>
             )}
-            <button className="primary" disabled={busy}>
-              {busy ? "Checking…" : factor ? "Verify" : "Continue"}
+            <button className="primary" disabled={busy||mode==="checking"}>
+              {busy||mode==="checking" ? "Checking…" : mode==="retry"?"Retry verification":mode==="enroll"?"Set up authenticator":factor?"Verify":"Continue"}
               <ArrowUpRight />
             </button>
-            {factor && (
-              <button type="button" onClick={logout}>
+            {["mfa","enroll","retry"].includes(mode) && (
+              <button type="button" disabled={busy} onClick={logout}>
                 Start over
               </button>
             )}
@@ -383,7 +405,7 @@ function Console({ me, logout, onRename=()=>{} }) {
   const close = () => show("");
   useEffect(() => {
     function refresh() {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && tab !== "integrity") {
         set(null);
         show("");
         reload((t) => t + 1);
@@ -391,7 +413,7 @@ function Console({ me, logout, onRename=()=>{} }) {
     }
     document.addEventListener("visibilitychange", refresh);
     return () => document.removeEventListener("visibilitychange", refresh);
-  }, []);
+  }, [tab]);
   function nav(k, s = "", f = "all") {
     set(null);
     window.scrollTo(0, 0);
@@ -572,9 +594,11 @@ function Console({ me, logout, onRename=()=>{} }) {
           ))}
         </nav>
         <div className="account">
-          <button className="plain" onClick={()=>nav("accountSettings")} title="Admin settings"><Person r={{ username: me.name }} /></button>
-          <small>{me.role.replace("_", " ").toLowerCase()}</small>
-          <button title="Sign out" onClick={logout}>
+          <button className="account-profile plain" onClick={()=>nav("accountSettings")} title="Admin settings" aria-label="Admin settings">
+            <span className="account-avatar">{me.name.slice(0,2).toUpperCase()}</span>
+            <span className="account-meta"><b title={me.name}>{me.name}</b><small>{me.role.replaceAll("_", " ").toLowerCase()}</small></span>
+          </button>
+          <button className="account-logout" title="Sign out" aria-label="Sign out" onClick={logout}>
             <LogOut />
           </button>
         </div>
@@ -615,6 +639,7 @@ function Console({ me, logout, onRename=()=>{} }) {
           <div className="header-controls">
             <button
               title="Refresh data"
+              hidden={tab==="integrity" && !!d}
               disabled={busy}
               onClick={() => reload((t) => t + 1)}
             >
@@ -657,6 +682,7 @@ function Console({ me, logout, onRename=()=>{} }) {
             </div>
           )}
           {error && <p role="alert">{error}</p>}
+          {tab==="integrity" && error && !d && <button onClick={()=>reload(t=>t+1)}><RefreshCw/> Retry scan</button>}
           {d && (
             <ToolsPage
               tab={tab}
@@ -966,10 +992,10 @@ function Console({ me, logout, onRename=()=>{} }) {
 const tracks = ["Development", "CP", "DSA"];
 function Bars({ r, days }) {
   return metrics.slice(1).map((m, i) => (
-    <div className="meter" key={m}>
-      {tracks[i]}
-      <progress style={{ "--c": shades[i] }} value={r[m]} max={days} />
-      {r[m]}
+    <div className="meter track-meter" key={m}>
+      <span className="track-meter-label">{tracks[i]}</span>
+      <progress aria-label={tracks[i]+" active days"} style={{ "--c": shades[i] }} value={r[m]} max={days} />
+      <span className="track-meter-value">{r[m]}</span>
     </div>
   ));
 }
