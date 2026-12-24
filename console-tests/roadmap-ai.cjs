@@ -22,7 +22,7 @@ assert.throws(()=>ai.normalizeDetail({...lessonRaw,practiceIds:["lc:imaginary-sl
 assert.throws(()=>ai.normalizeDetail({...lessonRaw,referenceIds:["evil"]},plan,practice,refs));
 assert.throws(()=>ai.normalizeDetail({...lessonRaw,exercises:lessonRaw.exercises.slice(0,14)},plan,practice,refs));
 assert.throws(()=>ai.normalizeDetail({...lessonRaw,articles:[{title:"Fake link",body:long+" https://evil.example"},lessonRaw.articles[1]]},plan,practice,refs));
-let cache=null,reservations=0,generated=0,denied=false,configured=true,imported=[],calls=[];
+let cache=null,reservations=0,generated=0,denied=false,configured=true,failGeneration=false,imported=[],calls=[];
 const db={rpc:async(name,p)=>{
  calls.push({name,p});assert.equal(p.p_uid,uid);
  if(name==="cs_roadmap_apply")return {data:{plans:[plan],today:"2026-12-24",selected:id}};
@@ -30,7 +30,7 @@ const db={rpc:async(name,p)=>{
  throw Error("Unexpected RPC");
 }};
 const app=express();
-app.use("/api/roadmap",express.json(),createRouter({db,auth:(req,res,next)=>{if(req.get("Authorization")!=="Bearer test")return res.sendStatus(401);req.userId=uid;next()},readEvidence:async()=>({weak:["array"],platforms:[]}),addRevision:async(u,p)=>{imported=p;return {added:p.length}},generator:{configured:()=>configured,outline:async()=>plan.steps,detail:async()=>{generated++;return lesson}}}));
+app.use("/api/roadmap",express.json(),createRouter({db,auth:(req,res,next)=>{if(req.get("Authorization")!=="Bearer test")return res.sendStatus(401);req.userId=uid;next()},readEvidence:async()=>({weak:["array"],platforms:[]}),addRevision:async(u,p)=>{imported=p;return {added:p.length}},generator:{configured:()=>configured,outline:async()=>{if(failGeneration)throw Object.assign(Error("Provider unavailable"),{status:503});return plan.steps},detail:async()=>{generated++;return lesson}}}));
 const post=(op,p)=>request(app).post("/api/roadmap/"+op).set("Authorization","Bearer test").send(p);
 (async()=>{
  const args={id,version:0,step:plan.steps[0].id};
@@ -46,6 +46,11 @@ const post=(op,p)=>request(app).post("/api/roadmap/"+op).set("Authorization","Be
  assert.equal(generated,1);assert.equal(reservations,2);
  await post("revision",args).expect(200);assert.equal(imported[0].url,practice[0].url);assert.equal(imported[0].solved,undefined);
  cache=null;denied=true;await post("material",args).expect(429);assert.equal(generated,1);
+ denied=false;failGeneration=true;
+ await post("create",input).expect(503);
+ assert.equal(calls.filter(x=>x.p.p_op==="release").at(-1).p.p_args.success,false);
+ failGeneration=false;await post("create",input).expect(200);
+ assert.equal(calls.filter(x=>x.p.p_op==="release").at(-1).p.p_args.success,true);
  configured=false;await post("create",input).expect(503);
  // Verify JSON structured output transport with mocked provider, not a real API key.
  const originalFetch=global.fetch;

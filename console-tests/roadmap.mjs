@@ -37,6 +37,19 @@ await db.exec(migration); // non-destructive re-run
 const aiMigration=readFileSync(new URL("../backend/supabase/migrations/20261224000300_roadmap_ai.sql",import.meta.url),"utf8");
 await db.exec(aiMigration);await db.exec(aiMigration);
 const aiRpc=async(uid,op,args={})=>(await sql("select public.cs_roadmap_ai($1,$2,$3::jsonb) result",[id(uid),op,JSON.stringify(args)])).rows[0].result;
+// Simulate V9.1 failed Gemini calls that incorrectly exhausted the old personal quota.
+for(let i=0;i<2;i++){const r=await aiRpc(2,"reserve",{kind:"outline"});await aiRpc(2,"release",{lease:r.lease})}
+assert.equal((await aiRpc(2,"reserve",{kind:"outline"})).denied,"quota");
+const quotaMigration=readFileSync(new URL("../backend/supabase/migrations/20261224000400_roadmap_ai_quota_fix.sql",import.meta.url),"utf8");
+await db.exec(quotaMigration);
+const usage=async uid=>(await sql("select outlines,lessons,outline_successes,lesson_successes from cs_roadmap.ai_usage where uid=$1 and day=cs_roadmap.today()",[id(uid)])).rows[0];
+assert.deepEqual(await usage(2),{outlines:2,lessons:0,outline_successes:0,lesson_successes:0});
+let failure=await aiRpc(2,"reserve",{kind:"outline"});assert.ok(failure.lease);
+await aiRpc(2,"release",{lease:failure.lease,success:false});
+assert.equal((await usage(2)).outline_successes,0);
+await db.exec(quotaMigration);
+assert.equal((await usage(2)).outlines,3);
+assert.equal((await sql("select calls from cs_roadmap.ai_budget where day=cs_roadmap.today()")).rows[0].calls,3);
 const rpc=async(uid,op="list",payload={})=>(await sql("select public.cs_roadmap_apply($1,$2,$3::jsonb) result",[id(uid),op,JSON.stringify(payload)])).rows[0].result;
 const admin=async(actor,sid,ids=[id(1),id(2)])=>(await sql("select public.cs_console_roadmap($1,$2,'roadmapSignals',$3::jsonb) result",[id(actor),id(sid),JSON.stringify({ids})])).rows[0].result;
 const reject=(fn,code)=>assert.rejects(fn,e=>e.code===code);
@@ -53,13 +66,22 @@ await assert.rejects(()=>aiRpc(1,"save",{...detailArgs,lease:id(999),content:{te
 const content={source:"ai",exercises:[{title:"example"}]};
 assert.deepEqual((await aiRpc(1,"save",{...detailArgs,lease:reservation.lease,content})).content,content);
 assert.deepEqual((await aiRpc(1,"save",{...detailArgs,lease:reservation.lease,content:{test:false}})).content,content);
-await aiRpc(1,"release",{lease:reservation.lease});
+await aiRpc(1,"release",{lease:reservation.lease,success:true});
+await aiRpc(1,"release",{lease:reservation.lease,success:true}); // replay must not double count
+assert.equal((await usage(1)).lesson_successes,1);
 assert.deepEqual((await aiRpc(1,"get",detailArgs)).content,content);
 await assert.rejects(()=>aiRpc(3,"reserve",{kind:"outline"}),e=>e.code==="42501");
-for(let i=0;i<2;i++){const r=await aiRpc(2,"reserve",{kind:"outline"});assert.ok(r.lease);await aiRpc(2,"release",{lease:r.lease})}
+for(let i=0;i<2;i++){const r=await aiRpc(2,"reserve",{kind:"outline"});assert.ok(r.lease);await aiRpc(2,"release",{lease:r.lease,success:true})}
 assert.equal((await aiRpc(2,"reserve",{kind:"outline"})).denied,"quota");
+assert.equal((await usage(2)).outline_successes,2);
+await db.exec(quotaMigration);
+assert.equal((await usage(2)).outline_successes,2);
+// Six failed attempts still hit the cost safety cap, not the success quota.
+for(let i=0;i<6;i++){const r=await aiRpc(1,"reserve",{kind:"outline"});assert.ok(r.lease);await aiRpc(1,"release",{lease:r.lease,success:false})}
+assert.equal((await aiRpc(1,"reserve",{kind:"outline"})).denied,"attempt_quota");
+assert.equal((await usage(1)).outline_successes,0);
 await db.exec("update cs_roadmap.ai_budget set calls=100 where day=cs_roadmap.today()");
-assert.equal((await aiRpc(1,"reserve",{kind:"lesson"})).denied,"quota");
+assert.equal((await aiRpc(1,"reserve",{kind:"lesson"})).denied,"global_quota");
 await db.exec("set role authenticated");
 await assert.rejects(()=>aiRpc(1,"get",detailArgs),e=>e.code==="42501");
 await assert.rejects(()=>sql("select * from cs_roadmap.ai_material"),e=>e.code==="42501");
