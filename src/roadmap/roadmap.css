@@ -7,3 +7,10 @@
 
 .lr-back-path{display:none}.lr-profile-signal{display:grid;gap:10px}.lr-profile-signal h2{display:flex;gap:8px;align-items:center}.lr-profile-signal p{margin-top:5px}#lr-learning-path{scroll-margin-top:20px}
 @media(max-width:760px){.lr-back-path{display:inline-flex}}
+
+/* V9.1 topic content reuses the existing visual language. */
+.lr-ai-list{padding-left:1.2rem;display:grid;gap:.4rem;font-size:.9rem;list-style:disc}
+.lr-ai-detail{border:1px solid var(--lr-line, #8883);border-radius:10px;margin:.55rem 0;padding:.7rem .8rem}
+.lr-ai-detail summary{cursor:pointer;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.lr-ai-detail p{margin-top:.65rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem;line-height:1.65}
+.lr-ai-difficulty{margin-left:.6rem;font-weight:500;opacity:.7}
