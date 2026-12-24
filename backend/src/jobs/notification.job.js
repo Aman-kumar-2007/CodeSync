@@ -39,6 +39,11 @@ function start() {
         deliver: async contests => {
             const {data,error} = await db.rpc("cs_notification_tick", {p_contests:contests}).abortSignal(AbortSignal.timeout(30000))
             if (error) throw error
+            // Roadmap delivery is independent: a missing migration must not break contest notifications.
+            try {
+                const result = await db.rpc("cs_roadmap_reminders").abortSignal(AbortSignal.timeout(10000))
+                if (result.error) console.warn("[roadmap reminders]",result.error.code)
+            } catch { console.warn("[roadmap reminders] deferred") }
             return data
         }})
     setTimeout(tick,15000).unref()

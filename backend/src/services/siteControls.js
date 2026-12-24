@@ -24,7 +24,7 @@ async function gate(req,res,next){
  const c=await controls();
  if(c.maintenance)return blocked(res,c.message,"MAINTENANCE");
  const prefix=(x)=>p===x||p.startsWith(x+"/");
- const rules=[["/revision","smart_revision"],["/lc-import","smart_revision"],["/achievements","achievements"],["/leaderboard","leaderboard"],["/students","public_profiles"],["/notifications","notifications"]];
+ const rules=[["/roadmap","smart_revision"],["/revision","smart_revision"],["/lc-import","smart_revision"],["/achievements","achievements"],["/leaderboard","leaderboard"],["/students","public_profiles"],["/notifications","notifications"]];
  for(const [path,flag] of rules)if(prefix(path)&&!c[flag])return blocked(res,"This feature is temporarily paused.");
  if(req.method==="GET"&&prefix("/profile")&&!["/profile/me","/profile/"].includes(p)&&/^\/profile\/[^/]+$/.test(p)&&!c.public_profiles)return blocked(res,"Public profiles are temporarily paused.");
  const provider=p.match(/^\/verification\/(leetcode|codeforces|gfg|github)\/(start|verify|callback)$/)?.[1];
