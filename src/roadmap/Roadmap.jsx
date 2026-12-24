@@ -20,11 +20,13 @@ function PlanDialog({mode,tracks,initial,close,save,busy,today}){
  const [error,setError]=useState("");
  useEffect(()=>{const dialog=ref.current;dialog.showModal();return()=>{if(dialog.open)dialog.close()}},[]);
  const change=(k,v)=>setForm(f=>({...f,[k]:v}));
- const selectTrack=id=>{setTrack(id);change("title",tracks.find(t=>t.id===id)?.title||"My learning roadmap")};
+ const selectTrack=id=>{setTrack(id);change("title",tracks.find(t=>t.id===id)?.title||"")};
  async function submit(e){
   e.preventDefault();setError("");
   try{
-   const payload=initial?{...form,id:initial.id,version:initial.version}:{...form,track,level,...(track==="custom"?{topics:topics.split("\n").map(t=>t.trim()).filter(Boolean)}:{})};
+   const customRequests=topics.split("\n").map(t=>t.trim()).filter(Boolean);
+   const title=track==="custom"&&(!form.title.trim()||["My learning roadmap","Custom roadmap"].includes(form.title))&&customRequests[0]?customRequests.join(" + ").slice(0,80):form.title;
+   const payload=initial?{...form,id:initial.id,version:initial.version}:{...form,title,track,level,...(track==="custom"?{topics:customRequests}:{})};
    if(!await save(initial?"settings":"create",payload)){setError("Another request is in progress. Please retry.");return;}
    close();
   }catch(e){setError(e.message)}
@@ -37,9 +39,9 @@ function PlanDialog({mode,tracks,initial,close,save,busy,today}){
     </>}
     <div className="lr-form-grid lr-name-grid">
     {!initial&&<label>Current level<select value={level} onChange={e=>setLevel(e.target.value)}><option value="beginner">Beginner — learn foundations</option><option value="intermediate">Intermediate — build confidence</option><option value="advanced">Advanced — faster pace and challenges</option></select></label>}
-    <label>Roadmap name<input required maxLength={80} value={form.title} onChange={e=>change("title",e.target.value)}/></label>
+    <label>Roadmap name{!initial&&track==="custom"?" (optional)":""}<input required={!!initial||track!=="custom"} placeholder={!initial&&track==="custom"?"Uses your learning requests":""} maxLength={80} value={form.title} onChange={e=>change("title",e.target.value)}/></label>
     </div>
-    {!initial&&track==="custom"&&<label>Topics (one per line)<textarea value={topics} onChange={e=>setTopics(e.target.value)} rows={5} maxLength={4800} required placeholder={"Java basics\nObject-oriented programming\nSpring Boot REST API"}/><small>{topics.split("\n").filter(t=>t.trim()).length}/40 topics</small></label>}
+    {!initial&&track==="custom"&&<label>What do you want to learn? (one request per line)<textarea value={topics} onChange={e=>setTopics(e.target.value)} rows={5} maxLength={4800} required placeholder={"Spring Boot (or any subject)\nExample: Docker and Kubernetes in 30 days"}/><small>{topics.split("\n").filter(t=>t.trim()).length}/40 learning requests · AI expands broad subjects into a complete plan, or creates a focused path for specific concepts. Each request can be up to 120 characters.</small></label>}
     <div className="lr-form-grid">
      <label>Topics per day<select value={form.daily_goal} onChange={e=>change("daily_goal",Number(e.target.value))}>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label>
      <label>Topics per week<input type="number" min={1} max={25} required value={form.weekly_goal} onChange={e=>change("weekly_goal",Number(e.target.value))}/></label>
@@ -50,7 +52,7 @@ function PlanDialog({mode,tracks,initial,close,save,busy,today}){
     </fieldset></div>
     <div className="lr-dialog-footer">
      {error&&<div role="alert" className="lr-dialog-error"><AlertCircle size={18}/><span>{error}</span></div>}
-     {busy?<p className="lr-dialog-hint" role="status">{initial?"Saving your settings…":"Gemini is personalizing your learning path. This may take up to a minute."}</p>:!initial&&<p className="lr-dialog-hint"><Sparkles size={15}/> Core curricula retain all essential topics. Open a lesson when you are ready to study.</p>}
+     {busy?<p className="lr-dialog-hint" role="status">{initial?"Saving your settings…":"Gemini is personalizing your learning path. This may take up to a minute."}</p>:!initial&&<p className="lr-dialog-hint"><Sparkles size={15}/> {track==="custom"?"AI interprets your subject, level and timeframe, then builds a structured learning path.":"Core curricula retain all essential topics. Open a lesson when you are ready to study."}</p>}
      <div className="lr-dialog-actions"><button type="button" className="lr-secondary" onClick={close} disabled={busy}>Cancel</button><button type="submit" className="lr-primary" disabled={busy}>{busy?<LoaderCircle className="lr-dialog-spin" size={18}/>:initial?<Check size={17}/>:<Sparkles size={17}/>} {busy?(initial?"Saving…":"Generating…"):initial?"Save changes":"Generate roadmap"}{!busy&&!initial&&<ArrowRight size={17}/>}</button></div>
     </div>
    </form>
@@ -201,7 +203,7 @@ export default function Roadmap({go}){
   </section>
   {error&&<div className="lr-message" role="alert"><AlertCircle size={18}/><span>{error}</span><button className="lr-secondary" disabled={busy} onClick={load}>Refresh</button></div>}
   {!plan&&verified.length>0&&<section className="lr-card lr-profile-signal"><div><h2><Compass size={18}/> Starting point</h2><p>Based on connected account snapshots, try {labels[suggested]}. This does not mark any topic complete.</p></div><div className="lr-tags">{verified.map(a=><span key={a.platform}>{a.platform} · {a.platform==="GITHUB"?(a.contributions??"—")+" recorded contributions":a.platform==="CODEFORCES"?(a.rating??"—")+" rating":(a.problems??"—")+" solved"}</span>)}</div></section>}
-  {!plan?<section className="lr-discover"><div className="lr-section-title"><h2>Choose your learning track</h2><p>Each guided track includes learning objectives and an actionable path.</p></div><div className="lr-track-grid">{[...data.tracks,{id:"custom",title:"Create your own",description:"Design a path for any skill",topics:null}].map(t=>{const Icon=icons[t.id];return <button className="lr-card lr-discover-card" key={t.id} onClick={()=>setModal({track:t.id})}><span className={"lr-track-icon lr-"+t.id}><Icon/></span><h3>{t.title}</h3><p>{t.description}</p><span className="lr-discover-bottom">{t.id==="custom"?"Up to 40 custom topics":"Personalized AI path"}<ArrowRight size={18}/></span></button>})}</div></section>:<>
+  {!plan?<section className="lr-discover"><div className="lr-section-title"><h2>Choose your learning track</h2><p>Each guided track includes learning objectives and an actionable path.</p></div><div className="lr-track-grid">{[...data.tracks,{id:"custom",title:"Create your own",description:"Design a path for any skill",topics:null}].map(t=>{const Icon=icons[t.id];return <button className="lr-card lr-discover-card" key={t.id} onClick={()=>setModal({track:t.id})}><span className={"lr-track-icon lr-"+t.id}><Icon/></span><h3>{t.title}</h3><p>{t.description}</p><span className="lr-discover-bottom">{t.id==="custom"?"One subject or multiple learning goals":"Personalized AI path"}<ArrowRight size={18}/></span></button>})}</div></section>:<>
    <section className="lr-plan-tabs" aria-label="Your roadmaps">{data.plans.map(p=>{const Icon=icons[p.track];return <button key={p.id} aria-pressed={p.id===plan.id} onClick={()=>choosePlan(p.id)}><Icon size={17}/><span>{p.title}</span></button>})}<small>{data.plans.length}/5 plans</small></section>
    {!plan.steps.some(s=>s.curriculum===10)&&<div className="lr-card lr-legacy-notice"><AlertCircle size={18}/><p>This is an existing roadmap. Its topics and saved progress are preserved. Create a new roadmap for expanded curriculum coverage and updated estimates.</p></div>}
    <section className="lr-metrics">
