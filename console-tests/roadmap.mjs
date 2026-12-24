@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {PGlite} from "@electric-sql/pglite";
 import {readFileSync} from "node:fs";
 import catalog from "../backend/src/roadmap/catalog.js";
+import curriculumModule from "../backend/src/roadmap/curriculum.js";
 const db=new PGlite();
 const id=n=>"10000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const q=n=>"'"+id(n)+"'";
@@ -116,6 +117,14 @@ await db.exec("update cs_console.site_controls set smart_revision=false where si
 assert.equal((await sql("select public.cs_roadmap_reminders() n")).rows[0].n,0);
 await db.exec("update cs_console.site_controls set smart_revision=true where singleton");
 state=await rpc(1,"delete",{id:p.id,version:p.version});assert.equal((await sql("select count(*)::int n from cs_roadmap.ai_material")).rows[0].n,0);assert.equal(state.plans.length,0);assert.equal(state.milestones.length,2);
+// V10 uses the same RPC and storage bounds; old plans and cached materials remain readable.
+const v10Steps=curriculumModule.curriculum("fullstack","beginner").map(s=>({...s,focus:"Practice each topic with a working example and test independent implementation."}));
+const modern=await rpc(1,"create",{...payload,title:"Full stack V10",track:"fullstack",steps:v10Steps});
+assert.equal(modern.plans[0].steps.length,40);
+assert.equal(modern.plans[0].steps[0].focus,v10Steps[0].focus);
+assert.equal(modern.plans[0].steps[0].curriculum,10);
+assert.equal(modern.plans[0].steps[0].minutes,v10Steps[0].minutes);
+assert.equal((await rpc(1,"progress",{id:modern.selected,version:0,step:v10Steps[0].id,status:"done"})).plans[0].steps[0].status,"done");
 await db.exec(`delete from public.users where id=${q(1)}`);
 assert.equal((await sql("select count(*)::int n from cs_roadmap.learning_log where uid=$1",[id(1)])).rows[0].n,0);
 await db.close();

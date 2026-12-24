@@ -1,0 +1,108 @@
+// V10: bounded, original, prerequisite-ordered core curricula.
+// IDs are stable across levels. Each topic is a multi-session study unit, not a short lesson.
+const foundations = [
+ ["Foundations","programming","Programming fundamentals","implementation,math","Variables, control flow, functions, debugging and basic I/O",240],
+ ["Foundations","complexity","Complexity analysis","math","Big O, time and space, constraints and trade-offs",240],
+ ["Linear structures","arrays","Arrays & matrices","array","Indexing, traversal, in-place updates and matrix patterns",360],
+ ["Linear structures","strings","Strings","string","Character counts, comparisons and substring patterns",300],
+ ["Linear structures","hashing","Hashing & frequency maps","hash table","Sets, maps, collisions and frequency patterns",300],
+ ["Search & patterns","sorting","Sorting algorithms","sorting","Implement comparison sorts and analyze stability",360],
+ ["Search & patterns","binary-search","Binary search","binary search","Bounds, invariants, monotonic predicates and answer search",360],
+ ["Search & patterns","two-pointers","Two pointers","two pointers","Sorted sweeps, partitioning and pair problems",300],
+ ["Search & patterns","windows","Sliding window","sliding window","Fixed and variable windows and invariants",360],
+ ["Search & patterns","prefix-sums","Prefix sums & difference arrays","prefix sum","Range queries and range updates",300],
+ ["Recursion & structures","recursion","Recursion","recursion","Base cases, stack frames and recurrence trees",360],
+ ["Recursion & structures","backtracking","Backtracking","backtracking","Subsets, permutations, pruning and state restoration",420],
+ ["Recursion & structures","linked-lists","Linked lists","linked list","Reversal, merging, cycle detection and pointer safety",360],
+ ["Recursion & structures","stacks","Stacks & monotonic stacks","stack","Expression matching, next greater element and invariants",360],
+ ["Recursion & structures","queues","Queues & deques","queue","Circular queues, BFS queues and monotonic deques",300],
+ ["Trees & graphs","trees","Binary trees & traversals","tree","Recursive and iterative traversals, height and path problems",420],
+ ["Trees & graphs","bst","Binary search trees","tree","Search, insertion, deletion and validation",360],
+ ["Trees & graphs","heaps","Heaps & priority queues","heap","Heap invariants, top-k and merging sorted streams",360],
+ ["Trees & graphs","tries","Tries","tree,string","Prefix search, insertion and space trade-offs",300],
+ ["Trees & graphs","graphs","Graph representation & traversal","graph,bfs,dfs","Adjacency lists, BFS, DFS, components and cycles",480],
+ ["Trees & graphs","topological","Topological sorting & DAGs","graph,dfs","Dependencies, ordering and cycle detection",360],
+ ["Trees & graphs","shortest-paths","Shortest paths","graph,shortest path","BFS, Dijkstra and negative-edge considerations",480],
+ ["Trees & graphs","union-find","Disjoint set & spanning trees","graph,dsu","Union-find, path compression, Kruskal and connectivity",360],
+ ["Algorithm design","greedy","Greedy & intervals","greedy,sorting","Exchange arguments, scheduling and counterexamples",360],
+ ["Algorithm design","dp-basics","Dynamic programming foundations","dynamic programming,dp","States, transitions, memoization and tabulation",480],
+ ["Algorithm design","dp-sequences","Sequence & knapsack DP","dynamic programming,dp","Subsequence, knapsack and space optimization",480],
+ ["Algorithm design","dp-grids","Grid & multidimensional DP","dynamic programming,dp","Grid states, multidimensional recurrence and reconstruction",480],
+ ["Algorithm design","bits","Bit manipulation","bit manipulation","Masks, shifts, XOR and subset enumeration",300],
+ ["Algorithm design","range-queries","Fenwick & segment trees","data structures,tree","Point updates, range queries and complexity",420],
+ ["Mastery","mixed-practice","Mixed pattern practice","array,graph,dynamic programming","Solve unfamiliar problems, explain alternatives and track mistakes",480],
+ ["Mastery","mock-interview","Interview simulation & review","array,tree,graph","Timed mixed practice, communication, debugging and revision",480],
+];
+const competitive = [
+ ...foundations.slice(0,10),
+ ["Contest mathematics","number-theory","Number theory","number theory,math","GCD, primes, sieve and factorization",420],
+ ["Contest mathematics","modular","Modular arithmetic","math,number theory","Modular inverse, fast exponentiation and overflow",420],
+ ["Contest mathematics","combinatorics","Combinatorics","math","Counting, binomial coefficients and pigeonhole principle",420],
+ ...foundations.slice(10,12).map(r=>["Contest recursion",...r.slice(1)]),
+ ["Contest patterns","constructive","Constructive algorithms","implementation,greedy","Construct valid outputs using invariants and proofs",360],
+ ["Contest patterns","greedy","Greedy & exchange arguments","greedy","Prove local decisions and identify counterexamples",360],
+ ["Contest patterns","bits","Bit manipulation & masks","bit manipulation","XOR, subset enumeration and masks",360],
+ ["Contest patterns","string-matching","String matching algorithms","string","Prefix function, Z algorithm and rolling hashes",420],
+ ...foundations.slice(12,18),
+ ...foundations.slice(19,23),
+ ...foundations.slice(24,27),
+ ["Dynamic programming practice","dp-advanced","Advanced DP patterns","dynamic programming,dp","Tree DP, bitmask DP and optimizing state transitions",480],
+ ["Advanced structures","range-queries","Fenwick & segment trees","data structures,tree","Updates, range queries and lazy propagation",480],
+ ["Advanced structures","sparse","Sparse tables & offline queries","data structures","Static RMQ, preprocessing and offline query ordering",360],
+ ["Contest mastery","virtual-contest","Virtual contests","implementation,greedy,dp","Timed contest strategy, submission debugging and pacing",480],
+ ["Contest mastery","upsolve","Upsolving & editorial review","graph,dp","Reimplement missed problems and compare solutions",480],
+];
+const frontend = [
+ ["Web foundations","web","Web & HTTP fundamentals","web,http","Browser, URL, DNS, requests, responses and developer tools",240],
+ ["Web foundations","html","Semantic HTML & forms","html,accessibility","Document structure, forms, validation and semantic elements",360],
+ ["Web foundations","accessibility","Accessibility fundamentals","html,accessibility","Keyboard navigation, labels, landmarks and focus",300],
+ ["CSS & design","css","CSS fundamentals","css","Cascade, specificity, box model, units and typography",360],
+ ["CSS & design","flexbox","Flexbox","css,flexbox","Alignment, sizing, wrapping and common layout patterns",300],
+ ["CSS & design","grid","CSS Grid","css,grid","Grid tracks, placement and responsive templates",300],
+ ["CSS & design","responsive","Responsive design & themes","css,responsive design","Media queries, fluid sizing, responsive images and dark themes",420],
+ ["CSS & design","ui-project","Responsive website project","html,css","Build and test an accessible multi-section site",480],
+ ["JavaScript","js","JavaScript fundamentals","javascript","Types, operators, control flow and functions",480],
+ ["JavaScript","collections","Arrays, objects & modules","javascript","Array methods, destructuring, object references and modules",420],
+ ["JavaScript","advanced-js","Scope, closures & prototypes","javascript","Lexical scope, closures, this and prototype chain",420],
+ ["JavaScript","dom","DOM & events","javascript,dom","DOM manipulation, event delegation and form handling",420],
+ ["JavaScript","async","Async JavaScript & fetch","javascript,api","Promises, async/await, requests, errors and loading states",480],
+ ["JavaScript","browser","Browser APIs & storage","javascript,web","Storage, URL APIs, timers and safe client-side data handling",300],
+ ["Developer workflow","git","Git & collaboration","git","Branches, commits, conflicts and pull requests",300],
+ ["Developer workflow","tooling","Package managers & build tools","javascript","npm, scripts, modules, bundling and environment boundaries",300],
+ ["Developer workflow","ts","TypeScript essentials","typescript,javascript","Types, narrowing, interfaces and typed API responses",420],
+ ["React","react","React fundamentals","react","JSX, components, props and lists",420],
+ ["React","react-state","State, forms & hooks","react","State updates, controlled forms and custom hooks",480],
+ ["React","react-effects","Effects & data fetching","react,api","Effect lifecycle, cleanup, loading and error states",420],
+ ["React","routing","Routing & navigation","react","Route params, nested views and navigation",360],
+ ["React","state-management","Shared state & context","react","Context, reducers, derived state and state boundaries",420],
+ ["Quality & delivery","testing","Frontend testing","testing,react","Unit, component and interaction tests",420],
+ ["Quality & delivery","performance","Performance & accessibility audits","react,accessibility","Rendering costs, lazy loading, profiling and keyboard audits",360],
+ ["Quality & delivery","security","Browser security essentials","web,security","XSS, safe rendering, CORS concepts and secret boundaries",300],
+ ["Quality & delivery","deployment","Frontend deployment","deployment","Production builds, routing fallback and environment settings",300],
+ ["Quality & delivery","frontend-capstone","Frontend capstone","react,project","Build a responsive data-driven application with tests and deployment",480],
+];
+const backendCore = [
+ ["Server foundations","node","Node.js & runtime fundamentals","nodejs,javascript","Modules, event loop, asynchronous I/O and errors",420],
+ ["Server foundations","http-server","HTTP servers & middleware","nodejs,http","Request lifecycle, headers, body parsing and middleware",360],
+ ["APIs","express","Express & REST APIs","express,api","Routing, CRUD, status codes and middleware composition",480],
+ ["APIs","validation","Validation & error handling","express,api","Input contracts, sanitized errors and pagination",360],
+ ["Data layer","sql","SQL fundamentals","sql,database","Queries, joins, constraints and aggregation",480],
+ ["Data layer","modeling","Relational modeling & migrations","sql,database","Relationships, normalization, migrations and data integrity",420],
+ ["Data layer","transactions","Transactions & indexes","sql,database","Atomicity, isolation, indexes and query plans",420],
+ ["Security","auth","Authentication & authorization","security,authentication","Sessions, password hashing, ownership and server-side checks",480],
+ ["Security","api-security","API security & privacy","security,api","Rate limits, input validation, secrets and safe logging",420],
+ ["Reliability","testing","Backend testing","testing,api","Unit and integration tests, fixtures and failure paths",420],
+ ["Reliability","jobs","Background jobs & caching","nodejs,api","Scheduling, idempotency, retries and cache invalidation",420],
+ ["Reliability","observability","Deployment & observability","deployment","Health checks, logs, metrics and rollback strategy",360],
+ ["Delivery","backend-capstone","Backend capstone","project,api","Build an authorized CRUD API with migrations, tests and deployment",480],
+];
+// Full-stack deliberately shares canonical topic concepts but respects the existing 40-step SQL cap.
+const fullstack = [...frontend.filter(r=>r[1]!=="frontend-capstone"), ...backendCore.map(r=>[r[0],r[1]==="testing"?"api-testing":r[1],...r.slice(2)]).map(r=>["Backend · "+r[0],...r.slice(1)]), ["Integration","fullstack-capstone","Full-stack capstone","react,express,sql","Connect UI and authenticated API, test data flows and deploy a complete app",480]];
+const curricula = {dsa:foundations,cp:competitive,frontend,backend:[...frontend.filter(r=>["web","js","collections","async","git","tooling","ts"].includes(r[1])),...backendCore],fullstack};
+function curriculum(track,level) {
+ const rows=curricula[track];
+ if(!rows) return null;
+ const factor=level==="advanced"?.8:level==="intermediate"?.9:1;
+ return rows.map(([phase,id,title,tags,task,minutes])=>({id,phase,title,tags:tags.split(","),task,minutes:Math.round(minutes*factor/15)*15,resources:[],problems:[],status:"todo",ai:true,curriculum:10}));
+}
+module.exports={curriculum};

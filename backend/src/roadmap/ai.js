@@ -1,5 +1,6 @@
 // All AI output is untrusted; URLs and platform metadata are assigned server-side.
 const crypto = require("node:crypto");
+const { curriculum } = require("./curriculum");
 const { candidates, references } = require("./sources");
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const invalid = () => { throw fail(502, "AI returned an incomplete learning plan. Please retry.") };
@@ -12,7 +13,8 @@ const string = { type: "STRING" }, integer = { type: "INTEGER" };
 const arr = (items, minItems, maxItems) => ({ type: "ARRAY", items, minItems, maxItems });
 const obj = properties => ({ type: "OBJECT", properties, required: Object.keys(properties) });
 const outlineSchema = obj({ steps: arr(obj({ title: string, phase: string, minutes: integer, tags: arr(string, 1, 6), task: string }), 1, 40) });
-const detailSchema = obj({ subtopics: arr(string, 4, 10), articles: arr(obj({ title: string, body: string }), 2, 4), tutorials: arr(obj({ title: string, body: string }), 1, 3), practiceIds: arr(string, 0, 15), referenceIds: arr(string, 0, 6), exercises: arr(obj({ title: string, difficulty: { type: "STRING", enum: ["Easy", "Medium", "Hard"] }, task: string }), 5, 15), project: string });
+const focusSchema = obj({ focus: arr(obj({ phase: string, advice: string }), 1, 15) });
+const detailSchema = obj({ objectives: arr(string, 3, 5), prerequisites: arr(string, 1, 5), mistakes: arr(string, 3, 5), example: obj({ title: string, code: string, explanation: string }), interview: arr(obj({ question: string, answer: string }), 3, 5), subtopics: arr(string, 4, 10), articles: arr(obj({ title: string, body: string }), 2, 4), tutorials: arr(obj({ title: string, body: string }), 1, 3), practiceIds: arr(string, 0, 15), referenceIds: arr(string, 0, 6), exercises: arr(obj({ title: string, difficulty: { type: "STRING", enum: ["Easy", "Medium", "Hard"] }, task: string, hint: string, solution: string }), 5, 15), project: string });
 function configured() { return !!process.env.GEMINI_API_KEY && /^gemini-[a-z0-9.-]{2,75}$/.test(process.env.GEMINI_MODEL || "") }
 
 // Keep the full contract in the prompt, not in Gemini's constrained decoder.
@@ -70,33 +72,54 @@ function normalizeOutline(raw, input) {
   for (const s of steps) { if (s.phase !== phase) { if (seen.has(s.phase)) invalid(); seen.add(s.phase); phase = s.phase } }
   return steps;
 }
+function personalize(steps, raw) {
+  if (/https?:\/\//i.test(JSON.stringify(raw))) invalid();
+  const phases = [...new Set(steps.map(s => s.phase))];
+  const focus = unique(list(raw?.focus, phases.length, phases.length, item => {
+    if (!phases.includes(item?.phase)) invalid();
+    return {phase:item.phase, advice:text(item.advice, 400, 25)};
+  }), item => item.phase);
+  const byPhase = new Map(focus.map(item=>[item.phase,item.advice]));
+  return steps.map(step=>({...step, focus:byPhase.get(step.phase)}));
+}
 async function outline(input, evidence, call = gemini) {
-  const raw = await call("Every step must have title (max 120 chars), phase (max 80), integer minutes, 1–6 tags (max 40 chars each), and task (max 600 chars). Titles must be unique. Reuse identical phase names for adjacent topics and never return to an earlier phase. Generate a progressively ordered coding roadmap for this context. Built-in tracks need 6–20 topics, grouped into contiguous named stages. Include foundational concepts appropriate to level, core patterns, challenges, and projects. Custom track must return exactly each requested topic title in original order, with enriched learning objectives. Estimate each topic 15–480 minutes (include practice time). No resources or practice links in this stage. Context: " + JSON.stringify(promptContext(input, evidence)), outlineSchema);
-  return normalizeOutline(raw, input);
+  const core = curriculum(input.track,input.level);
+  if (core) {
+    const phases = [...new Set(core.map(s=>s.phase))];
+    const raw = await call("Personalize the provided fixed curriculum. Return one focus entry per exact phase name (no omissions or new phases). Each advice is 25–400 characters: concrete study strategy, suitable language or tool if requested, practice emphasis, and realistic depth for this student's level. Use weak topics only as an advisory signal; never claim verified mastery or skip core topics. Do not change or invent the curriculum. Context: "+JSON.stringify(promptContext(input,evidence))+"\nCurriculum: "+JSON.stringify(phases.map(phase=>({phase,topics:core.filter(s=>s.phase===phase).map(s=>s.title)}))),focusSchema);
+    return personalize(core,raw);
+  }
+  const raw = await call("Every step must have title (max 120 chars), phase (max 80), integer minutes, 1–6 tags (max 40 chars each), and task (max 600 chars). Titles must be unique. Reuse identical phase names for adjacent topics and never return to an earlier phase. Generate a progressively ordered coding roadmap for this context. Preserve exactly each requested custom topic title in original order, with enriched learning objectives and contiguous stages. Estimate each topic 15–480 minutes, realistically including implementation, independent practice and review (normally 60–480 minutes). No resources or practice links in this stage. Context: " + JSON.stringify(promptContext(input, evidence)), outlineSchema);
+  return normalizeOutline(raw, input).map(s=>({...s,curriculum:10}));
 }
 function normalizeDetail(raw, plan, bank, refs) {
   if (/https?:\/\//i.test(JSON.stringify(raw))) invalid();
-  const structured = (x, min, max) => unique(list(x, min, max, a => ({ title: text(a.title, 100), body: text(a.body, 2200, 100) })), x => norm(x.title));
+  const structured = (x, min, max) => unique(list(x, min, max, a => ({ title: text(a?.title, 100), body: text(a?.body, 3200, 250) })), x => norm(x.title));
   const select = (ids, items, max) => unique(list(ids, 0, max, id => { const item = items.find(x => x.id === id); if (!item) invalid(); const { id: _id, ...value } = item; return value }), x => x.url);
   const problems = select(raw?.practiceIds, bank, 15);
   const resources = select(raw?.referenceIds, refs, 6);
   const coding = ["dsa", "cp"].includes(plan.track);
-  const exercises = unique(list(raw?.exercises, coding ? 15 : 5, 15, e => {
-    if (!["Easy", "Medium", "Hard"].includes(e.difficulty)) invalid();
-    return { title: text(e.title, 120), difficulty: e.difficulty, task: text(e.task, 1200, 30) };
+  const exercises = unique(list(raw?.exercises, coding ? 15 : 8, coding ? 15 : 10, e => {
+    if (!["Easy", "Medium", "Hard"].includes(e?.difficulty)) invalid();
+    return { title: text(e.title, 120), difficulty: e.difficulty, task: text(e.task, 1400, 60), hint:text(e.hint,500,15), solution:text(e.solution,1800,50) };
   }), e => norm(e.title));
-  if (coding && new Set(exercises.map(e => e.difficulty)).size !== 3) invalid();
+  if (coding && ["Easy","Medium","Hard"].some(d=>exercises.filter(e=>e.difficulty===d).length!==5)) invalid();
   if (exercises.some(e => problems.some(p => norm(p.title) === norm(e.title)))) invalid();
   const rank = { Easy: 0, Medium: 1, Hard: 2, Unrated: 3 }; problems.sort((a, b) => rank[a.difficulty] - rank[b.difficulty]); exercises.sort((a, b) => rank[a.difficulty] - rank[b.difficulty]);
-  return { subtopics: unique(list(raw?.subtopics, 4, 10, x => text(x, 180)), norm), articles: structured(raw.articles, 2, 4), tutorials: structured(raw.tutorials, 1, 3), exercises, project: text(raw.project, 1600, 30), resources, problems, source: "ai" };
+  const items=(value,min,max)=>unique(list(value,min,max,x=>text(x,300,10)),norm);
+  const example={title:text(raw?.example?.title,100),code:text(raw?.example?.code,2400,15),explanation:text(raw?.example?.explanation,1400,100)};
+  const interview=unique(list(raw?.interview,3,5,x=>({question:text(x?.question,250,15),answer:text(x?.answer,1000,50)})),x=>norm(x.question));
+  const clean = { version:10, objectives:items(raw.objectives,3,5), prerequisites:items(raw.prerequisites,1,5), mistakes:items(raw.mistakes,3,5), example, interview, subtopics: unique(list(raw?.subtopics, 4, 10, x => text(x, 180)), norm), articles: structured(raw.articles, 2, 4), tutorials: structured(raw.tutorials, 1, 3), exercises, project: text(raw.project, 1600, 30), resources, problems, source: "ai" };
+  if (Buffer.byteLength(JSON.stringify(clean))>85000) invalid();
+  return clean;
 }
 async function detail(plan, step, call = gemini, getCandidates = candidates) {
   const bank = await getCandidates(plan.track, step.tags, step.title);
   const refs = references(plan.track, step.tags, step.title);
-  const raw = await call("Prepare a detailed lesson for this topic. Article and tutorial titles must be unique within each list and at most 100 chars. Subtopics must be unique and at most 180 chars. Exercise titles must be unique, at most 120 chars, and distinct from selected problem titles; tasks must be 30–1200 chars. Project must be a string of 30–1600 chars. Return practiceIds and referenceIds as arrays even if empty, with no duplicate IDs. Write 2–4 original article-style explanations with concrete examples and 1–3 original step-by-step tutorials. Each body should be substantial (100–2200 chars). Include 4–10 precise subtopics and one practical exercise/project connecting this stage to the next. For DSA and CP write exactly 15 distinct original coding exercises, with input/output or acceptance criteria, progressive easy/medium/hard difficulty. For development/custom write 5–10 practical tasks. Select up to 15 genuinely relevant existing problems by ID ONLY from the supplied bank; empty is acceptable if none fit. Select relevant official learning references by ID ONLY. Do not invent identifiers, links or copy existing problem statements. Topic: " + JSON.stringify({ track: plan.track, level: plan.level, title: step.title, phase: step.phase, task: step.task, tags: step.tags }) + "\nProblem candidates: " + JSON.stringify(bank.map(({ id, title, difficulty, tags }) => ({ id, title, difficulty, tags }))) + "\nReference candidates: " + JSON.stringify(refs.map(({ id, label }) => ({ id, label }))), detailSchema);
+  const raw = await call("Prepare a detailed lesson for this topic. Article and tutorial titles must be unique within each list and at most 100 chars. Subtopics must be unique and at most 180 chars. Exercise titles must be unique, at most 120 chars, and distinct from selected problem titles; tasks must be 60–1400 chars, each with a hint (15–500 chars) and solution explanation (50–1800 chars). Project must be a string of 30–1600 chars. Return practiceIds and referenceIds as arrays even if empty, with no duplicate IDs. Aim for 2 articles of 400–800 characters and 1 tutorial of 400–800 characters, with concise hints and solution explanations to fit the output budget. Write 2–4 original article-style explanations with concrete examples and 1–3 original step-by-step tutorials. Each body must be 250–3200 chars, with distinct substantive explanations, syntax, examples and trade-offs. Include 3–5 objectives, 1–5 prerequisites and 3–5 common mistakes (each 10–300 chars). Include one worked example (title, plain code or technical pseudocode/config 15–2400 chars, explanation 100–1400 chars with a trace or concrete expected result). Include 3–5 interview questions (15–250 chars) with answers (50–1000 chars). Include 4–10 precise subtopics and one practical exercise/project connecting this stage to the next. For DSA and CP write exactly 15 distinct original coding exercises, with input/output or acceptance criteria, exactly five Easy, five Medium and five Hard. For development/custom write 8–10 practical tasks with acceptance criteria, hints and solution explanations. Select up to 15 genuinely relevant existing problems by ID ONLY from the supplied bank; empty is acceptable if none fit. Prefer the specific topic references at the beginning of the supplied list over generic guides; select 1–4 genuinely relevant references by ID ONLY when available. Do not invent identifiers, links or copy existing problem statements. Topic: " + JSON.stringify({ track: plan.track, level: plan.level, title: step.title, phase: step.phase, task: step.task, tags: step.tags, focus:step.focus, goal:plan.title }) + "\nProblem candidates: " + JSON.stringify(bank.map(({ id, title, difficulty, tags }) => ({ id, title, difficulty, tags }))) + "\nReference candidates: " + JSON.stringify(refs.map(({ id, label }) => ({ id, label }))), detailSchema);
   const clean = normalizeDetail(raw, plan, bank, refs);
   // Candidate topic tags are metadata for selection only, not rendered or imported.
   clean.problems = clean.problems.map(({ tags, ...p }) => p);
   return clean;
 }
-module.exports = { configured, outline, detail, normalizeOutline, normalizeDetail, gemini };
+module.exports = { configured, outline, detail, normalizeOutline, normalizeDetail, gemini, personalize };

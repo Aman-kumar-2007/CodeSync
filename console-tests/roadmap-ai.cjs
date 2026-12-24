@@ -7,8 +7,8 @@ const raw={steps:["Arrays","Strings","Linked lists","Trees","Graphs","Dynamic pr
 const practice=sources.lcRows({data:{problemsetQuestionList:{questions:[{title:"Two Sum",titleSlug:"two-sum",paidOnly:false,difficulty:"Easy",topicTags:[{name:"Array"}]},{title:"Bad",titleSlug:"../../foo",paidOnly:false,difficulty:"Easy"},{title:"Paid",titleSlug:"paid",paidOnly:true,difficulty:"Hard"}]}}});
 assert.equal(practice.length,1);
 assert.equal(sources.cfRows({status:"OK",result:{problems:[{contestId:4,index:"A",name:"Watermelon",rating:800,tags:["math"]},{contestId:4,index:"../x",name:"bad",rating:800}]}}).length,1);
-const long="Explain the concept with a concrete example, then walk through the boundary cases and compare the complexity of the alternatives.";
-const lessonRaw={subtopics:["Indexing","Prefix sums","Frequency map","Complexity"],articles:[{title:"Introduction",body:long},{title:"Patterns",body:long}],tutorials:[{title:"A worked example",body:long}],practiceIds:[practice[0].id],referenceIds:["ds"],exercises:Array.from({length:15},(_,i)=>({title:"Original task "+i,difficulty:["Easy","Medium","Hard"][i%3],task:"Implement an array operation, test boundary values and explain its time complexity. Case "+i})),project:"Build a small array toolkit with tests and benchmark its operations."};
+const long="Explain the concept with a concrete example, then walk through the boundary cases and compare the complexity of the alternatives. ".repeat(3);
+const lessonRaw={objectives:["Explain array indexing","Implement a frequency map","Test boundary conditions"],prerequisites:["Understand basic variables"],mistakes:["Avoid invalid array indices","Handle empty input safely","Do not confuse index and value"],example:{title:"Array walk",code:"for (const x of nums) sum += x;",explanation:long},interview:[1,2,3].map(n=>({question:"Explain array scenario "+n,answer:long})),subtopics:["Indexing","Prefix sums","Frequency map","Complexity"],articles:[{title:"Introduction",body:long},{title:"Patterns",body:long}],tutorials:[{title:"A worked example",body:long}],practiceIds:[practice[0].id],referenceIds:["ds"],exercises:Array.from({length:15},(_,i)=>({title:"Original task "+i,difficulty:["Easy","Medium","Hard"][i%3],task:"Implement an array operation, test boundary values and explain its time complexity. Case "+i,hint:"Try a small input with repeated values.",solution:"Traverse the input once and store the relevant information in a map. Compare complexity."})),project:"Build a small array toolkit with tests and benchmark its operations."};
 const plan={id,version:0,track:"dsa",level:"beginner",steps:ai.normalizeOutline(raw,input)};
 const refs=sources.references("dsa",[],"Arrays");
 assert.equal(plan.steps.length,6);assert.ok(plan.steps.every(s=>s.ai&&s.status==="todo"));
@@ -59,10 +59,10 @@ const post=(op,p)=>request(app).post("/api/roadmap/"+op).set("Authorization","Be
   assert.equal(url,"https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent");
   assert.equal(options.headers["x-goog-api-key"],"mock");assert.equal(options.redirect,"error");
   const body=JSON.parse(options.body);assert.equal(body.generationConfig.responseMimeType,"application/json");
-  assert.ok(body.generationConfig.responseSchema);
-  return {ok:true,json:async()=>({candidates:[{finishReason:"STOP",content:{parts:[{text:JSON.stringify(raw)}]}}]})};
+  assert.equal(body.generationConfig.responseSchema,undefined);assert.match(body.contents[0].parts[0].text,/Contract:/);
+  return {ok:true,json:async()=>({candidates:[{finishReason:"STOP",content:{parts:[{text:JSON.stringify({focus:[...new Set(require("../backend/src/roadmap/curriculum").curriculum("dsa","beginner").map(x=>x.phase))].map(phase=>({phase,advice:"Practice core concepts and implement a Java example before reviewing edge cases."}))})}]}}]})};
  };
- assert.equal((await ai.outline(input,{})).length,6);
+ assert.equal((await ai.outline(input,{})).length,31);
  global.fetch=async()=>({ok:true,json:async()=>({candidates:[{finishReason:"MAX_TOKENS"}]})});
  await assert.rejects(()=>ai.outline(input,{}),e=>e.status===502);
  global.fetch=originalFetch;delete process.env.GEMINI_API_KEY;delete process.env.GEMINI_MODEL;
