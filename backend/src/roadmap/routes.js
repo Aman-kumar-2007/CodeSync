@@ -71,9 +71,24 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
  async function paid(uid,kind,work){
    if(!generator.configured())throw fail(503,"AI roadmap is not configured. Contact CodeSync support.");
    const reservation=await aiRpc(uid,"reserve",{kind});
-   if(!reservation?.lease)throw fail(429,reservation?.denied==="busy"?"A roadmap request is already running.":"AI daily limit reached. Try again tomorrow.");
-   try{return await work(reservation.lease)}
-   finally{try{await aiRpc(uid,"release",{lease:reservation.lease})}catch{console.warn("[roadmap AI] lease will expire")}}
+   if(!reservation?.lease){
+     switch(reservation?.denied){
+       case "busy": throw fail(429,"A roadmap request is already running. Wait for it to finish.");
+       case "quota": throw fail(429,kind==="outline"?"You have generated 2 roadmaps today. Try again tomorrow (IST).":"You have generated 20 new lessons today. Try again tomorrow (IST).");
+       case "attempt_quota": throw fail(429,"Daily AI retry limit reached. Try again tomorrow (IST).");
+       case "global_quota": throw fail(429,"CodeSync's shared daily AI budget is exhausted. Try again tomorrow (IST).");
+       default: throw fail(503,"AI reservation unavailable. Please try again later.");
+     }
+   }
+   let success=false,charge=true;
+   try{
+     const result=await work(reservation.lease,()=>{charge=false});
+     success=charge;
+     return result;
+   }finally{
+     try{await aiRpc(uid,"release",{lease:reservation.lease,success})}
+     catch{console.warn("[roadmap AI] lease settlement failed; lease will expire")}
+   }
  }
  const safe=fn=>async(req,res)=>{
    try{await fn(req,res)}catch(e){
@@ -117,10 +132,10 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
      if(op==="material"){
        if(cached?.content)return res.json(cached);
        if(!step.ai)return res.json({content:null});
-       const content=await paid(req.userId,"lesson",async lease=>{
+       const content=await paid(req.userId,"lesson",async(lease,skipCharge)=>{
          // Recheck cache after acquiring lease; another request may have finished.
          const current=await aiRpc(req.userId,"get",{id:plan.id,step:step.id});
-         if(current?.content)return current;
+         if(current?.content){skipCharge();return current;}
          const material=await generator.detail(plan,step);
          return aiRpc(req.userId,"save",{id:plan.id,step:step.id,lease,content:material});
        });
