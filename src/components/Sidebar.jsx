@@ -7,6 +7,7 @@ import BrandLogo from "./BrandLogo"
 
 import {
     LayoutDashboard,
+    Route,
     Code2,
     Trophy,
     BarChart3,
@@ -84,6 +85,7 @@ function Sidebar({
     const menuItems = [
         { label: "Dashboard", icon: LayoutDashboard },
         { label: "Smart Revision", icon: Brain },
+        { label: "Smart Learning Roadmap", icon: Route },
         { label: "Leaderboard", icon: Medal },
         { label: "Contests", icon: Trophy },
         { label: "Analytics", icon: BarChart3 },

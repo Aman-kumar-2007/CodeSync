@@ -2837,3 +2837,10 @@ header .crumb b { font-weight: 500; }
 @media (max-width: 380px) {
   header .crumb h2 { font-size: 13px; }
 }
+
+/* Learning roadmap summary within existing Student Intelligence */
+.roadmap-admin{border-top:1px solid var(--edge);padding-top:20px;margin-top:8px;min-width:0}
+.roadmap-admin .perf-stat strong{font-size:clamp(18px,2vw,25px)}
+.roadmap-admin-tracks{display:flex;gap:8px;flex-wrap:wrap}
+.roadmap-admin-progress{display:grid;gap:5px;min-width:82px}
+.roadmap-admin-progress progress{width:100%;height:5px;accent-color:var(--ac)}

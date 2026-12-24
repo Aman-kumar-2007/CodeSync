@@ -2536,6 +2536,33 @@ function Communicate({ d, banner, initial, refresh }) {
   );
 }
 
+function RoadmapSignals({rows}) {
+  const ids=rows.map(r=>r.id).filter(Boolean);
+  const key=ids.join(",");
+  const [state,setState]=useState({key:"",loading:true,rows:[],error:""});
+  const [retry,bump]=useState(0);
+  useEffect(()=>{
+    let live=true;
+    if(!key){setState({key,loading:false,rows:[],error:""});return}
+    setState({key,loading:true,rows:[],error:""});
+    api("roadmapSignals",{ids:key.split(",")}).then(data=>{if(live)setState({key,loading:false,rows:data,error:""});}).catch(e=>{if(live)setState({key,loading:false,rows:[],error:e.message});});
+    return()=>{live=false};
+  },[key,retry]);
+  const current=state.key===key?state.rows:[];
+  const enrolled=current.filter(r=>r.plans>0);
+  const topics=enrolled.reduce((a,r)=>a+Number(r.topics),0);
+  const completed=enrolled.reduce((a,r)=>a+Number(r.completed),0);
+  const trackNames={dsa:"DSA",cp:"CP",frontend:"Frontend",backend:"Backend",fullstack:"Full stack",custom:"Custom"};
+  const counts=Object.keys(trackNames).map(t=>[t,enrolled.filter(r=>r.tracks.includes(t)).length]).filter(([,n])=>n);
+  return <div className="roadmap-admin stack">
+    <div className="row"><div><h2>Learning roadmap insights</h2><p>Self-reported progress for students on this page; not a verified skill ranking.</p></div><button disabled={state.loading} onClick={()=>bump(n=>n+1)}><RefreshCw size={15}/> Refresh</button></div>
+    {state.loading||state.key!==key?<p role="status">Loading learning progress…</p>:state.error?<p role="alert">Roadmap insights unavailable. {state.error}</p>:<>
+      <div className="perf-insight-grid">{[["Using roadmaps",enrolled.length+" / "+rows.length],["Topics completed",completed+" / "+topics],["Topic completion",topics?Math.round(completed/topics*100)+"%":"—"],["No recent completion",enrolled.filter(r=>r.needs_attention).length]].map(([name,value])=><div className="perf-stat" key={name}><span>{name}</span><strong>{value}</strong></div>)}</div>
+      {counts.length>0&&<div className="roadmap-admin-tracks">{counts.map(([t,n])=><span className="tag" key={t}>{trackNames[t]} · {n}</span>)}</div>}
+      {enrolled.length?<Table headers={["Student","Tracks","Progress","7-day completions","Last completion","Follow-up"]} rows={enrolled.map(r=>[label(rows.find(x=>x.id===r.id)||r),r.tracks.map(t=>trackNames[t]||t).join(", "),<div className="roadmap-admin-progress"><b>{r.completed}/{r.topics}</b><progress value={r.completed} max={Math.max(1,r.topics)}/></div>,r.recent_completions,r.last_completed||"No completion",r.needs_attention?<span className="tag t3">Check in</span>:<span className="muted">—</span>])}/>:<p>No students on this page have created learning roadmaps yet.</p>}
+    </>}
+  </div>
+}
 function StudentSignals({d,days,inactive,detail,metric,onExport}) {
   const rows=d.rows||[];
   const top=(key)=>rows.filter(r=>r[key]!=null).reduce((best,r)=>!best||Number(r[key])>Number(best[key])?r:best,null);
@@ -2547,6 +2574,7 @@ function StudentSignals({d,days,inactive,detail,metric,onExport}) {
     {!inactive&&<small>All matching students ranked by {metricLabel(metric).toLowerCase()}, before pagination.</small>}
     <Table headers={["Student",...performanceHeaders,"Last recorded"]} rows={rows.map(r=>[<button className="plain" onClick={()=>detail(r)}><Person r={r}/></button>,...performanceCells(r,days),r.last_day||"No history"])}/>
     <PerformanceNote days={days}/>
+    {!inactive&&<RoadmapSignals rows={rows}/>}
   </section>;
 }
 
@@ -2555,7 +2583,7 @@ function PlatformControls({d,busy,save}){
  const update=(k,v)=>setDraft(old=>({...old,[k]:v}));
  const sections=[
  ["Availability",ShieldCheck,[["maintenance","Maintenance mode","Pause student website and API operations. Staff console stays reachable."],["registration","New registrations","Allow creation of new Supabase Auth users, including first-time Google sign-in."]]],
- ["Student features",LayoutDashboard,[["smart_revision","Smart Revision","Pause revision API and reminder jobs."],["achievements","Achievements","Pause student achievement collection and automatic background awards."],["leaderboard","Leaderboard","Pause student rankings API."],["public_profiles","Public profiles","Pause other-user profile endpoints. Own profile remains available."],["notifications","Notifications","Pause inbox API, new admin sends and revision notices."],["rewind","Annual Rewind","Student-side visibility only. Shared historical analytics remain available."]]],
+ ["Student features",LayoutDashboard,[["smart_revision","Smart Revision","Pause revision, learning roadmap APIs and their reminder jobs."],["achievements","Achievements","Pause student achievement collection and automatic background awards."],["leaderboard","Leaderboard","Pause student rankings API."],["public_profiles","Public profiles","Pause other-user profile endpoints. Own profile remains available."],["notifications","Notifications","Pause inbox API, new admin sends and revision notices."],["rewind","Annual Rewind","Student-side visibility only. Shared historical analytics remain available."]]],
  ["Integrations",Link2,[["leetcode","LeetCode","Pause verification, imports and future platform fetches."],["codeforces","Codeforces","Pause verification and future sync fetches."],["github","GitHub","Pause OAuth connection and future sync fetches."],["gfg","GeeksforGeeks","Pause verification and future sync fetches."]]],
  ["Administrative controls",Settings,[["feedback","Student feedback","Allow new reports. Existing inbox stays available."],["awards","Special achievements","Allow badge creation and manual grants. Revocation stays available."],["auto_sync","Automatic sync","Enable scheduled background platform sync."]]]
  ];
