@@ -1,3 +1,4 @@
+import {openSheetTopic} from "../sheets/model";
 import {useEffect,useRef,useState} from "react";
 import {ArrowRight, ArrowUpRight, BookOpen, Brain, CalendarDays, Check, CheckCircle2, ChevronRight, Circle, Clock3, Code2, Compass, GitBranch, GraduationCap, Layers, ListChecks, Map, Plus, RefreshCw, Route, Settings2, Sparkles, Target, Trophy, X, Trash2, Server, Monitor, Bell, AlertCircle, LoaderCircle} from "lucide-react";
 import {roadmapRequest} from "./api";
@@ -131,6 +132,7 @@ function TopicDetails({step,plan,evidence,busy,mutate,go,jumpToTopic}){
   </>}
   {tab==="learn"&&!step.ai&&<div className="lr-detail-part"><h3>Learning objective</h3><p>{step.task}</p><button className="lr-secondary" onClick={()=>setTab("resources")}>View learning resources <ArrowRight size={16}/></button></div>}
   {tab==="practice"&&<>
+   <div className="lr-detail-part"><button className="lr-secondary" onClick={()=>openSheetTopic(go,[step.title,...(step.tags||[])].join(" "))}><Code2 size={17}/> Find related Smart Sheets problems</button><small className="lr-muted">Browse curated practice without AI generation.</small></div>
    {lesson&&<div className="lr-detail-part"><h3><Code2 size={17}/> Original exercises ({lesson.exercises.length})</h3><p>Try each task independently before revealing hints or solutions.</p>{["Easy","Medium","Hard"].map(d=>{const items=lesson.exercises.filter(x=>x.difficulty===d);return items.length>0&&<div key={d} className="lr-practice-group"><h4>{d} · {items.length}</h4>{items.map(p=><details className="lr-ai-detail" key={p.title}><summary>{p.title}</summary><LessonText body={p.task}/>{p.hint&&<details className="lr-reveal"><summary>Reveal hint</summary><LessonText body={p.hint}/></details>}{p.solution&&<details className="lr-reveal"><summary>Reveal solution approach</summary><LessonText body={p.solution}/></details>}</details>)}</div>})}</div>}
    {problems.length>0?<div className="lr-detail-part"><h3><Code2 size={17}/> Platform problems ({problems.length})</h3>{problems.filter(p=>safeLink(p.url)).map(p=><a key={p.url} className="lr-link-row" href={p.url} target="_blank" rel="noopener noreferrer"><span>{p.title}<small>{p.platform} · {p.difficulty}</small></span><ArrowUpRight size={16}/></a>)}
     {evidence?.available&&<small className="lr-muted">{matched}/{problems.length} already in your revision library (not verified solves).</small>}

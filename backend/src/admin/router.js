@@ -32,7 +32,7 @@ const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
 const performanceMetrics = ["all", "questions", "github_contributions", "current_streak", "max_streak", "lc_rating", "cf_rating", "score", "active_days", "period_submissions", "period_github_contributions", "lc_solved", "cf_solved", "gfg_solved", "dev_days", "cp_days", "dsa_days"];
 const performanceOps = ["students", "export", "compare", "leaderboard", "talent"];
 const v7Ops = ["studentDeletionReview", "studentDetails", "studentRestrict", "studentSync", "integrity", "quarantineActivity", "backupHistory", "snapshot", "writeRecovery", "accountSettings", "saveAdminName", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
-const freshOps = ["saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
+const freshOps = ["savePublicSheet", "addSheetProblem", "saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const configOps = ["siteSettings", "saveSite", "stafflookup", "revokeSessions"];
 const configFlags = ["maintenance", "registration", "smart_revision", "achievements", "leaderboard", "public_profiles", "notifications", "rewind", "leetcode", "codeforces", "github", "gfg", "auto_sync", "feedback", "awards"];
 const writes = [...freshOps, "saveAdminName", "access", "saveSite", "revokeSessions",
@@ -70,7 +70,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = ["mentorSettings", "saveMentorSettings", "roadmapSignals", ...v7Ops, ...configOps,
+const ops = ["sheetsAdmin", "savePublicSheet", "addSheetProblem", "mentorSettings", "saveMentorSettings", "roadmapSignals", ...v7Ops, ...configOps,
 ...v5,
 ...v4,
   "check",
@@ -98,6 +98,7 @@ function validate(op, b) {
     !v.includes("\0");
   const reason = (v) => valid(v, 200) && v.trim().length >= 5;
   if (["integrity", "backupHistory", "accountSettings", "snapshot", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"].includes(op)) return only();
+  if (["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(op)) return require("../sheets/validation").admin(op,b);
   if (op === "mentorSettings") return only();
   if (op === "saveMentorSettings") return only("enabled","daily_messages","daily_calls","shared_calls","revision","reason") && typeof b.enabled==="boolean" && Number.isInteger(b.daily_messages)&&b.daily_messages>=1&&b.daily_messages<=50&&Number.isInteger(b.daily_calls)&&b.daily_calls>=b.daily_messages&&b.daily_calls<=150&&Number.isInteger(b.shared_calls)&&b.shared_calls>=1&&b.shared_calls<=2000&&Number.isSafeInteger(b.revision)&&b.revision>=0&&valid(b.reason,180)&&b.reason.trim().length>=5;
   if (op === "roadmapSignals") return only("ids") && Array.isArray(b.ids) && b.ids.length >= 1 && b.ids.length <= 25 && b.ids.every(isId) && new Set(b.ids).size === b.ids.length;
@@ -260,7 +261,7 @@ module.exports = (db, origin) => {
       allowedHeaders: ["Authorization", "Content-Type"],
     }),
     limiter(600),
-    express.json({ limit: "6kb" }),
+    (req,res,next)=>express.json({limit:req.path==="/savePublicSheet"?"96kb":"6kb"})(req,res,next),
   );
   const writeLimit = limiter(10, true);
   const scanLimit = limiter(4, true);
@@ -314,7 +315,7 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
+        ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
@@ -340,6 +341,7 @@ module.exports = (db, origin) => {
         return res
           .status(403)
           .json({ error: "Access denied. Check membership and session." });
+      if (["savePublicSheet","addSheetProblem"].includes(req.params.op) && ["22023","23514","23505","23502","22P02"].includes(error?.code)) return res.status(error.code==="23505"?409:400).json({error:error.code==="23505"?"Problem already exists in the bank.":"Invalid sheet or problem reference, or storage limit reached."});
       if (error?.code === "23505")
         return res
           .status(409)

@@ -12,6 +12,7 @@ import Layout from "./components/Layout"
 import {lazy,Suspense} from "react"
 import {initialPage,indexFor,pathFor,pageFor} from "./revision/nav"
 const Revision=lazy(()=>import("./revision/Revision"))
+const SmartSheets=lazy(()=>import("./sheets/SmartSheets"))
 const Roadmap=lazy(()=>import("./roadmap/Roadmap"))
 
 import DashboardHeader from "./components/DashboardHeader"
@@ -62,8 +63,8 @@ function App() {
     const section=indexFor(activePage)
     const setActivePage = (page) => {
         const i=indexFor(page)
-        if(i>=0 || ["Smart Learning Roadmap","SyncMate"].includes(page) || ["Smart Learning Roadmap","SyncMate"].includes(initialPage(window.location.pathname)) || indexFor(initialPage(window.location.pathname))>=0){
-            const url=page==="SyncMate"?"/mentor":page==="Smart Learning Roadmap"?"/roadmap":i>=0?pathFor(i):"/"
+        if(i>=0 || ["Smart Learning Roadmap","SyncMate","Smart Sheets"].includes(page) || ["Smart Learning Roadmap","SyncMate","Smart Sheets"].includes(initialPage(window.location.pathname)) || indexFor(initialPage(window.location.pathname))>=0){
+            const url=page==="Smart Sheets"?"/sheets":page==="SyncMate"?"/mentor":page==="Smart Learning Roadmap"?"/roadmap":i>=0?pathFor(i):"/"
             if(url!==window.location.pathname)window.history.pushState({page},"",url)
         }
         changePage(page)
@@ -1130,6 +1131,7 @@ function App() {
                         {/* SETTINGS                  */}
                         {/* ========================= */}
 
+                        {activePage==="Smart Sheets" && <Suspense fallback={<div className="p-6 text-primary">Loading Smart Sheets…</div>}><SmartSheets key={activeUserRef.current} go={setActivePage}/></Suspense>}
                         {activePage==="Smart Learning Roadmap" && <Suspense fallback={<div className="p-6 text-primary">Loading Smart Learning Roadmap…</div>}><Roadmap key={activeUserRef.current} go={setActivePage}/></Suspense>}
                         {section>=0 && (
                             <Suspense fallback={<div className="p-6 text-primary">Loading Smart Revision…</div>}>

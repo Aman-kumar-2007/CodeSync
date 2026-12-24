@@ -1,5 +1,5 @@
 import {sections,icons,indexFor,pageFor} from "../revision/nav"
-import {Bot,Brain,ChevronDown} from "lucide-react"
+import {Bot,Brain,ChevronDown,Layers} from "lucide-react"
 import { memo, useState, useRef, useLayoutEffect } from "react"
 import { useReducedMotion } from "../motion/Motion"
 import { supabase } from "../lib/supabase"
@@ -86,6 +86,7 @@ function Sidebar({
         { label: "Dashboard", icon: LayoutDashboard },
         { label: "Smart Revision", icon: Brain },
         { label: "Smart Learning Roadmap", icon: Route },
+        { label: "Smart Sheets", icon: Layers },
         { label: "SyncMate", icon: Bot },
         { label: "Leaderboard", icon: Medal },
         { label: "Contests", icon: Trophy },
