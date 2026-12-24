@@ -1145,6 +1145,7 @@ function App() {
                                 aria-hidden={activePage !== "Settings"}
                             >
                                 <Settings
+                                    active={activePage === "Settings"}
                                     profile={profile}
                                     onViewProfile={() =>
                                         setActivePage("Student Profile")

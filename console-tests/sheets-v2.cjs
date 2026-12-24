@@ -1,0 +1,21 @@
+const assert=require("node:assert/strict"),express=require("express"),request=require("supertest");
+const {createRouter}=require("../backend/src/sheets/routes");
+const uid="10000000-0000-4000-8000-000000000001";
+(async()=>{
+ const app=express();let calls=[];
+ app.use("/api/sheets",express.json(),createRouter({db:{rpc:async(name,args)=>{assert.equal(name,"cs_sheets_v2");assert.equal(args.p_uid,uid);calls.push(args);return {data:{ok:true}}}},auth:(req,res,next)=>{if(req.get("Authorization")!=="Bearer mock")return res.sendStatus(401);req.userId=uid;next()},addRevision:()=>{throw Error("Unexpected AI or revision request")}}));
+ const post=(op,b)=>request(app).post("/api/sheets/v2/"+op).set("Authorization","Bearer mock").send(b);
+ await request(app).post("/api/sheets/v2/browse").send({}).expect(401);
+ await post("browse",{page:2,scope:"all",q:"sql"}).expect(200);
+ await post("browse",{page:101}).expect(400);
+ await post("browse",{uid:"forged"}).expect(400);
+ await post("update",{id:"lc:two-sum",status:"attempted"}).expect(200);
+ await post("update",{id:"lc:two-sum",verified:true}).expect(400);
+ await post("update",{id:"lc:two-sum",status:"wrong"}).expect(400);
+ await post("update",{id:"lc:two-sum",notes:"x".repeat(10001)}).expect(400);
+ await post("goal",{target:31}).expect(400);
+ await post("goal",{target:3}).expect(200);
+ await post("reviewed",{id:"lc:two-sum"}).expect(200);
+ await post("unknown",{}).expect(400);
+ assert.equal(calls.length,4);console.log("PASS V2 HTTP auth, validation, strict inputs, pagination, status, goals and review routes");
+})().catch(e=>{console.error(e);process.exitCode=1});
