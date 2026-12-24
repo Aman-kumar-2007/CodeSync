@@ -26,6 +26,11 @@ import {
   Settings2,
   X,
   Minus,
+  Puzzle,
+  RefreshCw,
+  Brain,
+  Download,
+  FileText,
 } from "lucide-react";
 import { Table, Filters, Empty, Link } from "./Library";
 import { request } from "./api";
@@ -80,42 +85,95 @@ export function Metrics({ values }) {
     </div>
   );
 }
-function ExtensionOnboarding({ go }) {
+function useExtensionStatus(revision = 0) {
   const [status, setStatus] = useState("loading");
-  const [open, setOpen] = useState(true);
-  const dialog = useRef(null);
   useEffect(() => {
-    let live = true;
-    const check = () => request("lc-import/status").then(r => {
-      if (live) setStatus(r.connected ? "connected" : "missing");
-    }).catch(() => { if (live) setStatus("error"); });
+    let live = true, checking = false;
+    const check = async () => {
+      if (document.hidden || checking) return;
+      checking = true;
+      try {
+        const result = await request("lc-import/status");
+        if (live) setStatus(result.connected ? "connected" : "missing");
+      } catch {
+        if (live) setStatus("error");
+      } finally {
+        checking = false;
+      }
+    };
     check();
     window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
     const timer = setInterval(check, 15000);
-    return () => { live = false; clearInterval(timer); window.removeEventListener("focus", check); };
-  }, []);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [revision]);
+  return status;
+}
+
+const extensionFeatures = [
+  [RefreshCw, "Automatic question tracking", "Capture supported LeetCode submissions automatically."],
+  [Brain, "Intelligent revision", "Revise your weak and important questions."],
+  [CalendarDays, "Personalized schedule", "Stay consistent with daily revision tasks."],
+];
+
+function ExtensionOnboarding({ openExtensionSettings }) {
+  const status = useExtensionStatus();
+  const [open, setOpen] = useState(true);
+  const dialog = useRef(null);
+  const dismiss = () => {
+    dialog.current?.close();
+    setOpen(false);
+  };
+  const checkConnection = () => {
+    dismiss();
+    openExtensionSettings();
+  };
   useEffect(() => {
     const d = dialog.current;
     if (d && status === "missing" && open && !d.open) d.showModal();
-    if (d && (status !== "missing" || !open) && d.open) d.close();
+    if (d?.open && (status !== "missing" || !open)) d.close();
+    return () => { if (d?.open) d.close(); };
   }, [status, open]);
   if (status === "connected" || status === "loading") return null;
-  const links = <div className="sr-tools">
-    <a className="sr-onboard-link" href="/downloads/codesync-extension.zip" download>Download extension</a>
-    <a className="sr-onboard-link" href="/downloads/codesync-extension-guide.pdf" download>Setup guide (PDF)</a>
-    <button onClick={() => { setOpen(false); go(7); }}>Connect account</button>
-  </div>;
-  return <section className="sr-onboard">
-    <h2><Globe /> LeetCode extension</h2>
-    <p>{status === "error" ? "Connection status unavailable. You can still use manual revision." : "Connect your extension to import solved LeetCode questions automatically."}</p>
-    {links}
-    {status === "missing" && <dialog ref={dialog} onCancel={() => setOpen(false)} className="sr-onboard-dialog">
-      <h2>Welcome to Smart Revision</h2>
-      <p>Download our beta extension and follow the simple setup guide. It is not yet published in the Chrome Web Store.</p>
-      {links}
-      <button onClick={() => setOpen(false)}>Skip for now</button>
-    </dialog>}
-  </section>;
+  return (
+    <section className="sr-onboard">
+      <h2><Globe /> LeetCode extension</h2>
+      <p>{status === "error" ? "Connection status unavailable. Check your extension settings." : "Connect your extension to import solved LeetCode questions automatically."}</p>
+      <div className="sr-tools">
+        {status === "missing" && <button onClick={() => setOpen(true)}>Set up extension</button>}
+        <button onClick={checkConnection}>Check connection <ArrowRight /></button>
+      </div>
+      {status === "missing" && (
+        <dialog ref={dialog} onCancel={event => { event.preventDefault(); dismiss(); }} className="sr-onboard-dialog" aria-labelledby="sr-onboard-title" aria-describedby="sr-onboard-description">
+          <button className="sr-onboard-close" aria-label="Close setup" onClick={dismiss}><X size={20} /></button>
+          <div className="sr-onboard-intro">
+            <span className="sr-onboard-mark"><Puzzle /></span>
+            <h2 id="sr-onboard-title">Welcome to Smart Revision</h2>
+            <p id="sr-onboard-description">Connect the CodeSync browser extension to unlock automatic question tracking and personalized revision.</p>
+          </div>
+          <div className="sr-onboard-features">
+            {extensionFeatures.map(([Icon, title, description]) => (
+              <div className="sr-onboard-feature" key={title}>
+                <span className="sr-onboard-feature-icon"><Icon /></span>
+                <div><h3>{title}</h3><p>{description}</p></div>
+              </div>
+            ))}
+          </div>
+          <div className="sr-onboard-actions">
+            <a className="sr-onboard-link sr-onboard-main-download" href="/downloads/codesync-extension.zip" download><Download /> Get CodeSync Extension</a>
+            <a className="sr-onboard-link sr-onboard-guide" href="/downloads/codesync-extension-guide.pdf" download><FileText /> Installation guide (PDF)</a>
+            <button className="sr-onboard-check" onClick={checkConnection}>Check connection <ArrowRight /></button>
+            <button className="sr-onboard-skip" onClick={dismiss}>Skip for now — continue with manual revision</button>
+          </div>
+        </dialog>
+      )}
+    </section>
+  );
 }
 export function Overview({ ctx }) {
   const { stats: m, all, data, go } = ctx;
@@ -127,7 +185,7 @@ export function Overview({ ctx }) {
   );
   return (
     <>
-      <ExtensionOnboarding go={go} />
+      <ExtensionOnboarding openExtensionSettings={ctx.openExtensionSettings} />
       <div className="sr-overview-top">
         <section className="sr-hero sr-focus">
           <div className="sr-focus-copy">
@@ -819,6 +877,23 @@ export function Sheets({ ctx }) {
 }
 export function Settings({ ctx }) {
   const { data, run, busy, notice } = ctx;
+  const extensionCard = useRef(null);
+  const [statusRevision, setStatusRevision] = useState(0);
+  const extensionStatus = useExtensionStatus(statusRevision);
+  useEffect(() => {
+    if (!ctx.extensionScroll) return;
+    const frame = requestAnimationFrame(() => {
+      const card = extensionCard.current;
+      if (!card) return;
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        block: "start",
+      });
+      ctx.ackExtensionScroll();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ctx.extensionScroll, ctx.ackExtensionScroll]);
   const [pair, setPair] = useState(null),
     [pending, setPending] = useState(false),
     [calendarBusy, setCalendarBusy] = useState(false),
@@ -847,6 +922,7 @@ export function Settings({ ctx }) {
     setPair(null);
     try {
       const r = await request("lc-import/code", null, method);
+      setStatusRevision(value => value + 1);
       if (method === "POST") {
         setPair(r);
         toast.info("Pairing code generated. Use it within five minutes.");
@@ -1046,11 +1122,14 @@ export function Settings({ ctx }) {
           </div>
         </section>
       </div>
-      <section>
-        <h2>
-          <Globe />
-          LeetCode extension
-        </h2>
+      <section id="sr-extension-connection" className="sr-extension-connection" ref={extensionCard} tabIndex={-1} aria-labelledby="sr-extension-title">
+        <header>
+          <h2 id="sr-extension-title"><Globe /> LeetCode extension</h2>
+          <span className={"sr-extension-status is-" + extensionStatus} role="status">
+            {extensionStatus === "connected" ? <CheckCircle2 /> : extensionStatus === "loading" ? <RefreshCw /> : <AlertCircle />}
+            {extensionStatus === "connected" ? "Account paired" : extensionStatus === "missing" ? "Not connected" : extensionStatus === "loading" ? "Checking connection…" : "Status unavailable"}
+          </span>
+        </header>
         <p>
           Use your verified LeetCode account. A new code replaces the current
           browser. Pair within five minutes. Access lasts 30 days.
