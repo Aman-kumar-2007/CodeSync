@@ -176,10 +176,17 @@ begin
   smart_revision=(args->>'smart_revision')::boolean,achievements=(args->>'achievements')::boolean,leaderboard=(args->>'leaderboard')::boolean,
   public_profiles=(args->>'public_profiles')::boolean,notifications=(args->>'notifications')::boolean,rewind=(args->>'rewind')::boolean,
   leetcode=(args->>'leetcode')::boolean,codeforces=(args->>'codeforces')::boolean,github=(args->>'github')::boolean,gfg=(args->>'gfg')::boolean,
-  auto_sync=(args->>'auto_sync')::boolean,sync_hours=(args->>'sync_hours')::int,manual_daily=(args->>'manual_daily')::int,cache_seconds=(args->>'cache_seconds')::int,run_retention=(args->>'run_retention')::int;
-  update cs_console.preferences set feedback=(args->>'feedback')::boolean,awards=(args->>'awards')::boolean,hours=(args->>'hours')::int;
+  auto_sync=(args->>'auto_sync')::boolean,sync_hours=(args->>'sync_hours')::int,manual_daily=(args->>'manual_daily')::int,cache_seconds=(args->>'cache_seconds')::int,run_retention=(args->>'run_retention')::int
+  WHERE singleton = true;;
+update cs_console.preferences set
+feedback=(args->>'feedback')::boolean,
+awards=(args->>'awards')::boolean,
+hours=(args->>'hours')::int
+WHERE singleton = true;
   if c.sync_hours<>(args->>'sync_hours')::int or c.auto_sync<>(args->>'auto_sync')::boolean then
-   update cs_console.sync_schedule set next_at=now()+make_interval(hours=>(args->>'sync_hours')::int);
+   update cs_console.sync_schedule
+set next_at=now()+make_interval(hours=>(args->>'sync_hours')::int)
+WHERE singleton = true;
   end if;
   insert into cs_console.events(actor,action,details) values(actor_id,'SITE_SETTINGS',jsonb_build_object('before',previous,'after',args-'reason','reason',args->>'reason'));
   return 'true'::jsonb;
@@ -202,7 +209,9 @@ begin
  elsif op='notify' and not (select notifications from cs_console.site_controls) then raise insufficient_privilege;
  elsif op='configure' then
   result:=public.cs_console_v5(actor_id,sid,op,args);
-  update cs_console.site_controls set revision=revision+1;
+  update cs_console.site_controls
+set revision=revision+1
+WHERE singleton = true;
   return result;
  elsif op='health' then
   result:=public.cs_console_v5(actor_id,sid,op,args);
