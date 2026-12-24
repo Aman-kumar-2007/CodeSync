@@ -22,6 +22,14 @@ const docs=[
 ];
 // Specific tutorial/article references checked against public publisher pages.
 const topicDocs=[
+ ["spring-boot","Spring Boot reference documentation","https://docs.spring.io/spring-boot/reference/",["spring boot","springboot","spring core","spring framework"],"Documentation"],
+ ["spring-rest","Building a RESTful Web Service","https://spring.io/guides/gs/rest-service",["spring rest","rest controller","spring boot rest","spring web"],"Tutorial"],
+ ["spring-jpa","Accessing Data with JPA","https://spring.io/guides/gs/accessing-data-jpa",["jpa","spring data","hibernate"],"Tutorial"],
+ ["spring-security","Spring Security reference","https://docs.spring.io/spring-security/reference/",["spring security"],"Documentation"],
+ ["spring-test","Testing the Web Layer","https://spring.io/guides/gs/testing-web",["spring test","spring boot test","mockmvc"],"Tutorial"],
+ ["maven","Apache Maven getting started","https://maven.apache.org/guides/getting-started/",["maven"],"Tutorial"],
+ ["docker","Docker Get Started","https://docs.docker.com/get-started/",["docker"],"Documentation"],
+ ["kubernetes","Kubernetes documentation","https://kubernetes.io/docs/home/",["kubernetes","k8s"],"Documentation"],
  ["html-elements","HTML elements reference","https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements",["html","semantic"],"Documentation"],
  ["html-forms","MDN forms guide","https://developer.mozilla.org/en-US/docs/Learn_web_development/Extensions/Forms",["forms"],"Tutorial"],
  ["css-flex","CSS flexible box layout","https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout",["flexbox"],"Documentation"],

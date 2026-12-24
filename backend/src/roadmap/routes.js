@@ -4,7 +4,7 @@ const {tracks,levels}=require("./catalog");
 const ai=require("./ai");
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x);
 const validText=(x,max)=>typeof x==="string"&&x.trim().length>0&&x.length<=max&&!/[\u0000-\u001f\u007f]/.test(x);
-const fail=(status,message)=>Object.assign(new Error(message),{status});
+const fail=(status,message,aiCode)=>Object.assign(new Error(message),{status,aiCode});
 const object=x=>x&&typeof x==="object"&&!Array.isArray(x);
 const only=(x,keys)=>object(x)&&Object.keys(x).every(k=>keys.includes(k));
 const version=x=>Number.isSafeInteger(x)&&x>=0&&x<2147483647;
@@ -69,20 +69,34 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
    return data;
  }
  async function paid(uid,kind,work){
-   if(!generator.configured())throw fail(503,"AI roadmap is not configured. Contact CodeSync support.");
+   if(!generator.configured())throw fail(503,"AI roadmap model configuration is unavailable. Contact CodeSync support.","AI_CONFIGURATION");
    const reservation=await aiRpc(uid,"reserve",{kind});
-   if(!reservation?.lease){
-     switch(reservation?.denied){
-       case "busy": throw fail(429,"A roadmap request is already running. Wait for it to finish.");
-       case "quota": throw fail(429,kind==="outline"?"You have generated 2 roadmaps today. Try again tomorrow (IST).":"You have generated 20 new lessons today. Try again tomorrow (IST).");
-       case "attempt_quota": throw fail(429,"Daily AI retry limit reached. Try again tomorrow (IST).");
-       case "global_quota": throw fail(429,"CodeSync's shared daily AI budget is exhausted. Try again tomorrow (IST).");
+   function assertLease(result) {
+     if(result?.lease)return;
+     switch(result?.denied){
+       case "busy": throw fail(429,"A roadmap request is already running. Wait for it to finish.","AI_REQUEST_BUSY");
+       case "quota": throw fail(429,kind==="outline"?"You have generated 2 roadmaps today. Try again tomorrow (IST).":"You have generated 20 new lessons today. Try again tomorrow (IST).","AI_DAILY_QUOTA");
+       case "attempt_quota": throw fail(429,"Daily AI attempt limit reached. Try again tomorrow (IST).","AI_ATTEMPT_QUOTA");
+       case "global_quota": throw fail(429,"CodeSync's shared daily AI budget is exhausted. Try again tomorrow (IST).","AI_SHARED_QUOTA");
+       case "repair_used": case "retry_used": case "lease_expired": throw fail(503,"AI could not finish within its retry window. Please try again later.","AI_RETRY_WINDOW");
        default: throw fail(503,"AI reservation unavailable. Please try again later.");
      }
    }
+   assertLease(reservation);
+   let supplemental=0,repaired=false;
+   async function permitRepair(op="repair"){
+     if(!["repair","retry"].includes(op)||supplemental>=2||(op==="repair"&&repaired))
+       throw fail(503,"AI retry window exhausted. Please try again later.","AI_RETRY_WINDOW");
+     // Service-owned operation only; DB atomically charges each extra provider call.
+     supplemental++;
+     if(op==="repair")repaired=true;
+     const result=await aiRpc(uid,op,{kind,lease:reservation.lease});
+     assertLease(result);
+     if(result.lease!==reservation.lease)throw fail(503,"AI retry reservation unavailable.","AI_RETRY_WINDOW");
+   }
    let success=false,charge=true;
    try{
-     const result=await work(reservation.lease,()=>{charge=false});
+     const result=await work(reservation.lease,()=>{charge=false},permitRepair);
      success=charge;
      return result;
    }finally{
@@ -92,7 +106,7 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
  }
  const safe=fn=>async(req,res)=>{
    try{await fn(req,res)}catch(e){
-     if([429,502,503].includes(e.status))return res.status(e.status).json({message:e.message});
+     if([429,502,503].includes(e.status))return res.status(e.status).json({message:e.message,...(typeof e.aiCode==="string"&&/^AI_[A-Z_]+$/.test(e.aiCode)?{code:e.aiCode}:{})});
      if(e.status===400||["22023","22P02","23514","22007","22008","23502"].includes(e.code))return res.status(400).json({message:e.status===400?e.message:"Check roadmap details, limits and target date."});
      if(e.status===403||e.code==="42501")return res.status(403).json({message:"Roadmap unavailable or access denied."});
      if(e.status===409||e.code==="40001")return res.status(409).json({message:"Your roadmap changed. Refresh before trying again."});
@@ -113,9 +127,9 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
      const state=await apply(req.userId,"list");
      if(state.plans.length>=5)throw fail(400,"Roadmap limit reached.");
      if(input.target_date&&(input.target_date<state.today||Date.parse(input.target_date)-Date.parse(state.today)>730*86400000))throw fail(400,"Choose a target date within the next two years.");
-     const result=await paid(req.userId,"outline",async()=>{
+     const result=await paid(req.userId,"outline",async(_lease,_skipCharge,permitRepair)=>{
        let evidence={};let timer;try{evidence=await Promise.race([readEvidence(req.userId),new Promise(resolve=>{timer=setTimeout(()=>resolve({}),6000)})])}catch{}finally{clearTimeout(timer)}
-       const steps=await generator.outline(input,evidence);
+       const steps=await generator.outline({...input,today:state.today},evidence,undefined,permitRepair);
        const {topics,...settings}=input;
        return apply(req.userId,"create",{...settings,steps});
      });
@@ -132,11 +146,11 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
      if(op==="material"){
        if(cached?.content)return res.json(cached);
        if(!step.ai)return res.json({content:null});
-       const content=await paid(req.userId,"lesson",async(lease,skipCharge)=>{
+       const content=await paid(req.userId,"lesson",async(lease,skipCharge,permitRepair)=>{
          // Recheck cache after acquiring lease; another request may have finished.
          const current=await aiRpc(req.userId,"get",{id:plan.id,step:step.id});
          if(current?.content){skipCharge();return current;}
-         const material=await generator.detail(plan,step);
+         const material=await generator.detail(plan,step,undefined,undefined,permitRepair);
          return aiRpc(req.userId,"save",{id:plan.id,step:step.id,lease,content:material});
        });
        return res.json(content);
