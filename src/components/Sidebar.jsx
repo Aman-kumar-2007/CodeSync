@@ -86,7 +86,7 @@ function Sidebar({
         { label: "Dashboard", icon: LayoutDashboard },
         { label: "Smart Revision", icon: Brain },
         { label: "Smart Learning Roadmap", icon: Route },
-        { label: "AI Mentor", icon: Bot },
+        { label: "SyncMate", icon: Bot },
         { label: "Leaderboard", icon: Medal },
         { label: "Contests", icon: Trophy },
         { label: "Analytics", icon: BarChart3 },

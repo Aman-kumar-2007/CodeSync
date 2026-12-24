@@ -43,7 +43,7 @@ export const pathFor = (i) =>
 export const pageFor = (i) => "Smart Revision · " + sections[i];
 export const indexFor = (p) => sections.findIndex((_, i) => pageFor(i) === p);
 export function initialPage(path) {
-  if (path === "/mentor" || path === "/mentor/") return "AI Mentor";
+  if (path === "/mentor" || path === "/mentor/") return "SyncMate";
   if (path === "/roadmap" || path === "/roadmap/") return "Smart Learning Roadmap";
   const i =
     path === "/dsa-import"
