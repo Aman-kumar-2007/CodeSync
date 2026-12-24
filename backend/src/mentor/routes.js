@@ -22,7 +22,7 @@ function publicError(e){
  if([400,403,409,429,499,502,503].includes(e.status))return {status:e.status,message:e.message,code:e.aiCode||e.code};
  return {status:503,message:"SyncMate temporarily unavailable. Please retry later."};
 }
-const pages=new Set(["Dashboard","Analytics","Smart Revision","Smart Learning Roadmap","Contests","Leaderboard","Student Profile","Settings","Notifications","SyncMate","Other"]);
+const pages=new Set(["Dashboard","Analytics","Smart Revision","Smart Learning Roadmap","Smart Sheets","Contests","Leaderboard","Student Profile","Settings","Notifications","SyncMate","Other"]);
 const partialEligible=(e,aborted)=>!["AI_BLOCKED","AI_CONFIGURATION","AI_ACCESS"].includes(e?.code||e?.aiCode)&&(aborted||["AI_TRUNCATED","AI_INCOMPLETE","AI_CANCELLED","AI_PROVIDER_TIMEOUT","AI_PROVIDER_NETWORK"].includes(e?.code||e?.aiCode));
 function createRouter({db,auth,engine=provider,readContext=async()=>null}){
  const router=express.Router();router.use((req,res,next)=>{res.set("Cache-Control","private, no-store");next()},auth);

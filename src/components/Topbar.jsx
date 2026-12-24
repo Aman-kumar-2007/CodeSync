@@ -8,6 +8,7 @@ import { useInbox } from "../lib/notifications"
 import {
   Search,
   Bot,
+  Layers,
   Route,
   Bell,
   Command,
@@ -26,6 +27,7 @@ import {
 
 
 const searchablePages = [
+  {name:"Smart Sheets",description:"Curated coding problem sheets",icon:Layers},
   {name:"SyncMate",description:"Personal coding and revision assistant",icon:Bot},
   {name:"Smart Learning Roadmap",description:"Personalized learning paths and goals",icon:Route},
   ...sections.map((name,i)=>({name:pageFor(i),description:"Smart Revision",icon:icons[i]})),
@@ -90,6 +92,7 @@ function Topbar({
   /* ========================================================= */
 
   const pageInfo = {
+    "Smart Sheets": {section:"Learning",title:"Smart Sheets"},
     "SyncMate": {section:"Learning",title:"SyncMate"},
     "Smart Learning Roadmap": {section:"Learning",title:"Smart Learning Roadmap"},
     ...Object.fromEntries(sections.map((title,i)=>[pageFor(i),{section:"Smart Revision",title}])),

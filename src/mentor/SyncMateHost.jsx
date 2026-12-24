@@ -2,7 +2,7 @@ import {lazy,Suspense,useEffect,useState} from "react";
 import {Bot} from "lucide-react";
 import "./mentor.css";
 const Mentor=lazy(()=>import("./Mentor"));
-const known=new Set(["Dashboard","Analytics","Smart Learning Roadmap","Contests","Leaderboard","Student Profile","Settings","Notifications","SyncMate"]);
+const known=new Set(["Dashboard","Analytics","Smart Learning Roadmap","Smart Sheets","Contests","Leaderboard","Student Profile","Settings","Notifications","SyncMate"]);
 export const pageLabel=page=>page?.startsWith("Smart Revision")?"Smart Revision":known.has(page)?page:"Other";
 export default function SyncMateHost({activePage,go}){
  const full=activePage==="SyncMate";
