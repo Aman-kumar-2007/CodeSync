@@ -52,6 +52,7 @@ import {
 import "./style.css";
 import MentorControls from "./MentorControls";
 import SheetControls from "./SheetControls";
+import TopPerformers, {istToday} from "./TopPerformers";
 import { RankingSelect, PerformanceSummary, PerformanceNote, performanceHeaders, performanceCells, performanceFields, performanceExportKeys, rankKey, metricLabel, metricValue, value as perfValue } from "./Performance";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
 import { resumeAdmin, sessionDenied } from "./adminSession";
@@ -91,6 +92,7 @@ async function api(op, args = {}) {
     if (result.data?.performanceVersion !== 1)
       throw Error("Deploy the V8.3 backend and admin performance SQL migration.");
   }
+  if(op==="topPerformers" && result.data?.version!==1) throw Error("Apply the Top Performers V1 migration and backend.");
   return result.data;
 }
 const brand = (
@@ -300,6 +302,7 @@ const pages = {
   students: ["All students", Users],
   compare: ["Compare students", GitCompareArrows],
   talent: ["Talent discovery", Medal],
+  topPerformers: ["Top Performers", ChartNoAxesCombined],
   intelligence: ["Student intelligence", Activity],
   inactive: ["Inactive students", Users],
   platforms: ["Connected platforms", Link2],
@@ -315,7 +318,7 @@ const pages = {
 };
 const groups = [
   ["Overview", ["overview", "analytics", "rewind"]],
-  ["Student insights", ["students", "intelligence", "compare", "inactive", "talent", "contests"]],
+  ["Student insights", ["students", "intelligence", "compare", "inactive", "talent", "topPerformers", "contests"]],
   [
     "Operations",
     ["platforms", "sync", "leaderboard", "badges", "reports", "health"],
@@ -379,6 +382,7 @@ function Modal({ title, close, children, wide = false }) {
 }
 function Console({ me, logout, onRename=()=>{} }) {
   const [notice, notify] = useState("");
+  const [topKind,setTopKind]=useState("week"),[topAnchor,setTopAnchor]=useState(istToday);
   const [provider, platform] = useState("all"),
     [aud, setAud] = useState(null);
   const [tab, go] = useState("overview"),
@@ -406,7 +410,7 @@ function Console({ me, logout, onRename=()=>{} }) {
     links = ["sync", "platforms"].includes(tab),
     dashboard = ["overview", "analytics"].includes(tab);
   const rankedTab = ["students","intelligence","leaderboard","talent","reports"].includes(tab);
-  const args = {
+  const args = tab==="topPerformers"?{period:topKind,anchor:topAnchor}:{
       days,
       page,
       search,
@@ -810,7 +814,8 @@ function Console({ me, logout, onRename=()=>{} }) {
               <RankingSelect metric={metric} onChange={v=>{setMetric(v);to(1)}}/>
             </div>
           )}
-          {!d && !error && (
+          {tab==="topPerformers" && <TopPerformers data={d} kind={topKind} anchor={topAnchor} setKind={setTopKind} setAnchor={setTopAnchor} loading={!d&&!error} refresh={()=>reload(t=>t+1)}/> }
+          {tab!=="topPerformers" && !d && !error && (
             <div className="admin-page-loader" role="status" aria-live="polite">
               <div className="admin-page-loader-content">
                 <span className="admin-page-loader-mark"><img src="/codesync-logo.png" alt="" /></span>
@@ -924,7 +929,7 @@ function Console({ me, logout, onRename=()=>{} }) {
           )}
           {d &&
             !dashboard &&
-            !["staff", "talent", "badges","integrity","backupHistory","accountSettings"].includes(tab) &&
+            !["staff", "talent", "topPerformers", "badges","integrity","backupHistory","accountSettings"].includes(tab) &&
             (more || page > 1) && (
               <footer className="actions">
                 <button disabled={page === 1} onClick={() => to(page - 1)}>
