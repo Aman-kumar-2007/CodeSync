@@ -267,4 +267,4 @@ async function detail(plan, step, call = gemini, getCandidates = candidates, per
   clean.problems = clean.problems.map(({ tags, ...p }) => p);
   return clean;
 }
-module.exports = { configured, modelChain, outline, detail, normalizeOutline, normalizeCustomOutline, normalizeDetail, gemini, personalize };
+module.exports = { configured, modelChain, rateLimitError, retryAfterHeader, transportError, outline, detail, normalizeOutline, normalizeCustomOutline, normalizeDetail, gemini, personalize };

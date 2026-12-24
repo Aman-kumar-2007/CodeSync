@@ -7,6 +7,7 @@ import { useInbox } from "../lib/notifications"
 
 import {
   Search,
+  Bot,
   Route,
   Bell,
   Command,
@@ -25,6 +26,7 @@ import {
 
 
 const searchablePages = [
+  {name:"AI Mentor",description:"Personal coding and revision assistant",icon:Bot},
   {name:"Smart Learning Roadmap",description:"Personalized learning paths and goals",icon:Route},
   ...sections.map((name,i)=>({name:pageFor(i),description:"Smart Revision",icon:icons[i]})),
   {
@@ -88,6 +90,7 @@ function Topbar({
   /* ========================================================= */
 
   const pageInfo = {
+    "AI Mentor": {section:"Learning",title:"AI Mentor"},
     "Smart Learning Roadmap": {section:"Learning",title:"Smart Learning Roadmap"},
     ...Object.fromEntries(sections.map((title,i)=>[pageFor(i),{section:"Smart Revision",title}])),
     Dashboard: {

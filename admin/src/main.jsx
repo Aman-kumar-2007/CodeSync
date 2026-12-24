@@ -50,6 +50,7 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
+import MentorControls from "./MentorControls";
 import { RankingSelect, PerformanceSummary, PerformanceNote, performanceHeaders, performanceCells, performanceFields, performanceExportKeys, rankKey, metricLabel, metricValue, value as perfValue } from "./Performance";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
 import { resumeAdmin, sessionDenied } from "./adminSession";
@@ -2141,7 +2142,7 @@ function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
         />
       </>
     );
-  if (tab === "settings") return <PlatformControls key={d.revision} d={d} busy={busy} save={save}/>;
+  if (tab === "settings") return <><MentorControls api={api}/><PlatformControls key={d.revision} d={d} busy={busy} save={save}/></>;
   if (tab === "tickets")
     return (
       <>

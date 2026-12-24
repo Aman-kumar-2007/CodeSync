@@ -32,7 +32,7 @@ const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
 const performanceMetrics = ["all", "questions", "github_contributions", "current_streak", "max_streak", "lc_rating", "cf_rating", "score", "active_days", "period_submissions", "period_github_contributions", "lc_solved", "cf_solved", "gfg_solved", "dev_days", "cp_days", "dsa_days"];
 const performanceOps = ["students", "export", "compare", "leaderboard", "talent"];
 const v7Ops = ["studentDeletionReview", "studentDetails", "studentRestrict", "studentSync", "integrity", "quarantineActivity", "backupHistory", "snapshot", "writeRecovery", "accountSettings", "saveAdminName", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
-const freshOps = ["studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
+const freshOps = ["saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const configOps = ["siteSettings", "saveSite", "stafflookup", "revokeSessions"];
 const configFlags = ["maintenance", "registration", "smart_revision", "achievements", "leaderboard", "public_profiles", "notifications", "rewind", "leetcode", "codeforces", "github", "gfg", "auto_sync", "feedback", "awards"];
 const writes = [...freshOps, "saveAdminName", "access", "saveSite", "revokeSessions",
@@ -70,7 +70,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = ["roadmapSignals", ...v7Ops, ...configOps,
+const ops = ["mentorSettings", "saveMentorSettings", "roadmapSignals", ...v7Ops, ...configOps,
 ...v5,
 ...v4,
   "check",
@@ -98,6 +98,8 @@ function validate(op, b) {
     !v.includes("\0");
   const reason = (v) => valid(v, 200) && v.trim().length >= 5;
   if (["integrity", "backupHistory", "accountSettings", "snapshot", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"].includes(op)) return only();
+  if (op === "mentorSettings") return only();
+  if (op === "saveMentorSettings") return only("enabled","daily_messages","daily_calls","shared_calls","revision","reason") && typeof b.enabled==="boolean" && Number.isInteger(b.daily_messages)&&b.daily_messages>=1&&b.daily_messages<=50&&Number.isInteger(b.daily_calls)&&b.daily_calls>=b.daily_messages&&b.daily_calls<=150&&Number.isInteger(b.shared_calls)&&b.shared_calls>=1&&b.shared_calls<=2000&&Number.isSafeInteger(b.revision)&&b.revision>=0&&valid(b.reason,180)&&b.reason.trim().length>=5;
   if (op === "roadmapSignals") return only("ids") && Array.isArray(b.ids) && b.ids.length >= 1 && b.ids.length <= 25 && b.ids.every(isId) && new Set(b.ids).size === b.ids.length;
   if (op === "studentDetails") return only("uid") && isId(b.uid);
   if (op === "studentRestrict") return only("ids", "suspended", "reason") && Array.isArray(b.ids) && b.ids.length >= 1 && b.ids.length <= 25 && new Set(b.ids).size === b.ids.length && b.ids.every(isId) && typeof b.suspended === "boolean" && reason(b.reason);
@@ -312,7 +314,7 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
+        ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
