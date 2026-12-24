@@ -4,7 +4,7 @@ const {tracks,levels}=require("./catalog");
 const ai=require("./ai");
 const uuid=x=>typeof x==="string"&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x);
 const validText=(x,max)=>typeof x==="string"&&x.trim().length>0&&x.length<=max&&!/[\u0000-\u001f\u007f]/.test(x);
-const fail=(status,message)=>Object.assign(new Error(message),{status});
+const fail=(status,message,aiCode)=>Object.assign(new Error(message),{status,aiCode});
 const object=x=>x&&typeof x==="object"&&!Array.isArray(x);
 const only=(x,keys)=>object(x)&&Object.keys(x).every(k=>keys.includes(k));
 const version=x=>Number.isSafeInteger(x)&&x>=0&&x<2147483647;
@@ -69,28 +69,30 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
    return data;
  }
  async function paid(uid,kind,work){
-   if(!generator.configured())throw fail(503,"AI roadmap is not configured. Contact CodeSync support.");
+   if(!generator.configured())throw fail(503,"AI roadmap model configuration is unavailable. Contact CodeSync support.","AI_CONFIGURATION");
    const reservation=await aiRpc(uid,"reserve",{kind});
    function assertLease(result) {
      if(result?.lease)return;
      switch(result?.denied){
-       case "busy": throw fail(429,"A roadmap request is already running. Wait for it to finish.");
-       case "quota": throw fail(429,kind==="outline"?"You have generated 2 roadmaps today. Try again tomorrow (IST).":"You have generated 20 new lessons today. Try again tomorrow (IST).");
-       case "attempt_quota": throw fail(429,"Daily AI retry limit reached. Try again tomorrow (IST).");
-       case "global_quota": throw fail(429,"CodeSync's shared daily AI budget is exhausted. Try again tomorrow (IST).");
-       case "repair_used": case "lease_expired": throw fail(502,"AI could not complete the content within its repair window. Please retry later.");
+       case "busy": throw fail(429,"A roadmap request is already running. Wait for it to finish.","AI_REQUEST_BUSY");
+       case "quota": throw fail(429,kind==="outline"?"You have generated 2 roadmaps today. Try again tomorrow (IST).":"You have generated 20 new lessons today. Try again tomorrow (IST).","AI_DAILY_QUOTA");
+       case "attempt_quota": throw fail(429,"Daily AI attempt limit reached. Try again tomorrow (IST).","AI_ATTEMPT_QUOTA");
+       case "global_quota": throw fail(429,"CodeSync's shared daily AI budget is exhausted. Try again tomorrow (IST).","AI_SHARED_QUOTA");
+       case "repair_used": case "retry_used": case "lease_expired": throw fail(503,"AI could not finish within its retry window. Please try again later.","AI_RETRY_WINDOW");
        default: throw fail(503,"AI reservation unavailable. Please try again later.");
      }
    }
    assertLease(reservation);
-   let repaired=false;
-   async function permitRepair(){
-     if(repaired)throw fail(502,"AI repair limit reached. Please retry later.");
-     repaired=true;
-     // One extra real provider call, charged to both existing attempt and shared global budget.
-     const result=await aiRpc(uid,"repair",{kind,lease:reservation.lease});
+   let supplemental=0,repaired=false;
+   async function permitRepair(op="repair"){
+     if(!["repair","retry"].includes(op)||supplemental>=2||(op==="repair"&&repaired))
+       throw fail(503,"AI retry window exhausted. Please try again later.","AI_RETRY_WINDOW");
+     // Service-owned operation only; DB atomically charges each extra provider call.
+     supplemental++;
+     if(op==="repair")repaired=true;
+     const result=await aiRpc(uid,op,{kind,lease:reservation.lease});
      assertLease(result);
-     if(result.lease!==reservation.lease)throw fail(503,"AI repair reservation unavailable.");
+     if(result.lease!==reservation.lease)throw fail(503,"AI retry reservation unavailable.","AI_RETRY_WINDOW");
    }
    let success=false,charge=true;
    try{
@@ -104,7 +106,7 @@ function createRouter({db,auth,readEvidence,addRevision,generator=ai}){
  }
  const safe=fn=>async(req,res)=>{
    try{await fn(req,res)}catch(e){
-     if([429,502,503].includes(e.status))return res.status(e.status).json({message:e.message});
+     if([429,502,503].includes(e.status))return res.status(e.status).json({message:e.message,...(typeof e.aiCode==="string"&&/^AI_[A-Z_]+$/.test(e.aiCode)?{code:e.aiCode}:{})});
      if(e.status===400||["22023","22P02","23514","22007","22008","23502"].includes(e.code))return res.status(400).json({message:e.status===400?e.message:"Check roadmap details, limits and target date."});
      if(e.status===403||e.code==="42501")return res.status(403).json({message:"Roadmap unavailable or access denied."});
      if(e.status===409||e.code==="40001")return res.status(409).json({message:"Your roadmap changed. Refresh before trying again."});

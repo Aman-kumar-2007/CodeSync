@@ -69,7 +69,7 @@ plan.steps=[step];
    calls=0;global.fetch=async()=>{calls++;return {ok:true,json:async()=>({promptFeedback:{blockReason:"SAFETY"}})}};
    await assert.rejects(()=>ai.detail(plan,step,ai.gemini,async()=>[],async()=>{permits++}),e=>e.status===502);assert.equal(calls,1);assert.equal(permits,0);
    calls=0;global.fetch=async()=>{calls++;throw Object.assign(Error("private provider message"),{name:"TimeoutError"})};
-   await assert.rejects(()=>ai.detail(plan,step,ai.gemini,async()=>[],async()=>{permits++}),e=>e.status===503&&e.message.includes("timed out"));assert.equal(calls,1);assert.equal(permits,0);
+   await assert.rejects(()=>ai.detail(plan,step,ai.gemini,async()=>[]),e=>e.status===503&&e.message.includes("timed out"));assert.equal(calls,1);assert.equal(permits,0);
  }finally{global.fetch=oldFetch;delete process.env.GEMINI_API_KEY;delete process.env.GEMINI_MODEL}
  // HTTP integration: permit is server-owned and only called after validation failure.
  const uid="10000000-0000-4000-8000-000000000001",lease="10000000-0000-4000-8000-000000000002";

@@ -53,6 +53,8 @@ assert.equal((await usage(2)).outlines,3);
 assert.equal((await sql("select calls from cs_roadmap.ai_budget where day=cs_roadmap.today()")).rows[0].calls,3);
 const repairMigration=readFileSync(new URL("../backend/supabase/migrations/20261224000500_roadmap_ai_repair.sql",import.meta.url),"utf8");
 await db.exec(repairMigration);
+const reliabilityMigration=readFileSync(new URL("../backend/supabase/migrations/20261224000600_roadmap_ai_reliability.sql",import.meta.url),"utf8");
+await db.exec(reliabilityMigration);
 assert.equal((await usage(2)).outlines,3);
 assert.equal((await sql("select calls from cs_roadmap.ai_budget where day=cs_roadmap.today()")).rows[0].calls,3);
 const rpc=async(uid,op="list",payload={})=>(await sql("select public.cs_roadmap_apply($1,$2,$3::jsonb) result",[id(uid),op,JSON.stringify(payload)])).rows[0].result;
@@ -78,7 +80,7 @@ assert.equal((await sql("select lease_until::text deadline from cs_roadmap.ai_us
 assert.equal((await usage(1)).lessons,2);
 assert.equal((await usage(1)).lesson_successes,0);
 assert.equal((await sql("select calls from cs_roadmap.ai_budget where day=cs_roadmap.today()")).rows[0].calls,globalBefore+1);
-await db.exec(repairMigration); // reapply cannot reset an in-flight repair
+await db.exec(reliabilityMigration); // reapply cannot reset an in-flight repair
 assert.equal((await aiRpc(1,"repair",repairArgs)).denied,"repair_used");
 assert.equal((await usage(1)).lessons,2);
 
@@ -94,29 +96,58 @@ assert.deepEqual(await aiRpc(1,"repair",{kind:"lesson",lease:failedRepair.lease}
 await aiRpc(1,"release",{lease:failedRepair.lease,success:false});
 assert.equal((await usage(1)).lesson_successes,1);
 assert.equal((await usage(1)).lessons,4);
+// V10.2: two paid supplemental calls total; retry and repair share the same original lease.
+const retryLease=await aiRpc(1,"reserve",{kind:"lesson"});
+const retryArgs={kind:"lesson",lease:retryLease.lease};
+const retryDeadline=(await sql("select lease_until::text deadline from cs_roadmap.ai_usage where uid=$1 and day=cs_roadmap.today()",[id(1)])).rows[0].deadline;
+const retryBudget=(await sql("select calls from cs_roadmap.ai_budget where day=cs_roadmap.today()")).rows[0].calls;
+assert.equal((await aiRpc(2,"retry",retryArgs)).denied,"lease_expired");
+assert.equal((await aiRpc(1,"retry",{...retryArgs,kind:"outline"})).denied,"lease_expired");
+assert.deepEqual(await aiRpc(1,"retry",retryArgs),{lease:retryLease.lease});
+await db.exec(reliabilityMigration);
+assert.deepEqual(await aiRpc(1,"repair",retryArgs),{lease:retryLease.lease});
+assert.equal((await aiRpc(1,"retry",retryArgs)).denied,"retry_used");
+assert.equal((await aiRpc(1,"repair",retryArgs)).denied,"repair_used");
+assert.equal((await sql("select lease_until::text deadline from cs_roadmap.ai_usage where uid=$1 and day=cs_roadmap.today()",[id(1)])).rows[0].deadline,retryDeadline);
+assert.equal((await sql("select calls from cs_roadmap.ai_budget where day=cs_roadmap.today()")).rows[0].calls,retryBudget+2);
+assert.equal((await usage(1)).lessons,7);
+assert.equal((await usage(1)).lesson_successes,1);
+await aiRpc(1,"release",{lease:retryLease.lease,success:false});
+const twice=await aiRpc(1,"reserve",{kind:"lesson"});
+const twiceArgs={kind:"lesson",lease:twice.lease};
+assert.deepEqual(await aiRpc(1,"retry",twiceArgs),{lease:twice.lease});
+assert.deepEqual(await aiRpc(1,"retry",twiceArgs),{lease:twice.lease});
+assert.equal((await aiRpc(1,"repair",twiceArgs)).denied,"retry_used");
+await aiRpc(1,"release",{lease:twice.lease,success:true});
+assert.equal((await usage(1)).lessons,10);
+assert.equal((await usage(1)).lesson_successes,2);
+
 assert.deepEqual((await aiRpc(1,"get",detailArgs)).content,content);
 await assert.rejects(()=>aiRpc(3,"reserve",{kind:"outline"}),e=>e.code==="42501");
 for(let i=0;i<2;i++){const r=await aiRpc(2,"reserve",{kind:"outline"});assert.ok(r.lease);await aiRpc(2,"release",{lease:r.lease,success:true})}
 assert.equal((await aiRpc(2,"reserve",{kind:"outline"})).denied,"quota");
 assert.equal((await usage(2)).outline_successes,2);
-await db.exec(quotaMigration);await db.exec(repairMigration);
+await db.exec(quotaMigration);await db.exec(repairMigration);await db.exec(reliabilityMigration);
 assert.equal((await usage(2)).outline_successes,2);
 // Six failed attempts still hit the cost safety cap, not the success quota.
-for(let i=0;i<6;i++){const r=await aiRpc(1,"reserve",{kind:"outline"});assert.ok(r.lease);if(i===5)assert.equal((await aiRpc(1,"repair",{kind:"outline",lease:r.lease})).denied,"attempt_quota");await aiRpc(1,"release",{lease:r.lease,success:false})}
+for(let i=0;i<6;i++){const r=await aiRpc(1,"reserve",{kind:"outline"});assert.ok(r.lease);if(i===5){assert.equal((await aiRpc(1,"repair",{kind:"outline",lease:r.lease})).denied,"attempt_quota");assert.equal((await aiRpc(1,"retry",{kind:"outline",lease:r.lease})).denied,"attempt_quota")}await aiRpc(1,"release",{lease:r.lease,success:false})}
 assert.equal((await aiRpc(1,"reserve",{kind:"outline"})).denied,"attempt_quota");
 assert.equal((await usage(1)).outline_successes,0);
 const expired=await aiRpc(1,"reserve",{kind:"lesson"});
 await db.exec("update cs_roadmap.ai_usage set lease_until=now()-interval '1 second' where lease is not null");
 assert.equal((await aiRpc(1,"repair",{kind:"lesson",lease:expired.lease})).denied,"lease_expired");
+assert.equal((await aiRpc(1,"retry",{kind:"lesson",lease:expired.lease})).denied,"lease_expired");
 await aiRpc(1,"release",{lease:expired.lease,success:false});
 const globalReservation=await aiRpc(1,"reserve",{kind:"lesson"});
 await db.exec("update cs_roadmap.ai_budget set calls=100 where day=cs_roadmap.today()");
 assert.equal((await aiRpc(1,"repair",{kind:"lesson",lease:globalReservation.lease})).denied,"global_quota");
+assert.equal((await aiRpc(1,"retry",{kind:"lesson",lease:globalReservation.lease})).denied,"global_quota");
 await aiRpc(1,"release",{lease:globalReservation.lease,success:false});
 assert.equal((await aiRpc(1,"reserve",{kind:"lesson"})).denied,"global_quota");
 await db.exec("set role authenticated");
 await assert.rejects(()=>aiRpc(1,"get",detailArgs),e=>e.code==="42501");
 await assert.rejects(()=>aiRpc(1,"repair",{kind:"lesson",lease:reservation.lease}),e=>e.code==="42501");
+await assert.rejects(()=>aiRpc(1,"retry",{kind:"lesson",lease:reservation.lease}),e=>e.code==="42501");
 await assert.rejects(()=>sql("select * from cs_roadmap.ai_material"),e=>e.code==="42501");
 await db.exec("reset role");
 
@@ -164,4 +195,4 @@ assert.equal(customState.plans.find(x=>x.id===modern.selected).steps[0].status,"
 await db.exec(`delete from public.users where id=${q(1)}`);
 assert.equal((await sql("select count(*)::int n from cs_roadmap.learning_log where uid=$1",[id(1)])).rows[0].n,0);
 await db.close();
-console.log("PASS roadmap SQL + AI cache, quota-safe repairs, owner checks, quotas and leases: reapply, ownership, first completion/dedupe, preference, achievements, admin MFA, role grants, cap, controls and cascade");
+console.log("PASS roadmap SQL + AI cache, quota-safe retries and repairs, owner checks, quotas and leases: reapply, ownership, first completion/dedupe, preference, achievements, admin MFA, role grants, cap, controls and cascade");
