@@ -5,7 +5,7 @@ const path=require.resolve("../backend/src/config/supabase");
 require.cache[path]={id:path,filename:path,loaded:true,exports:{rpc:(name)=>({abortSignal:async()=>fail?{error:true}:{data:config}})}};
 const controls=require("../backend/src/services/siteControls");
 const app=express();
-app.use("/api/admin",require("../backend/src/admin/router")({auth:{getUser:async()=>({data:{user:{id}}})},rpc:async(name,p)=>{assert.equal(name,"cs_console_v6");called++;return p.op==="stafflookup"?{error:{code:"42501"}}:{data:p.op}}},origin));
+app.use("/api/admin",require("../backend/src/admin/router")({auth:{getUser:async()=>({data:{user:{id}}})},rpc:async(name,p)=>{assert.equal(name,"cs_console_v7");called++;return p.op==="stafflookup"?{error:{code:"42501"}}:{data:p.op}}},origin));
 app.use("/api",controls.gate,(_,res)=>res.sendStatus(200));
 const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).set("Origin",origin).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub:id,session_id:id,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)-age}]})).toString("base64url")+".sig").send(body);
 (async()=>{

@@ -1,4 +1,5 @@
 import {useSiteControls} from "../lib/SiteControls"
+import {canMountPage} from "../lib/pageMaintenance"
 import Rewind from "../rewind/Rewind"
 import { toast } from "../feedback/store"
 import {sections,icons,pageFor} from "../revision/nav"
@@ -72,6 +73,7 @@ function Topbar({
   onMenuClick,
 }) {
   const flags=useSiteControls()
+  const inboxEnabled=flags.notifications&&canMountPage(flags,"Notifications")
   const [searchOpen, setSearchOpen] =
     useState(false)
 
@@ -79,7 +81,7 @@ function Topbar({
     useState(false)
 
   const { notifications, unreadCount: unreadNotificationCount, loading: notificationsLoading,
-    error: notificationsError, refresh: fetchNotifications, act: inboxAction } = useInbox(flags.notifications)
+    error: notificationsError, refresh: fetchNotifications, act: inboxAction } = useInbox(inboxEnabled)
 
   const [searchQuery, setSearchQuery] =
     useState("")
@@ -224,8 +226,8 @@ function Topbar({
   /* ========================================================= */
 
   useEffect(() => {
-    if (!flags.notifications) setNotificationOpen(false)
-  }, [flags.notifications])
+    if (!inboxEnabled) setNotificationOpen(false)
+  }, [inboxEnabled])
 
   const markNotificationAsRead = async (recipientId) => {
     try { await inboxAction("/" + encodeURIComponent(recipientId) + "/read", "PUT") }
@@ -409,7 +411,7 @@ function Topbar({
 
 
             {/* NOTIFICATION */}
-            <div className={flags.notifications?"relative":"hidden"}>
+            <div className={inboxEnabled?"relative":"hidden"}>
 
               <button
                 type="button"
@@ -440,7 +442,7 @@ function Topbar({
 
 
               {/* NOTIFICATION DROPDOWN */}
-              {notificationOpen && (
+              {inboxEnabled && notificationOpen && (
 
                 <div className="absolute right-0 top-12 w-[min(350px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-border bg-card shadow-[0_20px_70px_rgba(0,0,0,0.35)]">
 

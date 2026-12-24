@@ -1,0 +1,9 @@
+.page-maintenance-controls .pm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.page-maintenance-controls .pm-grid button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-width:0;white-space:normal;text-align:left;padding:12px;border:1px solid var(--edge);background:var(--card);border-radius:12px}
+.page-maintenance-controls .pm-grid button[aria-pressed="true"]{border-color:var(--brand);background:var(--soft)}
+.page-maintenance-controls .pm-grid span{font-weight:700;overflow-wrap:anywhere}
+.page-maintenance-controls .pm-paused{color:var(--ac);font-weight:700}
+.page-maintenance-controls .pm-editor{border:1px solid var(--edge);border-radius:12px;padding:14px;min-width:0}
+.page-maintenance-controls .pm-editor textarea,.page-maintenance-controls .pm-editor input:not([role=switch]){width:100%;min-width:0;box-sizing:border-box}
+.page-maintenance-controls .pm-editor textarea{resize:vertical;border:1px solid var(--edge);background:var(--card);color:var(--ink);border-radius:10px;padding:9px 12px;font-family:inherit}
+.page-maintenance-controls .actions{flex-wrap:wrap}

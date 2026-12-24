@@ -50,6 +50,7 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
+import PageMaintenanceControls from "./PageMaintenanceControls";
 import MentorControls from "./MentorControls";
 import SheetControls from "./SheetControls";
 import TopPerformers, {istToday} from "./TopPerformers";
@@ -2148,7 +2149,7 @@ function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
         />
       </>
     );
-  if (tab === "settings") return <><MentorControls api={api}/><SheetControls api={api}/><PlatformControls key={d.revision} d={d} busy={busy} save={save}/></>;
+  if (tab === "settings") return <><PageMaintenanceControls api={api}/><MentorControls api={api}/><SheetControls api={api}/><PlatformControls key={d.revision} d={d} busy={busy} save={save}/></>;
   if (tab === "tickets")
     return (
       <>
