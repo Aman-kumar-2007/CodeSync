@@ -5,6 +5,7 @@ import { useState } from "react"
 import { MotionFeedback, usePageMotion } from "../motion/Motion"
 import Sidebar from "./Sidebar"
 import Topbar from "./Topbar"
+import SyncMateHost from "../mentor/SyncMateHost"
 
 function Layout({ children, activePage, setActivePage, onLogout, profile, userId }) {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -41,6 +42,7 @@ function Layout({ children, activePage, setActivePage, onLogout, profile, userId
                 {userId && <AdminBanners key={"banners:" + userId} userId={userId} visible={activePage === "Dashboard"} />}
                 <div ref={pageRef}>{paused?<section className="m-5 rounded-xl border border-border bg-card p-6 space-y-3"><h2 className="font-bold">Temporarily unavailable</h2><p className="text-muted-foreground">The CodeSync team has paused this feature. Your saved data is retained.</p><button className="rounded-lg border px-4 py-2 text-primary" onClick={()=>setActivePage("Dashboard")}>Back to dashboard</button></section>:children}</div>
                 {activePage === "Dashboard" && userId && flags.feedback && <FeedbackForm key={userId} />}
+                {userId&&<SyncMateHost key={userId} activePage={activePage} go={setActivePage}/>}
                 <MotionFeedback userId={userId} />
             </main>
         </div>
