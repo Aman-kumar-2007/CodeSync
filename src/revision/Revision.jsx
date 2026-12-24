@@ -1,6 +1,6 @@
 import CodeSyncLoader from "../components/CodeSyncLoader";
 import { toast, confirmAction, getToasts } from "../feedback/store";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
   Plus,
   Upload,
@@ -53,6 +53,8 @@ export default function Revision({ section, go, userId }) {
     [filter, setFilter] = useState(empty),
     [page, setPage] = useState(1),
     [view, setView] = useState(0);
+  const [extensionScroll, setExtensionScroll] = useState(false);
+  const ackExtensionScroll = useCallback(() => setExtensionScroll(false), []);
   const file = useRef(),
     guard = useRef(false),
     saved = useRef(0);
@@ -219,6 +221,12 @@ export default function Revision({ section, go, userId }) {
     view,
     setView,
     go,
+    extensionScroll,
+    ackExtensionScroll,
+    openExtensionSettings: () => {
+      setExtensionScroll(true);
+      go(7);
+    },
     busy,
     error,
     notice: toast.success,
