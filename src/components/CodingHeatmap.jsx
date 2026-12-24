@@ -315,12 +315,12 @@ function CodingHeatmap({
                         />
 
                         <h2 className="text-lg font-bold">
-                            Coding Activity
+                            Problem Solving Activity
                         </h2>
                     </div>
 
                     <p className="mt-1 text-xs text-muted-foreground">
-                        Activity across connected platforms.
+                        Practice activity across connected DSA platforms.
                     </p>
                 </div>
 
@@ -333,7 +333,7 @@ function CodingHeatmap({
                         className="flex min-w-[165px] items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-2.5 text-xs font-medium transition-colors hover:border-primary/40"
                     >
                         <span>
-                            {selectedPlatform}
+                            {selectedPlatform === "All Platforms" ? "All DSA Platforms" : selectedPlatform}
                         </span>
 
                         <ChevronDown
@@ -365,7 +365,7 @@ function CodingHeatmap({
                                             : "text-muted-foreground hover:bg-muted hover:text-foreground"
                                             }`}
                                     >
-                                        {platform}
+                                        {platform === "All Platforms" ? "All DSA Platforms" : platform}
                                     </button>
                                 )
                             )}
@@ -380,7 +380,7 @@ function CodingHeatmap({
                 <div
                     key={selectedPlatform}
                     className={`w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 hide-scrollbar ${visible ? "cs-heat-visible" : ""}`}
-                    aria-label="Coding activity by month; scroll horizontally to view all months"
+                    aria-label="Problem solving activity by month; scroll horizontally to view all months"
                 >
                     <div
                         className="grid w-max min-w-[620px] gap-3 overflow-visible pb-3 sm:min-w-[760px] sm:gap-4"

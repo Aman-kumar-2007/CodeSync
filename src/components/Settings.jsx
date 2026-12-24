@@ -78,6 +78,7 @@ function Settings({
     profile,
     onLogout,
     onViewProfile,
+    active = true,
 }) {
     const flags = useSiteControls()
     const [notifications, setNotifications] =
@@ -707,7 +708,7 @@ function Settings({
                     </div>
                 </section>
 
-                {flags.feedback && (
+                {flags.feedback && active && (
                     <section className="mt-5 rounded-2xl border border-border bg-card">
                         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                             <div className="flex items-start gap-4">

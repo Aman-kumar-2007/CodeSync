@@ -11,6 +11,20 @@ function student(op,b){
  if(op==="delete")return only(b,["id","revision"])&&uuid(b.id)&&revision(b.revision);
  return op==="revision"&&only(b,["id"])&&id(b.id);
 }
+function v2(op,b){
+ if(op==="browse")return only(b,["scope","page","q","topic","difficulty","platform","status","roadmap"])&&
+  (b.scope===undefined||["all","bookmarks","due"].includes(b.scope)||uuid(b.scope))&&
+  (b.page===undefined||Number.isInteger(b.page)&&b.page>=1&&b.page<=100)&&
+  (b.q===undefined||str(b.q,120))&&(b.topic===undefined||str(b.topic,60))&&(b.roadmap===undefined||str(b.roadmap,120))&&
+  (b.difficulty===undefined||["","Easy","Medium","Hard","Unrated"].includes(b.difficulty))&&
+  (b.platform===undefined||["","LeetCode","Codeforces","CSES"].includes(b.platform))&&
+  (b.status===undefined||["","pending","attempted","solved","review"].includes(b.status));
+ if(op==="update")return only(b,["id","status","bookmarked","notes"])&&id(b.id)&&Object.keys(b).length>1&&
+  (!("status" in b)||["pending","attempted","solved","review"].includes(b.status))&&
+  (!("bookmarked" in b)||typeof b.bookmarked==="boolean")&&(!("notes" in b)||str(b.notes,10000));
+ if(op==="goal")return only(b,["target"])&&Number.isInteger(b.target)&&b.target>=1&&b.target<=30;
+ return op==="reviewed"&&only(b,["id"])&&id(b.id);
+}
 function admin(op,b){
  if(op==="sheetsAdmin")return only(b,[]);
  if(!str(b?.reason,180,5))return false;
@@ -22,4 +36,4 @@ function admin(op,b){
  }
  return false;
 }
-module.exports={student,admin};
+module.exports={student,admin,v2};
