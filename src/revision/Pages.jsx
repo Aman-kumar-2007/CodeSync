@@ -80,6 +80,43 @@ export function Metrics({ values }) {
     </div>
   );
 }
+function ExtensionOnboarding({ go }) {
+  const [status, setStatus] = useState("loading");
+  const [open, setOpen] = useState(true);
+  const dialog = useRef(null);
+  useEffect(() => {
+    let live = true;
+    const check = () => request("lc-import/status").then(r => {
+      if (live) setStatus(r.connected ? "connected" : "missing");
+    }).catch(() => { if (live) setStatus("error"); });
+    check();
+    window.addEventListener("focus", check);
+    const timer = setInterval(check, 15000);
+    return () => { live = false; clearInterval(timer); window.removeEventListener("focus", check); };
+  }, []);
+  useEffect(() => {
+    const d = dialog.current;
+    if (d && status === "missing" && open && !d.open) d.showModal();
+    if (d && (status !== "missing" || !open) && d.open) d.close();
+  }, [status, open]);
+  if (status === "connected" || status === "loading") return null;
+  const links = <div className="sr-tools">
+    <a className="sr-onboard-link" href="/downloads/codesync-extension.zip" download>Download extension</a>
+    <a className="sr-onboard-link" href="/downloads/codesync-extension-guide.pdf" download>Setup guide (PDF)</a>
+    <button onClick={() => { setOpen(false); go(7); }}>Connect account</button>
+  </div>;
+  return <section className="sr-onboard">
+    <h2><Globe /> LeetCode extension</h2>
+    <p>{status === "error" ? "Connection status unavailable. You can still use manual revision." : "Connect your extension to import solved LeetCode questions automatically."}</p>
+    {links}
+    {status === "missing" && <dialog ref={dialog} onCancel={() => setOpen(false)} className="sr-onboard-dialog">
+      <h2>Welcome to Smart Revision</h2>
+      <p>Download our beta extension and follow the simple setup guide. It is not yet published in the Chrome Web Store.</p>
+      {links}
+      <button onClick={() => setOpen(false)}>Skip for now</button>
+    </dialog>}
+  </section>;
+}
 export function Overview({ ctx }) {
   const { stats: m, all, data, go } = ctx;
   const p = data.prefs,
@@ -90,6 +127,7 @@ export function Overview({ ctx }) {
   );
   return (
     <>
+      <ExtensionOnboarding go={go} />
       <div className="sr-overview-top">
         <section className="sr-hero sr-focus">
           <div className="sr-focus-copy">
@@ -99,7 +137,9 @@ export function Overview({ ctx }) {
             </small>
             <h2>Today's revision</h2>
             <p>
-              {m.queue.length
+              {!all.rows.length
+                ? "Add or import questions to start your revision workspace."
+                : m.queue.length
                 ? m.queue.length + " questions scheduled for today"
                 : all.done >= p.daily
                   ? "Daily target reached. Keep it going!"

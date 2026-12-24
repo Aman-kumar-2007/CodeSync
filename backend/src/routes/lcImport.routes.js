@@ -25,6 +25,15 @@ function run(fn) {
     }
   };
 }
+router.get("/status", auth, run(async (req, res) => {
+  const device = check(await db.from("cs_lc_devices")
+    .select("handle,account_id,expires_at").eq("user_id", req.userId)
+    .eq("pending", false).gt("expires_at", until(0)).maybeSingle());
+  const account = device && check(await db.from("platform_accounts")
+    .select("id").eq("id", device.account_id).eq("user_id", req.userId)
+    .eq("platform", "LEETCODE").eq("verification_status", "VERIFIED").eq("username", device.handle).maybeSingle());
+  res.json({ connected: Boolean(device && account) });
+}));
 router.post(
   "/code",
   auth,
