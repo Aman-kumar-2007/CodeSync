@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {ArrowRight, ArrowUpRight, BookOpen, Brain, CalendarDays, Check, CheckCircle2, ChevronRight, Circle, Clock3, Code2, Compass, GitBranch, GraduationCap, Layers, ListChecks, Map, Plus, RefreshCw, Route, Settings2, Sparkles, Target, Trophy, X, Trash2, Server, Monitor, Bell, AlertCircle} from "lucide-react";
+import {ArrowRight, ArrowUpRight, BookOpen, Brain, CalendarDays, Check, CheckCircle2, ChevronRight, Circle, Clock3, Code2, Compass, GitBranch, GraduationCap, Layers, ListChecks, Map, Plus, RefreshCw, Route, Settings2, Sparkles, Target, Trophy, X, Trash2, Server, Monitor, Bell, AlertCircle, LoaderCircle} from "lucide-react";
 import {roadmapRequest} from "./api";
 import {labels,milestones,statuses,summarize,nextTopic,humanDate,workload} from "./model";
 import {toast,confirmAction} from "../feedback/store";
@@ -25,26 +25,33 @@ function PlanDialog({mode,tracks,initial,close,save,busy,today}){
   e.preventDefault();setError("");
   try{
    const payload=initial?{...form,id:initial.id,version:initial.version}:{...form,track,level,...(track==="custom"?{topics:topics.split("\n").map(t=>t.trim()).filter(Boolean)}:{})};
-   if(!await save(initial?"settings":"create",payload)){setError("Could not save. Check the error shown or retry later.");return;}
+   if(!await save(initial?"settings":"create",payload)){setError("Another request is in progress. Please retry.");return;}
    close();
   }catch(e){setError(e.message)}
  }
  return <dialog ref={ref} className="lr-dialog" aria-labelledby="lr-dialog-title" onCancel={e=>{e.preventDefault();if(!busy)close()}}>
-   <form onSubmit={submit}>
-    <div className="lr-dialog-head"><div><h2 id="lr-dialog-title">{initial?"Roadmap settings":"Build your learning roadmap"}</h2><p>{initial?"Adjust targets without losing progress.":"Choose a track, your experience and a manageable pace."}</p></div><button type="button" className="lr-icon" aria-label="Close" onClick={close} disabled={busy}><X/></button></div>
+   <form onSubmit={submit} aria-busy={busy}>
+    <div className="lr-dialog-head"><div className="lr-dialog-heading"><span className="lr-dialog-mark">{initial?<Settings2 size={20}/>:<Sparkles size={20}/>}</span><div><h2 id="lr-dialog-title">{initial?"Roadmap settings":"Build your learning roadmap"}</h2><p>{initial?"Adjust targets without losing progress.":"Choose a track, your experience and a manageable pace."}</p></div></div><button type="button" className="lr-icon" aria-label="Close" onClick={close} disabled={busy}><X/></button></div>
+    <div className="lr-dialog-body"><fieldset className="lr-dialog-fields" disabled={busy}>
     {!initial&&<><fieldset><legend>Learning track</legend><div className="lr-track-picker">{[...tracks,{id:"custom",title:"Custom roadmap"}].map(t=>{const Icon=icons[t.id];return <button key={t.id} type="button" aria-pressed={track===t.id} onClick={()=>selectTrack(t.id)}><Icon size={18}/>{labels[t.id]}</button>})}</div></fieldset>
-    <label>Current level<select value={level} onChange={e=>setLevel(e.target.value)}><option value="beginner">Beginner — learn foundations</option><option value="intermediate">Intermediate — build confidence</option><option value="advanced">Advanced — faster pace and challenges</option></select></label>
-    {track==="custom"&&<label>Topics (one per line)<textarea value={topics} onChange={e=>setTopics(e.target.value)} rows={5} maxLength={4800} required placeholder={"Java basics\nObject-oriented programming\nSpring Boot REST API"}/><small>{topics.split("\n").filter(t=>t.trim()).length}/40 topics</small></label>}</>}
+    </>}
+    <div className="lr-form-grid lr-name-grid">
+    {!initial&&<label>Current level<select value={level} onChange={e=>setLevel(e.target.value)}><option value="beginner">Beginner — learn foundations</option><option value="intermediate">Intermediate — build confidence</option><option value="advanced">Advanced — faster pace and challenges</option></select></label>}
     <label>Roadmap name<input required maxLength={80} value={form.title} onChange={e=>change("title",e.target.value)}/></label>
+    </div>
+    {!initial&&track==="custom"&&<label>Topics (one per line)<textarea value={topics} onChange={e=>setTopics(e.target.value)} rows={5} maxLength={4800} required placeholder={"Java basics\nObject-oriented programming\nSpring Boot REST API"}/><small>{topics.split("\n").filter(t=>t.trim()).length}/40 topics</small></label>}
     <div className="lr-form-grid">
      <label>Topics per day<select value={form.daily_goal} onChange={e=>change("daily_goal",Number(e.target.value))}>{[1,2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label>
      <label>Topics per week<input type="number" min={1} max={25} required value={form.weekly_goal} onChange={e=>change("weekly_goal",Number(e.target.value))}/></label>
     </div>
     <label>Target date (optional)<input type="date" min={today} value={form.target_date||""} onChange={e=>change("target_date",e.target.value||null)}/></label>
     <label className="lr-switch"><Bell size={18}/><span>Daily in-app reminder <small>After 7 PM IST, if your daily goal is incomplete.</small></span><input type="checkbox" checked={form.reminders} onChange={e=>change("reminders",e.target.checked)}/></label>
-    {!initial&&<small className="lr-muted">Gemini generates your plan from the selected track, learning goal, level and available coding activity summaries. Topic lessons generate when opened.</small>}
-    {error&&<p role="alert" className="lr-error">{error}</p>}
-    <button type="submit" className="lr-primary lr-wide" disabled={busy}>{busy?(initial?"Saving…":"Generating with AI…"):initial?"Save changes":"Generate roadmap"}<ArrowRight size={17}/></button>
+    </fieldset></div>
+    <div className="lr-dialog-footer">
+     {error&&<div role="alert" className="lr-dialog-error"><AlertCircle size={18}/><span>{error}</span></div>}
+     {busy?<p className="lr-dialog-hint" role="status">{initial?"Saving your settings…":"Gemini is preparing your learning path. This may take up to a minute."}</p>:!initial&&<p className="lr-dialog-hint"><Sparkles size={15}/> AI personalizes your path. Topic lessons generate when opened.</p>}
+     <div className="lr-dialog-actions"><button type="button" className="lr-secondary" onClick={close} disabled={busy}>Cancel</button><button type="submit" className="lr-primary" disabled={busy}>{busy?<LoaderCircle className="lr-dialog-spin" size={18}/>:initial?<Check size={17}/>:<Sparkles size={17}/>} {busy?(initial?"Saving…":"Generating…"):initial?"Save changes":"Generate roadmap"}{!busy&&!initial&&<ArrowRight size={17}/>}</button></div>
+    </div>
    </form>
  </dialog>;
 }
@@ -104,7 +111,7 @@ export default function Roadmap({go}){
   catch(e){if(id===generation.current)setError(e.message)}
  }
  useEffect(()=>{if(flags.smart_revision)load();return()=>{generation.current++}},[flags.smart_revision]);
- async function mutate(op,payload){
+ async function mutate(op,payload,fromDialog=false){
   if(guard.current)return false;
   guard.current=true;setBusy(true);setError("");generation.current++;
   try{
@@ -118,7 +125,7 @@ export default function Roadmap({go}){
     window.dispatchEvent(new Event("codesync:inbox-changed"));
    }else toast.success(op==="delete"?"Roadmap removed.":op==="create"?"Your learning roadmap is ready.":"Roadmap settings saved.");
    return true;
-  }catch(e){setError(e.message);toast.error(e.message);return false}
+  }catch(e){if(fromDialog)throw e;setError(e.message);toast.error(e.message);return false}
   finally{guard.current=false;setBusy(false)}
  }
  const plan=data?.plans.find(p=>p.id===selected)||data?.plans[0];
@@ -166,6 +173,6 @@ export default function Roadmap({go}){
    <section className="lr-card lr-milestones"><div className="lr-section-title"><h2><Trophy size={19}/> Learning milestones</h2><p>Earned through guided roadmap activity; separate from verified coding badges.</p></div>{flags.achievements?<div className="lr-milestone-grid">{Object.entries(milestones).map(([id,m])=>{const earned=data.milestones.find(x=>x.badge===id);return <div key={id} className={"lr-milestone "+(earned?"earned":"")}><span className="lr-milestone-icon">{earned?<Trophy/>:<Target/>}</span><div><b>{m.title}</b><p>{m.description}</p><small>{earned?"Earned":"Not yet earned"}</small></div></div>})}</div>:<p>Learning achievements are paused.</p>}</section>
    <footer className="lr-footer"><p>Goals use IST dates and Monday-start weeks. Reopening a topic does not count it twice. AI generates the curriculum and topic lessons; next-step recommendations use available revision history. Roadmap progress does not change verified rankings.</p><button className="lr-danger" disabled={busy} onClick={remove}><Trash2 size={16}/> Delete roadmap</button></footer>
   </>}
-  {modal&&<PlanDialog mode={modal} tracks={data.tracks} initial={modal.edit?plan:null} close={()=>setModal(null)} save={mutate} busy={busy} today={data.today}/>}
+  {modal&&<PlanDialog mode={modal} tracks={data.tracks} initial={modal.edit?plan:null} close={()=>setModal(null)} save={(op,payload)=>mutate(op,payload,true)} busy={busy} today={data.today}/>}
  </main>;
 }
