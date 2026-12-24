@@ -2749,3 +2749,65 @@ header .header-controls button[hidden] {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+
+/* V8.6.2 — Admin UI Polish */
+
+/* All Students table */
+.panel.roster {
+    padding: 21px;
+    min-width: 0;
+}
+
+.roster > .row {
+    padding: 0 0 14px;
+}
+
+.roster .tablebox {
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    overflow-x: auto;
+}
+
+.roster .v7-roster-tools {
+    padding: 0 0 14px;
+}
+
+.roster > p {
+    margin-top: 12px;
+    line-height: 1.6;
+}
+
+/* Remove thick input focus borders */
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none;
+    box-shadow: none;
+    border-color: var(--ac);
+}
+
+/* Remove double borders inside search fields */
+.field input,
+.range select {
+    border: none;
+    outline: none;
+    box-shadow: none;
+}
+
+.field:focus-within,
+.range:focus-within {
+    border-color: var(--ac);
+}
+
+/* Subtle keyboard focus */
+button:focus-visible {
+    outline: 1px solid var(--ac);
+    outline-offset: 2px;
+}
+
+/* Mobile responsiveness */
+@media (max-width: 640px) {
+    .panel.roster {
+        padding: 14px;
+    }
+}
