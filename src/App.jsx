@@ -1,3 +1,6 @@
+import { useSiteControls } from "./lib/SiteControls"
+import { canMountPage } from "./lib/pageMaintenance"
+import PageMaintenance from "./components/PageMaintenance"
 import { connectedPlatforms, PLATFORM_NAMES } from "./utils/platforms"
 import { invalidateUserCaches } from "./utils/pageCache"
 import { toast, clearFeedback } from "./feedback/store"
@@ -50,6 +53,8 @@ applyAccent(
 
 
 function App() {
+    const flags=useSiteControls()
+    const available=page=>canMountPage(flags,page)
     const [currentPage, setCurrentPage] = useState(() =>
         new URLSearchParams(window.location.search).get("reset-password") === "true"
             ? "reset-password"
@@ -998,7 +1003,7 @@ function App() {
             <Route
                 path="/student/:username"
                 element={
-                    <PublicStudentProfile />
+                    <PageMaintenance page="Public profile" onBack={()=>location.assign("/")}><PublicStudentProfile /></PageMaintenance>
                 }
             />
 
@@ -1028,7 +1033,7 @@ function App() {
                         {/* DASHBOARD                 */}
                         {/* ========================= */}
 
-                        {activePage === "Dashboard" && (
+                        {activePage === "Dashboard" && available("Dashboard") && (
                             <>
                                 {profileLoading ? (
                                     <DashboardLoading />
@@ -1079,7 +1084,7 @@ function App() {
                         {/* LEADERBOARD               */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Leaderboard") && (
+                        {visitedPages.has("Leaderboard") && available("Leaderboard") && (
                             <div
                                 className={activePage === "Leaderboard" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Leaderboard"}
@@ -1092,7 +1097,7 @@ function App() {
                         {/* STUDENT PROFILE           */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Student Profile") && (
+                        {visitedPages.has("Student Profile") && available("Student Profile") && (
                             <div
                                 className={activePage === "Student Profile" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Student Profile"}
@@ -1105,7 +1110,7 @@ function App() {
                         {/* CONTESTS                  */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Contests") && (
+                        {visitedPages.has("Contests") && available("Contests") && (
                             <div
                                 className={activePage === "Contests" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Contests"}
@@ -1118,7 +1123,7 @@ function App() {
                         {/* ANALYTICS                 */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Analytics") && (
+                        {visitedPages.has("Analytics") && available("Analytics") && (
                             <div
                                 className={activePage === "Analytics" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Analytics"}
@@ -1131,15 +1136,15 @@ function App() {
                         {/* SETTINGS                  */}
                         {/* ========================= */}
 
-                        {activePage==="Smart Sheets" && <Suspense fallback={<div className="p-6 text-primary">Loading Smart Sheets…</div>}><SmartSheets key={activeUserRef.current} go={setActivePage}/></Suspense>}
-                        {activePage==="Smart Learning Roadmap" && <Suspense fallback={<div className="p-6 text-primary">Loading Smart Learning Roadmap…</div>}><Roadmap key={activeUserRef.current} go={setActivePage}/></Suspense>}
-                        {section>=0 && (
+                        {activePage==="Smart Sheets" && available("Smart Sheets") && <Suspense fallback={<div className="p-6 text-primary">Loading Smart Sheets…</div>}><SmartSheets key={activeUserRef.current} go={setActivePage}/></Suspense>}
+                        {activePage==="Smart Learning Roadmap" && available("Smart Learning Roadmap") && <Suspense fallback={<div className="p-6 text-primary">Loading Smart Learning Roadmap…</div>}><Roadmap key={activeUserRef.current} go={setActivePage}/></Suspense>}
+                        {section>=0 && available(activePage) && (
                             <Suspense fallback={<div className="p-6 text-primary">Loading Smart Revision…</div>}>
                               <Revision key={activeUserRef.current} userId={activeUserRef.current} section={section} go={i=>setActivePage(pageFor(i))}/>
                             </Suspense>
                         )}
 
-                        {visitedPages.has("Settings") && (
+                        {visitedPages.has("Settings") && available("Settings") && (
                             <div
                                 className={activePage === "Settings" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Settings"}
@@ -1159,7 +1164,7 @@ function App() {
                         {/* NOTIFICATIONS             */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Notifications") && (
+                        {visitedPages.has("Notifications") && available("Notifications") && (
                             <div
                                 className={activePage === "Notifications" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Notifications"}

@@ -32,7 +32,7 @@ const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
 const performanceMetrics = ["all", "questions", "github_contributions", "current_streak", "max_streak", "lc_rating", "cf_rating", "score", "active_days", "period_submissions", "period_github_contributions", "lc_solved", "cf_solved", "gfg_solved", "dev_days", "cp_days", "dsa_days"];
 const performanceOps = ["students", "export", "compare", "leaderboard", "talent"];
 const v7Ops = ["studentDeletionReview", "studentDetails", "studentRestrict", "studentSync", "integrity", "quarantineActivity", "backupHistory", "snapshot", "writeRecovery", "accountSettings", "saveAdminName", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
-const freshOps = ["savePublicSheet", "addSheetProblem", "saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
+const freshOps = ["savePageMaintenance", "savePublicSheet", "addSheetProblem", "saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const configOps = ["siteSettings", "saveSite", "stafflookup", "revokeSessions"];
 const configFlags = ["maintenance", "registration", "smart_revision", "achievements", "leaderboard", "public_profiles", "notifications", "rewind", "leetcode", "codeforces", "github", "gfg", "auto_sync", "feedback", "awards"];
 const writes = [...freshOps, "saveAdminName", "access", "saveSite", "revokeSessions",
@@ -70,7 +70,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = ["topPerformers", "sheetsAdmin", "savePublicSheet", "addSheetProblem", "mentorSettings", "saveMentorSettings", "roadmapSignals", ...v7Ops, ...configOps,
+const ops = ["pageMaintenance", "savePageMaintenance", "topPerformers", "sheetsAdmin", "savePublicSheet", "addSheetProblem", "mentorSettings", "saveMentorSettings", "roadmapSignals", ...v7Ops, ...configOps,
 ...v5,
 ...v4,
   "check",
@@ -99,6 +99,7 @@ function validate(op, b) {
   const reason = (v) => valid(v, 200) && v.trim().length >= 5;
   if (["integrity", "backupHistory", "accountSettings", "snapshot", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"].includes(op)) return only();
   if (["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(op)) return require("../sheets/validation").admin(op,b);
+  if (["pageMaintenance","savePageMaintenance"].includes(op)) return require("../services/pageMaintenance").validate(op,b);
   if (op === "topPerformers") {
     const validDate=typeof b.anchor==="string" && /^\d{4}-\d{2}-\d{2}$/.test(b.anchor) && Number.isFinite(Date.parse(b.anchor)) && new Date(b.anchor).toISOString().slice(0,10)===b.anchor;
     return only("period","anchor") && ["week","month","year"].includes(b.period) && validDate && b.anchor>="2000-01-01";
@@ -319,7 +320,7 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
+        ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
@@ -340,6 +341,8 @@ module.exports = (db, origin) => {
               : req.body,
         },
       );
+      if(["pageMaintenance","savePageMaintenance"].includes(req.params.op)&&error&&["22023","22P02","22007","22008","23514"].includes(error.code)) return res.status(400).json({error:"Invalid page maintenance settings."});
+      if(["pageMaintenance","savePageMaintenance"].includes(req.params.op)&&error&&["PGRST202","42883"].includes(error.code)) return res.status(503).json({error:"Apply the Page Maintenance SQL migration first."});
       if(req.params.op==="topPerformers" && error && ["22023","22P02","22007","22008"].includes(error.code)) return res.status(400).json({error:"Select a valid current or historical period."});
       if(req.params.op==="topPerformers" && error && ["PGRST202","42883"].includes(error.code)) return res.status(503).json({error:"Apply the Top Performers SQL migration first."});
       if (error?.code === "40001") return res.status(409).json({ error: "Settings changed. Refresh before saving." });
@@ -377,7 +380,7 @@ module.exports = (db, origin) => {
         const result = await require("../services/syncGuard").guardedSync(req.body.uid, () => { }, "manual");
         return res.json({ data: { accepted: result?.admission?.accepted === true, reason: result?.admission?.reason || null, failed: result?.result?.failed?.length ?? 0, synced: result?.result?.synced?.length ?? 0 } });
       }
-      if (req.params.op === "saveSite") require("../services/siteControls").invalidate();
+      if (["saveSite","savePageMaintenance"].includes(req.params.op)) require("../services/siteControls").invalidate();
       if (req.params.op === "badges") {
         const years = new Set([
           ...annual.map((x) => x.id + "-" + year()),

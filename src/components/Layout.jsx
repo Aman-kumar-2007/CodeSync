@@ -1,4 +1,6 @@
 import {useSiteControls} from "../lib/SiteControls"
+import {canMountPage} from "../lib/pageMaintenance"
+import PageMaintenance from "./PageMaintenance"
 import AdminBanners from "./AdminBanners"
 import { useLayoutEffect, useState } from "react"
 import { MotionFeedback, usePageMotion } from "../motion/Motion"
@@ -12,6 +14,8 @@ function Layout({ children, activePage, setActivePage, onLogout, profile, userId
 
     const flags=useSiteControls()
     const paused=(activePage?.startsWith("Smart Revision")&&!flags.smart_revision)||(activePage==="Leaderboard"&&!flags.leaderboard)||(activePage==="Notifications"&&!flags.notifications)
+    const pageBlocked=!canMountPage(flags,activePage)
+    const fallbackPage=["Dashboard","Analytics","Student Profile","Contests","Settings","Smart Sheets","Smart Learning Roadmap","SyncMate","Notifications","Leaderboard"].find(p=>p!==activePage&&canMountPage(flags,p)&&(!(p==="Leaderboard")||flags.leaderboard)&&(!(p==="Notifications")||flags.notifications)&&(!["Smart Sheets","Smart Learning Roadmap"].includes(p)||flags.smart_revision))
     const pageRef = usePageMotion(activePage)
     useLayoutEffect(() => { window.scrollTo({top:0,left:0,behavior:"instant"}) }, [activePage])
     return (
@@ -39,9 +43,9 @@ function Layout({ children, activePage, setActivePage, onLogout, profile, userId
                     sidebarCollapsed={sidebarCollapsed}
                     onMenuClick={() => setMobileSidebarOpen(true)}
                 />
-                {userId && <AdminBanners key={"banners:" + userId} userId={userId} visible={activePage === "Dashboard"} />}
-                <div ref={pageRef}>{paused?<section className="m-5 rounded-xl border border-border bg-card p-6 space-y-3"><h2 className="font-bold">Temporarily unavailable</h2><p className="text-muted-foreground">The CodeSync team has paused this feature. Your saved data is retained.</p><button className="rounded-lg border px-4 py-2 text-primary" onClick={()=>setActivePage("Dashboard")}>Back to dashboard</button></section>:children}</div>
-                {userId&&<SyncMateHost key={userId} activePage={activePage} go={setActivePage}/>}
+                {userId && <AdminBanners key={"banners:" + userId} userId={userId} visible={activePage === "Dashboard"&&!pageBlocked} />}
+                <div ref={pageRef}>{pageBlocked?<PageMaintenance page={activePage} onBack={fallbackPage?()=>setActivePage(fallbackPage):undefined}/>:paused?<section className="m-5 rounded-xl border border-border bg-card p-6 space-y-3"><h2 className="font-bold">Temporarily unavailable</h2><p className="text-muted-foreground">The CodeSync team has paused this feature. Your saved data is retained.</p><button className="rounded-lg border px-4 py-2 text-primary" onClick={()=>setActivePage("Dashboard")}>Back to dashboard</button></section>:null}{!paused&&children}</div>
+                {userId&&canMountPage(flags,"SyncMate")&&<SyncMateHost key={userId} activePage={activePage} go={setActivePage}/>}
                 <MotionFeedback userId={userId} />
             </main>
         </div>
