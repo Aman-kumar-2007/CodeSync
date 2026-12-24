@@ -12,6 +12,7 @@ import Layout from "./components/Layout"
 import {lazy,Suspense} from "react"
 import {initialPage,indexFor,pathFor,pageFor} from "./revision/nav"
 const Revision=lazy(()=>import("./revision/Revision"))
+const Mentor=lazy(()=>import("./mentor/Mentor"))
 const Roadmap=lazy(()=>import("./roadmap/Roadmap"))
 
 import DashboardHeader from "./components/DashboardHeader"
@@ -62,8 +63,8 @@ function App() {
     const section=indexFor(activePage)
     const setActivePage = (page) => {
         const i=indexFor(page)
-        if(i>=0 || page==="Smart Learning Roadmap" || initialPage(window.location.pathname)==="Smart Learning Roadmap" || indexFor(initialPage(window.location.pathname))>=0){
-            const url=page==="Smart Learning Roadmap"?"/roadmap":i>=0?pathFor(i):"/"
+        if(i>=0 || ["Smart Learning Roadmap","AI Mentor"].includes(page) || ["Smart Learning Roadmap","AI Mentor"].includes(initialPage(window.location.pathname)) || indexFor(initialPage(window.location.pathname))>=0){
+            const url=page==="AI Mentor"?"/mentor":page==="Smart Learning Roadmap"?"/roadmap":i>=0?pathFor(i):"/"
             if(url!==window.location.pathname)window.history.pushState({page},"",url)
         }
         changePage(page)
@@ -1130,6 +1131,7 @@ function App() {
                         {/* SETTINGS                  */}
                         {/* ========================= */}
 
+                        {activePage==="AI Mentor" && <Suspense fallback={<div className="p-6 text-primary">Loading AI Mentor…</div>}><Mentor key={activeUserRef.current}/></Suspense>}
                         {activePage==="Smart Learning Roadmap" && <Suspense fallback={<div className="p-6 text-primary">Loading Smart Learning Roadmap…</div>}><Roadmap key={activeUserRef.current} go={setActivePage}/></Suspense>}
                         {section>=0 && (
                             <Suspense fallback={<div className="p-6 text-primary">Loading Smart Revision…</div>}>
