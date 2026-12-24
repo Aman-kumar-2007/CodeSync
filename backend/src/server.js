@@ -123,6 +123,7 @@ if (process.env.ADMIN_ORIGIN) {
 app.use(cors(corsOptions))
 app.use("/api", gate)
 
+app.use("/api/roadmap", express.json({limit:"32kb"}), require("./roadmap/routes").liveRouter())
 app.use("/api/revision/google",require("./revision/google").router)
 app.use("/api/revision", express.json({limit:"2mb"}), require("./revision/routes"))
 app.use(express.json())

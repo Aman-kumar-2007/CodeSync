@@ -70,7 +70,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = [...v7Ops, ...configOps,
+const ops = ["roadmapSignals", ...v7Ops, ...configOps,
 ...v5,
 ...v4,
   "check",
@@ -98,6 +98,7 @@ function validate(op, b) {
     !v.includes("\0");
   const reason = (v) => valid(v, 200) && v.trim().length >= 5;
   if (["integrity", "backupHistory", "accountSettings", "snapshot", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"].includes(op)) return only();
+  if (op === "roadmapSignals") return only("ids") && Array.isArray(b.ids) && b.ids.length >= 1 && b.ids.length <= 25 && b.ids.every(isId) && new Set(b.ids).size === b.ids.length;
   if (op === "studentDetails") return only("uid") && isId(b.uid);
   if (op === "studentRestrict") return only("ids", "suspended", "reason") && Array.isArray(b.ids) && b.ids.length >= 1 && b.ids.length <= 25 && new Set(b.ids).size === b.ids.length && b.ids.every(isId) && typeof b.suspended === "boolean" && reason(b.reason);
   if (op === "studentDeletionReview") return only("uid", "confirm", "reason") && isId(b.uid) && b.confirm === b.uid && reason(b.reason);
@@ -311,7 +312,7 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        performance ? "cs_console_performance" : "cs_console_v7",
+        req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
