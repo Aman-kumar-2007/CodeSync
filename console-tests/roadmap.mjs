@@ -34,12 +34,37 @@ insert into cs_console.revoked_sessions values(${q(34)});
 const migration=readFileSync(new URL("../backend/supabase/migrations/20261224000200_smart_learning_roadmap.sql",import.meta.url),"utf8");
 await db.exec(migration);
 await db.exec(migration); // non-destructive re-run
+const aiMigration=readFileSync(new URL("../backend/supabase/migrations/20261224000300_roadmap_ai.sql",import.meta.url),"utf8");
+await db.exec(aiMigration);await db.exec(aiMigration);
+const aiRpc=async(uid,op,args={})=>(await sql("select public.cs_roadmap_ai($1,$2,$3::jsonb) result",[id(uid),op,JSON.stringify(args)])).rows[0].result;
 const rpc=async(uid,op="list",payload={})=>(await sql("select public.cs_roadmap_apply($1,$2,$3::jsonb) result",[id(uid),op,JSON.stringify(payload)])).rows[0].result;
 const admin=async(actor,sid,ids=[id(1),id(2)])=>(await sql("select public.cs_console_roadmap($1,$2,'roadmapSignals',$3::jsonb) result",[id(actor),id(sid),JSON.stringify({ids})])).rows[0].result;
 const reject=(fn,code)=>assert.rejects(fn,e=>e.code===code);
 const payload={title:"DSA",track:"dsa",level:"beginner",target_date:null,daily_goal:1,weekly_goal:2,reminders:true,steps:catalog.generate("dsa","beginner")};
 let state=await rpc(1,"create",payload), p=state.plans[0];
 assert.equal(p.steps.length,14);assert.equal(p.uid,undefined);assert.equal((await rpc(2)).plans.length,0);
+const detailArgs={id:p.id,step:p.steps[0].id};
+assert.equal((await aiRpc(1,"get",detailArgs)).content,null);
+await assert.rejects(()=>aiRpc(2,"get",detailArgs),e=>e.code==="42501");
+await assert.rejects(()=>aiRpc(1,"get",{...detailArgs,step:"nonexistent"}),e=>e.code==="42501");
+const reservation=await aiRpc(1,"reserve",{kind:"lesson"});assert.ok(reservation.lease);
+assert.equal((await aiRpc(1,"reserve",{kind:"lesson"})).denied,"busy");
+await assert.rejects(()=>aiRpc(1,"save",{...detailArgs,lease:id(999),content:{test:true}}),e=>e.code==="42501");
+const content={source:"ai",exercises:[{title:"example"}]};
+assert.deepEqual((await aiRpc(1,"save",{...detailArgs,lease:reservation.lease,content})).content,content);
+assert.deepEqual((await aiRpc(1,"save",{...detailArgs,lease:reservation.lease,content:{test:false}})).content,content);
+await aiRpc(1,"release",{lease:reservation.lease});
+assert.deepEqual((await aiRpc(1,"get",detailArgs)).content,content);
+await assert.rejects(()=>aiRpc(3,"reserve",{kind:"outline"}),e=>e.code==="42501");
+for(let i=0;i<2;i++){const r=await aiRpc(2,"reserve",{kind:"outline"});assert.ok(r.lease);await aiRpc(2,"release",{lease:r.lease})}
+assert.equal((await aiRpc(2,"reserve",{kind:"outline"})).denied,"quota");
+await db.exec("update cs_roadmap.ai_budget set calls=100 where day=cs_roadmap.today()");
+assert.equal((await aiRpc(1,"reserve",{kind:"lesson"})).denied,"quota");
+await db.exec("set role authenticated");
+await assert.rejects(()=>aiRpc(1,"get",detailArgs),e=>e.code==="42501");
+await assert.rejects(()=>sql("select * from cs_roadmap.ai_material"),e=>e.code==="42501");
+await db.exec("reset role");
+
 await reject(()=>rpc(2,"progress",{id:p.id,version:0,step:p.steps[0].id,status:"done"}),"42501");
 await reject(()=>rpc(2,"delete",{id:p.id,version:0}),"42501");
 await reject(()=>rpc(6),"42501");await reject(()=>rpc(3),"42501");
@@ -68,8 +93,8 @@ await reject(()=>rpc(1,"create",{...payload,steps:[{...payload.steps[0],status:"
 await db.exec("update cs_console.site_controls set smart_revision=false where singleton");await reject(()=>rpc(1),"42501");
 assert.equal((await sql("select public.cs_roadmap_reminders() n")).rows[0].n,0);
 await db.exec("update cs_console.site_controls set smart_revision=true where singleton");
-state=await rpc(1,"delete",{id:p.id,version:p.version});assert.equal(state.plans.length,0);assert.equal(state.milestones.length,2);
+state=await rpc(1,"delete",{id:p.id,version:p.version});assert.equal((await sql("select count(*)::int n from cs_roadmap.ai_material")).rows[0].n,0);assert.equal(state.plans.length,0);assert.equal(state.milestones.length,2);
 await db.exec(`delete from public.users where id=${q(1)}`);
 assert.equal((await sql("select count(*)::int n from cs_roadmap.learning_log where uid=$1",[id(1)])).rows[0].n,0);
 await db.close();
-console.log("PASS roadmap SQL: reapply, ownership, first completion/dedupe, preference, achievements, admin MFA, role grants, cap, controls and cascade");
+console.log("PASS roadmap SQL + AI cache, owner checks, quotas and leases: reapply, ownership, first completion/dedupe, preference, achievements, admin MFA, role grants, cap, controls and cascade");
