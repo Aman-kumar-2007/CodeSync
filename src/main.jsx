@@ -9,8 +9,9 @@ import AuthPage from "./components/AuthPage.jsx"
 import {SiteControlsProvider} from "./lib/SiteControls"
 import { supabase } from "./lib/supabase"
 import { getAdminClient } from "../admin/src/adminClient"
+import { finishAdminOAuth, OAUTH_CALLBACK_PATH } from "../admin/src/adminOAuth"
 import { ADMIN_STORAGE_KEY } from "../admin/src/adminSession"
-import { accountRole, clearStaged, installHistoryGuard, LOGIN_INTENT, LOGIN_NOTICE, messages, roleNotice, sendToLogin } from "../admin/src/loginRouting"
+import { accountRole, clearStaged, moveStudent, installHistoryGuard, LOGIN_INTENT, LOGIN_NOTICE, messages, roleNotice, sendToLogin } from "../admin/src/loginRouting"
 
 const savedTheme=localStorage.getItem("codesync-theme")||"light"
 document.documentElement.dataset.theme=savedTheme==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):savedTheme
@@ -31,6 +32,25 @@ const recovery=()=>new URLSearchParams(location.search).get("reset-password")===
 function boot(){
     if(bootPromise)return bootPromise
     bootPromise=(async()=>{
+        if(location.pathname.replace(/\/$/,"")===OAUTH_CALLBACK_PATH){
+            const admin=getAdminClient()
+            const intent=sessionStorage.getItem(LOGIN_INTENT)
+            const expected=intent==="admin-google"?"admin":"student"
+            try{
+                if(!["admin-google","student-google"].includes(intent)){
+                    // A revisited callback must not exchange a code or revoke a valid session.
+                    location.replace("/");return "moving"
+                }
+                if(!await finishAdminOAuth(admin.auth,location.href,path=>history.replaceState(null,"",path),OAUTH_CALLBACK_PATH))throw Error("Missing callback")
+                const role=await accountRole(admin)
+                const rejected=roleNotice(role,expected)
+                if(rejected){await clearStaged(admin);sendToLogin(rejected,expected==="admin");return "moving"}
+                if(role==="student")await moveStudent(admin,supabase)
+                else sessionStorage.removeItem(LOGIN_INTENT)
+                location.replace(role==="admin"?"/admin":"/")
+            }catch{await clearStaged(admin).catch(()=>{});sendToLogin("oauth",expected==="admin")}
+            return "moving"
+        }
         if(legal()||recovery())return "student"
         const adminMode=location.pathname==="/login"&&new URLSearchParams(location.search).get("mode")==="admin"
         // On browser Back/Forward, an existing valid staff session wins in this tab.

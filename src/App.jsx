@@ -265,8 +265,14 @@ function App() {
         const attempt=++authAttemptRef.current
         authResolutionRef.current={uid}
         if(activeUserRef.current!==uid){
+            activeUserRef.current=null
             setCurrentPage("checking")
             setProfile(null)
+            setAnalytics(null)
+            setActivityData([])
+            setProfileLoading(true)
+            setAnalyticsLoading(true)
+            setActivityLoading(true)
         }
         try {
             const role=await accountRole(supabase)
@@ -302,10 +308,12 @@ function App() {
             return
         }
 
+        const uid=activeUserRef.current
+        let canceled=false
+        const valid=()=>!canceled && uid && activeUserRef.current===uid
         const fetchProfile = async () => {
-            const cacheKey = getProfileCacheKey(
-                (await supabase.auth.getSession()).data.session?.user?.id
-            )
+            if(!valid())return
+            const cacheKey = getProfileCacheKey(uid)
 
             // Show cached dashboard data immediately on return/reload.
             if (profileRefresh === 0 && cacheKey && !cacheKey.endsWith("undefined")) {
@@ -337,7 +345,7 @@ function App() {
                     },
                 } = await supabase.auth.getSession()
 
-                if (!session?.access_token) {
+                if (!valid() || session?.user?.id!==uid || !session?.access_token) {
                     return
                 }
 
@@ -408,7 +416,7 @@ function App() {
                 /* UPDATE PROFILE                                   */
                 /* ------------------------------------------------ */
 
-                if (activeUserRef.current !== session.user.id) return
+                if (!valid()) return
                 window.dispatchEvent(new Event("codesync:recheck-badges"))
                 setProfile((previous) => ({
                     ...normalizedProfile,
@@ -457,11 +465,12 @@ function App() {
                     error
                 )
             } finally {
-                setProfileLoading(false)
+                if(valid())setProfileLoading(false)
             }
         }
 
         fetchProfile()
+        return ()=>{canceled=true}
     }, [currentPage, profileRefresh])
 
     useEffect(() => {
@@ -734,6 +743,13 @@ function App() {
         let pending = null
         const { data: { subscription } } = supabase.auth.onAuthStateChange(
             (event, session) => {
+                if (session?.user?.id && activeUserRef.current && session.user.id !== activeUserRef.current) {
+                    authAttemptRef.current++
+                    activeUserRef.current=null
+                    document.documentElement.style.visibility="hidden"
+                    window.location.reload()
+                    return
+                }
                 if (event === "SIGNED_OUT") {
                     clearTimeout(pending)
                     clearUserState()

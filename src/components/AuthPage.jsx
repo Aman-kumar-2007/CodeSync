@@ -92,7 +92,7 @@ function AuthPage({ adminMode = false }) {
                 window.location.replace(ADMIN_PATH)
             } else {
                 await moveStudent(client,supabase)
-                window.history.replaceState(window.history.state,"","/")
+                window.location.replace("/")
             }
         } catch {
             if(client)await clearStaged(client).catch(()=>{})
@@ -143,7 +143,13 @@ function AuthPage({ adminMode = false }) {
         try {
             const client=getAdminClient()
             await clearStaged(client)
-            sessionStorage.setItem(LOGIN_INTENT,"google")
+            const previous=await supabase.auth.getSession()
+            if(previous.error)throw previous.error
+            if(previous.data.session){
+                const result=await supabase.auth.signOut({scope:"local"})
+                if(result.error)throw result.error
+            }
+            sessionStorage.setItem(LOGIN_INTENT,adminMode?"admin-google":"student-google")
             await startAdminGoogle(client.auth, window.location.origin)
         } catch {
             sessionStorage.removeItem(LOGIN_INTENT)
