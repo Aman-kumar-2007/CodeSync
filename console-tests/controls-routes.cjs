@@ -5,7 +5,7 @@ const path=require.resolve("../backend/src/config/supabase");
 require.cache[path]={id:path,filename:path,loaded:true,exports:{rpc:(name)=>({abortSignal:async()=>fail?{error:true}:{data:config}})}};
 const controls=require("../backend/src/services/siteControls");
 const app=express();
-app.use("/api/admin",require("../backend/src/admin/router")({auth:{getUser:async()=>({data:{user:{id}}})},rpc:async(name,p)=>{assert.equal(name,"cs_console_v7");called++;return p.op==="stafflookup"?{error:{code:"42501"}}:{data:p.op}}},origin));
+app.use("/api/admin",require("../backend/src/admin/router")({auth:{getUser:async()=>({data:{user:{id}}})},rpc:async(name,p)=>{assert.equal(name,p.op==="stafflookup"?"cs_console_staff_directory":"cs_console_v7");called++;return p.op==="stafflookup"?{error:{code:"42501"}}:{data:p.op}}},origin));
 app.use("/api",controls.gate,(_,res)=>res.sendStatus(200));
 const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).set("Origin",origin).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub:id,session_id:id,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)-age}]})).toString("base64url")+".sig").send(body);
 (async()=>{
@@ -13,11 +13,11 @@ const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).se
  await post("siteSettings",{},"aal1").expect(403);
  await post("siteSettings").expect(200);
  await post("stafflookup",{email:"student@example.com"}).expect(403);
- await post("revokeSessions",{uid:id,reason:"Security review"},"aal2",301).expect(403);
+ await post("revokeSessions",{uid:id,reason:"Security review"},"aal2",14400).expect(403);
  await post("revokeSessions",{uid:id,reason:"Security review"}).expect(200);
  const save={...config,registration:true,rewind:true,auto_sync:true,feedback:true,awards:true,message:"Test maintenance",sync_hours:6,manual_daily:48,cache_seconds:30,run_retention:30,hours:24,reason:"Test settings"};
  await post("saveSite",{...save,sync_hours:1}).expect(400);
- await post("saveSite",save,"aal2",301).expect(403);
+ await post("saveSite",save,"aal2",14400).expect(403);
  await post("saveSite",save).expect(200);
  await request(app).get("/api/leaderboard").expect(200);
  config={...config,leetcode:false,leaderboard:false,public_profiles:false};controls.invalidate();

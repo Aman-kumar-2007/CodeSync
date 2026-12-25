@@ -39,7 +39,7 @@ const allow=(...scopes)=>{grants=scopes.map(scope=>({scope,expires_at:null}))};
  await request(app).get("/api/auth/login").expect(503);
  await request(app).get("/api/health").expect(200);
  const args={ids:[uid],scopes:["global","sheets"],duration:"day",reason:"Test upcoming feature"};
- await post("grantPreviewAccess",args,"aal1").expect(403);await post("grantPreviewAccess",args,"aal2",301).expect(403);
+ await post("grantPreviewAccess",args,"aal1").expect(403);await post("grantPreviewAccess",args,"aal2",14400).expect(403);
  await post("grantPreviewAccess",{...args,scopes:["admin"]}).expect(400);await post("grantPreviewAccess",{...args,ids:[uid,uid]}).expect(400);await post("grantPreviewAccess",{...args,reason:"x"}).expect(400);
  await post("grantPreviewAccess",args).expect(200);assert.equal(calls[0].name,"cs_console_maintenance_preview");
  await post("previewAccess",{page:1}).expect(200);await post("previewUsers",{search:"test"}).expect(200);

@@ -12,7 +12,7 @@ const change=pages=>{config={...config,pageMaintenance:Object.fromEntries(pages.
  const args={page:"sheets",enabled:true,message:"Maintenance test",eta:null,revision:0,reason:"Testing page controls"};
  await post("pageMaintenance",{},"aal1").expect(403);await post("pageMaintenance").expect(200);
  assert.equal(calls[0].name,"cs_console_page_maintenance");
- await post("savePageMaintenance",args,"aal2",301).expect(403);
+ await post("savePageMaintenance",args,"aal2",14400).expect(403);
  await post("savePageMaintenance",args,"aal2",0,"https://evil.test").expect(403);
  for(const bad of [{...args,page:"admin"},{...args,enabled:"yes"},{...args,eta:"2026-02-30T00:00:00.000Z"},{...args,reason:"x"},{...args,actor:uid},{...args,message:"x".repeat(501)}])await post("savePageMaintenance",bad).expect(400);
  await post("savePageMaintenance",args).expect(200);assert.deepEqual(calls[1].p.args,args);

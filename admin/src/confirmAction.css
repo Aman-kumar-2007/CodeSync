@@ -1,0 +1,12 @@
+dialog.cs-confirm-dialog{width:min(470px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);border:none;padding:0;border-radius:18px;background:var(--card);color:var(--ink);box-shadow:0 18px 64px #10162b40;overflow:auto}
+.cs-confirm-panel{padding:22px;gap:14px;border:0;margin:0}
+.cs-confirm-top{display:flex;align-items:center;justify-content:space-between}
+.cs-confirm-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--card))}
+.cs-confirm-content{min-width:0;overflow-wrap:anywhere}
+.cs-confirm-content p{margin:0}
+.cs-confirm-summary{display:grid;gap:10px;padding:13px;border:1px solid var(--edge);border-radius:12px;background:color-mix(in srgb,var(--brand) 4%,var(--card))}
+.cs-confirm-summary div{display:grid;gap:3px}
+.cs-confirm-summary small{color:var(--muted)}
+.cs-confirm-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.cs-confirm-actions button{flex:0 1 auto;min-width:88px}
+@media(max-width:480px){.cs-confirm-panel{padding:17px}.cs-confirm-actions button{flex:1 1 0}}

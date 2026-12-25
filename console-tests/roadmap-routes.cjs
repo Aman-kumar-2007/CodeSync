@@ -28,7 +28,7 @@ const payload={title:"DSA",track:"dsa",level:"beginner",target_date:null,daily_g
  const staff=express(),staffCalls=[];
  const staffDb={auth:{getUser:async()=>({data:{user:{id:uid}}})},rpc:async(name,p)=>{staffCalls.push({name,p});return {data:{rows:[]}}}};
  staff.use("/api/admin",require("../backend/src/admin/router")(staffDb,"http://localhost:5174"));
- const adminPost=(body,aal="aal2")=>request(staff).post("/api/admin/roadmapSignals").set("Origin","http://localhost:5174").set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub:uid,session_id:uid,aal})).toString("base64url")+".sig").send(body);
+ const adminPost=(body,aal="aal2")=>request(staff).post("/api/admin/roadmapSignals").set("Origin","http://localhost:5174").set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub:uid,session_id:uid,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}]})).toString("base64url")+".sig").send(body);
  await adminPost({ids:[other]}).expect(200);
  assert.equal(staffCalls.at(-1).name,"cs_console_roadmap");
  assert.equal(staffCalls.at(-1).p.actor_id,uid);

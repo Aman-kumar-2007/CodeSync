@@ -33,6 +33,7 @@ const performanceMetrics = ["all", "questions", "github_contributions", "current
 const performanceOps = ["students", "export", "compare", "leaderboard", "talent"];
 const v7Ops = ["studentDeletionReview", "studentDetails", "studentRestrict", "studentSync", "integrity", "quarantineActivity", "backupHistory", "snapshot", "writeRecovery", "accountSettings", "saveAdminName", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const previewOps=["previewAccess","previewUsers","grantPreviewAccess","revokePreviewAccess"];
+const MFA_WINDOW_SECONDS = 4 * 60 * 60;
 const freshOps = ["grantPreviewAccess","revokePreviewAccess","savePageMaintenance", "savePublicSheet", "addSheetProblem", "saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const configOps = ["siteSettings", "saveSite", "stafflookup", "revokeSessions"];
 const configFlags = ["maintenance", "registration", "smart_revision", "achievements", "leaderboard", "public_profiles", "notifications", "rewind", "leetcode", "codeforces", "github", "gfg", "auto_sync", "feedback", "awards"];
@@ -75,6 +76,7 @@ const ops = [...previewOps,"pageMaintenance", "savePageMaintenance", "topPerform
 ...v5,
 ...v4,
   "check",
+  "sessionStatus",
   "me",
   "students",
   "overview",
@@ -98,6 +100,7 @@ function validate(op, b) {
     v.length <= max &&
     !v.includes("\0");
   const reason = (v) => valid(v, 200) && v.trim().length >= 5;
+  if (op === "sessionStatus") return only();
   if (["integrity", "backupHistory", "accountSettings", "snapshot", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"].includes(op)) return only();
   if (["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(op)) return require("../sheets/validation").admin(op,b);
   if (previewOps.includes(op)) return require("../services/maintenancePreview").validate(op,b);
@@ -300,20 +303,19 @@ module.exports = (db, origin) => {
       }
       if (claims?.sub !== data.user.id || !uuid.test(claims.session_id))
         return deny();
-      if (op !== "check" && claims.aal !== "aal2")
-        return res.status(403).json({ error: "MFA required" });
-      if (
-        ["access", "saveSite", "revokeSessions", "configure", ...freshOps].includes(op) &&
-        (!Array.isArray(claims.amr) || !claims.amr?.some(
-          (x) =>
-            x?.method === "totp" && Number.isFinite(x.timestamp) &&
-            Math.abs(Date.now() / 1000 - x.timestamp) < 300,
-        ))
-      )
-        return res.status(403).json({
-          error:
-            "Sign in again to confirm a sensitive admin change within five minutes of MFA.",
-        });
+      if (op !== "check") {
+        if (claims.aal !== "aal2")
+          return res.status(403).json({ code: "MFA_REQUIRED", error: "MFA required" });
+        const now = Math.floor(Date.now() / 1000);
+        // Timestamp originates from Supabase's verified TOTP authentication,
+        // not token issue/refresh time. Refresh cannot extend the window.
+        const valid = Array.isArray(claims.amr) && claims.amr.some(x =>
+          x?.method === "totp" && Number.isInteger(x.timestamp) &&
+          x.timestamp <= now && now - x.timestamp < MFA_WINDOW_SECONDS);
+        if (!valid)
+          return res.status(403).json({ code: "MFA_EXPIRED",
+            error: "Your 4-hour admin verification has ended. Verify your authenticator to continue." });
+      }
       req.staffId = data.user.id;
       req.sid = claims.session_id;
       next();
@@ -328,11 +330,11 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        previewOps.includes(req.params.op) ? "cs_console_maintenance_preview" : req.params.op === "studentDetails" ? "cs_console_student_profile_details" : ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
+        ["staff","stafflookup","access"].includes(req.params.op) ? "cs_console_staff_directory" : previewOps.includes(req.params.op) ? "cs_console_maintenance_preview" : req.params.op === "studentDetails" ? "cs_console_student_profile_details" : ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
-          op: req.params.op,
+          op: req.params.op === "sessionStatus" ? "check" : req.params.op,
           args:
             req.params.op === "grant"
               ? {
@@ -349,6 +351,10 @@ module.exports = (db, origin) => {
               : req.body,
         },
       );
+      if(req.params.op==="access" && error?.code==="CS001")
+        return res.status(409).json({error:"This is a student account. Use a separate, unused verified account for staff access."});
+      if(["staff","stafflookup","access"].includes(req.params.op) && ["PGRST202","42883"].includes(error?.code))
+        return res.status(503).json({error:"Apply the Staff Account Guard SQL migration first."});
       if(previewOps.includes(req.params.op)&&error&&["22023","22P02","23514"].includes(error.code))return res.status(400).json({error:"Invalid preview selection or grant. Refresh and try again."});
       if(previewOps.includes(req.params.op)&&error&&["PGRST202","42883"].includes(error.code))return res.status(503).json({error:"Apply the Maintenance Preview SQL migration first."});
       if(req.params.op==="studentDetails" && error && ["PGRST202","42883"].includes(error.code)) return res.status(503).json({error:"Apply the Profile and Rewind Polish SQL migration first."});

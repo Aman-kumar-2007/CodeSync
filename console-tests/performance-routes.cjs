@@ -11,7 +11,7 @@ const db={auth:{getUser:async()=>({data:{user:{id:uid}}})},rpc:async(name,p)=>{
  return {data:{scope:'auth-v3',performanceVersion:1,rows:[]}};
 }};
 app.use('/api/admin',require('../backend/src/admin/router')(db,origin));
-const post=(op,args={},aal='aal2')=>request(app).post('/api/admin/'+op).set('Origin',origin).set('Authorization','Bearer h.'+Buffer.from(JSON.stringify({sub:uid,session_id:uid,aal})).toString('base64url')+'.sig').send(args);
+const post=(op,args={},aal='aal2')=>request(app).post('/api/admin/'+op).set('Origin',origin).set('Authorization','Bearer h.'+Buffer.from(JSON.stringify({sub:uid,session_id:uid,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}]})).toString('base64url')+'.sig').send(args);
 (async()=>{
  for(const op of ['students','leaderboard','talent','export']){
   await post(op,{metric:'all',days:30,page:1,search:'',filter:'all'}).expect(200);

@@ -21,7 +21,15 @@ export async function resumeAdmin(auth, api) {
   const assurance = await auth.mfa.getAuthenticatorAssuranceLevel();
   if (assurance.error) throw assurance.error;
   if (assurance.data.currentLevel === "aal2") {
-    const staff = await api("me"); // verified token, active membership, live AAL2 session
+    let staff;
+    try { staff = await api("me"); } // verified token, active membership, live AAL2 session
+    catch(error) {
+      if(!["MFA_EXPIRED","MFA_REQUIRED"].includes(error?.code))throw error;
+      const factors=await auth.mfa.listFactors();
+      if(factors.error)throw factors.error;
+      const existing=factors.data.totp.find(f=>f.status==="verified");
+      return existing?{mode:"mfa",factor:existing}:{mode:"enroll"};
+    }
     const user = data.session.user;
     if (!staff || !["SUPER_ADMIN","ADMIN","MODERATOR"].includes(staff.role) || staff.id !== user?.id) {
       throw Object.assign(Error("Admin membership could not be verified."), {status:403});

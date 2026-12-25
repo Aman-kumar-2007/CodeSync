@@ -27,7 +27,7 @@ const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).se
  const unavailable=await post("integrity").expect(503);assert.match(unavailable.body.error,/unavailable/);
  await post("integrity").expect(503);
  await post("integrity").expect(429);
- await post("studentRestrict",{ids:[student],suspended:true,reason:"Test suspension"},"aal2",301).expect(403);
+ await post("studentRestrict",{ids:[student],suspended:true,reason:"Test suspension"},"aal2",14400).expect(403);
  await post("studentRestrict",{ids:[student,student],suspended:true,reason:"Test restriction"}).expect(400);
  await post("studentRestrict",{ids:[student],suspended:true,reason:"Test suspension"}).expect(200);
  await post("quarantineActivity",{expected:501,confirm:"QUARANTINE",reason:"test"}).expect(400);
@@ -36,9 +36,9 @@ const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).se
  await post("writeRecovery",{kind:"external_backup",label:"Test",note:"Test backup",digest:"BAD"}).expect(400);
  await post("writeRecovery",{kind:"external_backup",label:"Test",note:"Test backup",digest:null}).expect(200);
  const r=await post("studentSync",{uid:student,reason:"Test sync"}).expect(200);assert.equal(r.body.data.synced,1);
- await post("revokeOwnSessions",{},"aal2",301).expect(403);
+ await post("revokeOwnSessions",{},"aal2",14400).expect(403);
  await post("revokeOwnSessions").expect(200);
- await post("passwordAuthorize",{},"aal2",301).expect(403);
+ await post("passwordAuthorize",{},"aal2",14400).expect(403);
  await post("mfaAuthorize").expect(200);
  await request(app).get("/student").set("Authorization","Bearer test").expect(200);
  allowed=false;await request(app).get("/student").set("Authorization","Bearer test").expect(403);
