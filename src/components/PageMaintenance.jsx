@@ -1,6 +1,6 @@
 import { Wrench, Clock3, RefreshCw, ArrowLeft } from "lucide-react";
 import { useSiteControls } from "../lib/SiteControls";
-import { pageStatus,canMountPage } from "../lib/pageMaintenance";
+import { pageStatus,canMountPage,previewActive } from "../lib/pageMaintenance";
 export function PageMaintenanceNotice({page,status,ready=true,onBack,onRefresh}){
  const eta=status?.eta&&Number.isFinite(Date.parse(status.eta))?new Intl.DateTimeFormat("en-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"}).format(new Date(status.eta))+" IST":null;
  const past=eta&&Date.parse(status.eta)<=Date.now();
@@ -13,12 +13,12 @@ export function PageMaintenanceNotice({page,status,ready=true,onBack,onRefresh})
     {onBack&&<button type="button" onClick={onBack} className="flex items-center gap-2 rounded-xl border border-border px-4 py-2"><ArrowLeft size={16}/> Back to available page</button>}
     <button type="button" onClick={onRefresh} className="flex items-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-2"><RefreshCw size={16}/> Check again</button>
    </div>
-   <p className="text-xs text-muted-foreground">Status checks automatically every 30 seconds.</p>
+   <p className="text-xs text-muted-foreground">Status checks automatically every 15 seconds.</p>
   </div>
  </section>;
 }
 export default function PageMaintenance({page,children,onBack}){
  const flags=useSiteControls();
- if(canMountPage(flags,page))return children;
+ if(canMountPage(flags,page))return <>{previewActive(flags,page)&&<div role="status" className="bg-primary/10 px-4 py-2 text-center text-xs font-semibold text-primary">Maintenance preview — authorized testing access</div>}{children}</>;
  return <PageMaintenanceNotice page={page} ready={flags.pageStatusReady} status={pageStatus(flags,page)} onBack={onBack} onRefresh={flags.refreshPageStatus}/>;
 }

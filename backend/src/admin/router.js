@@ -32,7 +32,8 @@ const providers = ["LEETCODE", "CODEFORCES", "GITHUB", "GFG"];
 const performanceMetrics = ["all", "questions", "github_contributions", "current_streak", "max_streak", "lc_rating", "cf_rating", "score", "active_days", "period_submissions", "period_github_contributions", "lc_solved", "cf_solved", "gfg_solved", "dev_days", "cp_days", "dsa_days"];
 const performanceOps = ["students", "export", "compare", "leaderboard", "talent"];
 const v7Ops = ["studentDeletionReview", "studentDetails", "studentRestrict", "studentSync", "integrity", "quarantineActivity", "backupHistory", "snapshot", "writeRecovery", "accountSettings", "saveAdminName", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
-const freshOps = ["savePageMaintenance", "savePublicSheet", "addSheetProblem", "saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
+const previewOps=["previewAccess","previewUsers","grantPreviewAccess","revokePreviewAccess"];
+const freshOps = ["grantPreviewAccess","revokePreviewAccess","savePageMaintenance", "savePublicSheet", "addSheetProblem", "saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const configOps = ["siteSettings", "saveSite", "stafflookup", "revokeSessions"];
 const configFlags = ["maintenance", "registration", "smart_revision", "achievements", "leaderboard", "public_profiles", "notifications", "rewind", "leetcode", "codeforces", "github", "gfg", "auto_sync", "feedback", "awards"];
 const writes = [...freshOps, "saveAdminName", "access", "saveSite", "revokeSessions",
@@ -70,7 +71,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = ["pageMaintenance", "savePageMaintenance", "topPerformers", "sheetsAdmin", "savePublicSheet", "addSheetProblem", "mentorSettings", "saveMentorSettings", "roadmapSignals", "roadmapInsights", "roadmapInsightDetail", ...v7Ops, ...configOps,
+const ops = [...previewOps,"pageMaintenance", "savePageMaintenance", "topPerformers", "sheetsAdmin", "savePublicSheet", "addSheetProblem", "mentorSettings", "saveMentorSettings", "roadmapSignals", "roadmapInsights", "roadmapInsightDetail", ...v7Ops, ...configOps,
 ...v5,
 ...v4,
   "check",
@@ -99,6 +100,7 @@ function validate(op, b) {
   const reason = (v) => valid(v, 200) && v.trim().length >= 5;
   if (["integrity", "backupHistory", "accountSettings", "snapshot", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"].includes(op)) return only();
   if (["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(op)) return require("../sheets/validation").admin(op,b);
+  if (previewOps.includes(op)) return require("../services/maintenancePreview").validate(op,b);
   if (["pageMaintenance","savePageMaintenance"].includes(op)) return require("../services/pageMaintenance").validate(op,b);
   if (op === "topPerformers") {
     const validDate=typeof b.anchor==="string" && /^\d{4}-\d{2}-\d{2}$/.test(b.anchor) && Number.isFinite(Date.parse(b.anchor)) && new Date(b.anchor).toISOString().slice(0,10)===b.anchor;
@@ -326,7 +328,7 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        req.params.op === "studentDetails" ? "cs_console_student_profile_details" : ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
+        previewOps.includes(req.params.op) ? "cs_console_maintenance_preview" : req.params.op === "studentDetails" ? "cs_console_student_profile_details" : ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
@@ -347,6 +349,8 @@ module.exports = (db, origin) => {
               : req.body,
         },
       );
+      if(previewOps.includes(req.params.op)&&error&&["22023","22P02","23514"].includes(error.code))return res.status(400).json({error:"Invalid preview selection or grant. Refresh and try again."});
+      if(previewOps.includes(req.params.op)&&error&&["PGRST202","42883"].includes(error.code))return res.status(503).json({error:"Apply the Maintenance Preview SQL migration first."});
       if(req.params.op==="studentDetails" && error && ["PGRST202","42883"].includes(error.code)) return res.status(503).json({error:"Apply the Profile and Rewind Polish SQL migration first."});
       if(["pageMaintenance","savePageMaintenance"].includes(req.params.op)&&error&&["22023","22P02","22007","22008","23514"].includes(error.code)) return res.status(400).json({error:"Invalid page maintenance settings."});
       if(["pageMaintenance","savePageMaintenance"].includes(req.params.op)&&error&&["PGRST202","42883"].includes(error.code)) return res.status(503).json({error:"Apply the Page Maintenance SQL migration first."});

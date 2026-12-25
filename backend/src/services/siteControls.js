@@ -27,10 +27,18 @@ async function gate(req,res,next){
  const p=req.path.toLowerCase().replace(/\/+$/,"");
  if(p==="/health")return next();
  const c=await controls();
- if(c.maintenance)return blocked(res,c.message,"MAINTENANCE");
- for(const page of require("./pageMaintenance").apiPages(req,p)){
+ // Sign-in remains available during maintenance so selected testers can authenticate.
+ // Authentication itself does not grant access to any student data or feature.
+ if(p==="/auth/login"&&req.method==="POST")return next();
+ const pages=require("./pageMaintenance").apiPages(req,p);
+ const paused=pages.filter(page=>c.pageMaintenance?.[page]?.enabled===true);
+ // Live per-request lookup only when an exception would actually be needed.
+ const grants=(c.maintenance||paused.length)?await require("./maintenancePreview").verifiedScopes(req):new Set();
+ req.maintenancePreviewScopes=grants;
+ if(c.maintenance&&!grants.has("global"))return blocked(res,c.message,"MAINTENANCE");
+ for(const page of paused){
   const status=c.pageMaintenance?.[page];
-  if(status?.enabled===true)return res.set("Cache-Control","no-store").status(503).json({success:false,code:"PAGE_MAINTENANCE",page,message:status.message||"This page is temporarily under maintenance. Your saved data is retained.",estimatedRecovery:status.eta||null});
+  if(!grants.has(page))return res.set("Cache-Control","no-store").status(503).json({success:false,code:"PAGE_MAINTENANCE",page,message:status.message||"This page is temporarily under maintenance. Your saved data is retained.",estimatedRecovery:status.eta||null});
  }
  const prefix=(x)=>p===x||p.startsWith(x+"/");
  const rules=[["/sheets","smart_revision"],["/roadmap","smart_revision"],["/revision","smart_revision"],["/lc-import","smart_revision"],["/achievements","achievements"],["/leaderboard","leaderboard"],["/students","public_profiles"],["/notifications","notifications"]];

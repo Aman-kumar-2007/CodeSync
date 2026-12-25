@@ -9,9 +9,9 @@ const summarizeRoadmaps=state=>(state?.plans||[]).slice(0,5).map(p=>({
 }));
 const summarizeRevision=stats=>({library:stats.rows.length,overdue:stats.overdue,dueToday:stats.queue.length,
  weak:stats.topics.filter(t=>t.weak||t.weekWeak).slice(0,12).map(t=>short(t.tag,60)),revisionStreak:stats.current});
-async function readContext(uid,db,core){
+async function readContext(uid,db,core,globalPreview=false){
  const flags=await core.get(db.rpc("cs_site_controls"));
- if(!flags||flags.maintenance)return null;
+ if(!flags||(flags.maintenance&&!globalPreview))return null;
  const jobs=[
   flags.smart_revision?core.snapshot(uid,false).then(async data=>summarizeRevision((await core.model).analyze(data))):Promise.resolve(null),
   flags.smart_revision?core.get(db.rpc("cs_roadmap_apply",{p_uid:uid,p_op:"list",p_payload:{}})).then(summarizeRoadmaps):Promise.resolve(null),

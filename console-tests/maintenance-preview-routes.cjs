@@ -1,0 +1,48 @@
+const assert=require("node:assert/strict"),express=require("express"),request=require("supertest");
+const uid="10000000-0000-4000-8000-000000000001",sid="10000000-0000-4000-8000-000000000002",other="10000000-0000-4000-8000-000000000003",origin="http://localhost:5174";
+let config={maintenance:false,revision:9,leaderboard:true,public_profiles:true,notifications:true,smart_revision:true,achievements:true,leetcode:true,gfg:true,github:true,codeforces:true,pageMaintenance:{}};
+let grants=[],sessionValid=true,lookups=0,providerError=false;
+const token=(subject=uid,session=sid,aal="aal2",age=0)=>"h."+Buffer.from(JSON.stringify({sub:subject,session_id:session,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)-age}]})).toString("base64url")+".sig";
+const fake={auth:{getUser:async t=>({data:{user:t===token()?{id:uid}:null},error:t===token()?null:{message:"invalid"}})},rpc:(name,args)=>({abortSignal:async()=>{
+ if(name==="cs_site_controls")return {data:config};
+ assert.equal(name,"cs_preview_for_session");assert.equal(args.p_uid,uid);assert.equal(args.p_sid,sid);lookups++;
+ if(providerError)return {error:{message:"unavailable"}};
+ return {data:sessionValid?grants:[]};
+}})};
+const file=require.resolve("../backend/src/config/supabase");require.cache[file]={id:file,filename:file,loaded:true,exports:fake};
+const controls=require("../backend/src/services/siteControls");
+let calls=[],adminError=null;
+const adminDb={auth:{getUser:async()=>({data:{user:{id:uid}}})},rpc:async(name,p)=>{calls.push({name,p});return adminError?{error:{code:adminError}}:{data:{updated:1,grants:[]}}}};
+const app=express();app.use("/api/admin",require("../backend/src/admin/router")(adminDb,origin));app.use("/api",controls.gate,(_,res)=>res.sendStatus(200));
+const get=(path,t=token())=>request(app).get("/api"+path).set("Authorization","Bearer "+t);
+const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).set("Origin",origin).set("Authorization","Bearer "+token(uid,sid,aal,age)).send(body);
+const change=(global,pages,flags={})=>{config={...config,...flags,maintenance:global,pageMaintenance:Object.fromEntries(pages.map(p=>[p,{enabled:true,message:"Maintenance test",eta:null}]))};controls.invalidate()};
+const allow=(...scopes)=>{grants=scopes.map(scope=>({scope,expires_at:null}))};
+(async()=>{
+ await get("/sheets").expect(200);assert.equal(lookups,0);
+ change(false,["sheets","revision"]);
+ await get("/sheets","invalid").expect(503);
+ await request(app).get("/api/sheets").set("X-Preview","true").set("X-User",uid).expect(503);
+ allow("sheets");await get("/sheets").expect(200);await get("/revision").expect(503);
+ await request(app).post("/api/sheets/v2/revision").set("Authorization","Bearer "+token()).expect(503);
+ allow("sheets","revision");await request(app).post("/api/sheets/v2/revision").set("Authorization","Bearer "+token()).expect(200);
+ change(true,["sheets"]);await get("/sheets").expect(503);allow("global");await get("/sheets").expect(503);await get("/profile/me").expect(200);
+ allow("global","sheets");await get("/sheets").expect(200);
+ change(true,["sheets"],{smart_revision:false});const disabled=await get("/sheets").expect(503);assert.equal(disabled.body.code,"FEATURE_PAUSED");
+ change(true,["sheets"],{smart_revision:true});
+ grants=[{scope:"global",expires_at:null},{scope:"sheets",expires_at:new Date(Date.now()-500).toISOString()}];await get("/sheets").expect(503);
+ allow("global","sheets");await get("/sheets").expect(200);allow("global");await get("/sheets").expect(503); // no grant caching
+ allow("global","sheets");sessionValid=false;await get("/sheets").expect(503);sessionValid=true;
+ providerError=true;const fail=await get("/sheets").expect(503);assert.equal(fail.body.code,"CONTROLS_UNAVAILABLE");providerError=false;
+ await get("/sheets",token(other)).expect(503);
+ await request(app).post("/api/auth/login").expect(200);
+ await request(app).get("/api/auth/login").expect(503);
+ await request(app).get("/api/health").expect(200);
+ const args={ids:[uid],scopes:["global","sheets"],duration:"day",reason:"Test upcoming feature"};
+ await post("grantPreviewAccess",args,"aal1").expect(403);await post("grantPreviewAccess",args,"aal2",301).expect(403);
+ await post("grantPreviewAccess",{...args,scopes:["admin"]}).expect(400);await post("grantPreviewAccess",{...args,ids:[uid,uid]}).expect(400);await post("grantPreviewAccess",{...args,reason:"x"}).expect(400);
+ await post("grantPreviewAccess",args).expect(200);assert.equal(calls[0].name,"cs_console_maintenance_preview");
+ await post("previewAccess",{page:1}).expect(200);await post("previewUsers",{search:"test"}).expect(200);
+ adminError="42501";await post("revokePreviewAccess",{uid,scope:"global",reason:"Test finished"}).expect(403);
+ console.log("PASS maintenance preview HTTP: exact verified session, scope separation, cross-page imports, global sign-in, disabled feature precedence, expiry/revoke/no caching, fail-closed and admin MFA");
+})().catch(e=>{console.error(e);process.exitCode=1});
