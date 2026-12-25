@@ -1,3 +1,4 @@
+import CreatorCredit from "./CreatorCredit"
 import {useSiteControls} from "../lib/SiteControls"
 import { toast } from "../feedback/store"
 import { useState, useEffect, useRef } from "react"
@@ -590,6 +591,7 @@ function AuthPage({ adminMode = false }) {
                                         Terms of Service
                                     </a>
                                 </div>
+                                <CreatorCredit light className="mt-3"/>
                             </div>
                         </div>
                     </div>

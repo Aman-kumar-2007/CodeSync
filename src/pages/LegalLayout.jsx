@@ -1,3 +1,4 @@
+import CreatorCredit from "../components/CreatorCredit"
 import { ArrowLeft } from "lucide-react";
 import { legalBack } from "./legalNavigation";
 
@@ -30,6 +31,9 @@ export default function LegalLayout({ title, intro, children }) {
         </div>
         <div className="space-y-7">{children}</div>
       </article>
+      <footer className="mt-5 text-center">
+        <CreatorCredit/>
+      </footer>
     </div>
   </main>;
 }

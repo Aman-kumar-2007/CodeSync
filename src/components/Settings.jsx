@@ -1,3 +1,4 @@
+import CreatorCredit from "./CreatorCredit"
 import FeedbackForm from "./FeedbackForm"
 import { useSiteControls } from "../lib/SiteControls"
 import { toast } from "../feedback/store"
@@ -725,18 +726,16 @@ function Settings({
                     </section>
                 )}
 
-                {/* Footer */}
-                <div className="py-8 text-center">
-
-                    <p className="text-[10px] tracking-wide text-muted-foreground">
-                        CodeSync
-                        <span className="mx-2 opacity-40">
-                            •
-                        </span>
-                        Track your journey. Build your future.
-                    </p>
-
-                </div>
+                {/* About */}
+                <section className="mt-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-base font-bold">About CodeSync</h2>
+                            <p className="mt-1 text-xs text-muted-foreground">Track your journey. Build your future.</p>
+                        </div>
+                        <CreatorCredit/>
+                    </div>
+                </section>
 
             </div>
 

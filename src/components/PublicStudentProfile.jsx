@@ -1,3 +1,4 @@
+import CreatorCredit from "./CreatorCredit"
 import {AcademicSummary} from "./AcademicDetails"
 import { FeaturedBadges } from "../achievements/Achievements"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
@@ -844,7 +845,7 @@ const PublicStudentProfile = () => {
                 {/* FOOTER                                            */}
                 {/* ================================================= */}
 
-                <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-4 text-xs text-[var(--muted-foreground)] sm:flex-row sm:items-center sm:justify-between">
+                <footer className="mt-8 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] px-5 py-4 text-xs text-[var(--muted-foreground)] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 
                     <div className="flex items-center gap-2">
 
@@ -867,7 +868,9 @@ const PublicStudentProfile = () => {
 
                     </div>
 
-                </div>
+                    <CreatorCredit/>
+
+                </footer>
 
             </div>
         </div>
