@@ -64,6 +64,8 @@ function App() {
     const recoveryRef = useRef(null)
     const activeUserRef = useRef(null)
     const authAttemptRef = useRef(0)
+    const authResolutionRef=useRef(null)
+    const [setupProfile,setSetupProfile]=useState({})
     const [activePage, changePage] = useState(() => initialPage(window.location.pathname))
     const section=indexFor(activePage)
     const setActivePage = (page) => {
@@ -254,29 +256,39 @@ function App() {
     /* ========================================================= */
 
     const handleAuthenticatedUser = async (session) => {
-        const attempt=++authAttemptRef.current
-        if (!session?.user) {
-            setCurrentPage("login")
-            setProfile(null)
-            return
-        }
+        if (!session?.user) {clearUserState();return}
         const uid=session.user.id
-        if(activeUserRef.current!==uid)setCurrentPage("checking")
+        // Supabase emits SIGNED_IN again on tab focus and USER_UPDATED for password
+        // changes. Do not restart onboarding, discard its draft, or reload the dashboard.
+        if(authResolutionRef.current?.uid===uid)return
+        const attempt=++authAttemptRef.current
+        authResolutionRef.current={uid}
+        if(activeUserRef.current!==uid){
+            setCurrentPage("checking")
+            setProfile(null)
+        }
         try {
             const role=await accountRole(supabase)
             if(attempt!==authAttemptRef.current||recoveryRef.current)return
-            // SiteControls handles denied sessions. Never query profile/onboard staff.
-            if(role!=="student"){setCurrentPage("auth-error");return}
+            if(role!=="student")throw Error("Unauthorized")
             const current=await supabase.auth.getSession()
-            if(current.error||current.data.session?.user.id!==uid||attempt!==authAttemptRef.current)return
+            if(attempt!==authAttemptRef.current)return
+            if(current.error)throw Error("Session unavailable")
+            if(current.data.session?.user.id!==uid){authResolutionRef.current=null;return}
             activeUserRef.current=uid
-            loadInstantProfile(session.user)
-            const {data,error}=await supabase.from("users").select("profile_setup_completed").eq("id",uid).single()
+            const [account,academic]=await Promise.all([
+                supabase.from("users").select("profile_setup_completed").eq("id",uid).single(),
+                supabase.from("student_profiles").select("full_name,college,degree,branch,academic_year,graduation_year,bio").eq("user_id",uid).maybeSingle()
+            ])
             if(attempt!==authAttemptRef.current||activeUserRef.current!==uid||recoveryRef.current)return
-            if(error||!data)throw Error("Profile unavailable")
-            setCurrentPage(data.profile_setup_completed?"app":"setup")
+            if(account.error||!account.data||academic.error)throw Error("Profile unavailable")
+            const p=academic.data
+            setSetupProfile(p?{name:p.full_name,college:p.college,degree:p.degree,branch:p.branch,academicYear:p.academic_year,graduationYear:p.graduation_year,bio:p.bio}:{})
+            if(!account.data.profile_setup_completed)setCurrentPage("setup")
+            else if(!p?.academic_year)setCurrentPage("academic-setup")
+            else {loadInstantProfile(session.user);setCurrentPage("app")}
         }catch{
-            if(attempt===authAttemptRef.current&&!recoveryRef.current)setCurrentPage("auth-error")
+            if(attempt===authAttemptRef.current&&!recoveryRef.current){authResolutionRef.current=null;setCurrentPage("auth-error")}
         }
     }
 
@@ -653,6 +665,7 @@ function App() {
     function onIdentityChanged(identity) {
         if (identity.userId !== activeUserRef.current) return
         setProfile(previous => previous ? { ...previous, ...identity } : previous)
+        setPlatformRevision(v=>v+1)
         try {
             const key = getProfileCacheKey(identity.userId)
             const cached = JSON.parse(localStorage.getItem(key) || "null")
@@ -685,6 +698,8 @@ function App() {
 
     const clearUserState = () => {
         authAttemptRef.current++
+        authResolutionRef.current=null
+        setSetupProfile({})
         clearFeedback()
         const userId = activeUserRef.current
         activeUserRef.current = null
@@ -725,6 +740,8 @@ function App() {
                 }
                 if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
                     clearTimeout(pending)
+                    authAttemptRef.current++
+                    authResolutionRef.current=null
                     recoveryRef.current = session.user.id
                     activeUserRef.current = session.user.id
                     setRecoveryUserId(session.user.id)
@@ -744,14 +761,15 @@ function App() {
                             if (!disposed && !recoveryRef.current) handleAuthenticatedUser(session)
                         }, 0)
                     } else {
-                        setCurrentPage("login")
-                        setProfileLoading(false)
+                        clearUserState()
                     }
                 }
             }
         )
         return () => {
             disposed = true
+            authAttemptRef.current++
+            authResolutionRef.current=null
             clearTimeout(pending)
             subscription.unsubscribe()
         }
@@ -766,6 +784,8 @@ function App() {
     /* ========================================================= */
 
     const handleSetupComplete = () => {
+        authResolutionRef.current={uid:activeUserRef.current}
+        invalidateUserCaches(activeUserRef.current)
         setProfileLoading(true)
         setProfileRefresh(v => v + 1)
         setCurrentPage("app")
@@ -823,9 +843,9 @@ function App() {
         )
     }
 
-    if (currentPage === "setup") {
+    if (currentPage === "setup" || currentPage === "academic-setup") {
         return (
-            <ProfileSetup
+            <ProfileSetup key={activeUserRef.current} academicOnly={currentPage==="academic-setup"} initialProfile={setupProfile} onLogout={handleLogout}
                 onComplete={
                     handleSetupComplete
                 }

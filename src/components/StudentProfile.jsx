@@ -1,3 +1,4 @@
+import {AcademicFields,AcademicSummary,academicForm,academicPayload} from "./AcademicDetails"
 import CodeSyncLoader from "./CodeSyncLoader";
 import { Collection } from "../achievements/Achievements"
 import { toast, confirmAction } from "../feedback/store"
@@ -35,7 +36,7 @@ import { supabase } from "../lib/supabase"
 import { getCachedData, setCachedData, clearCachedData } from "../utils/pageCache"
 
 
-const API_BASE_URL = "https://codesync-su2x.onrender.com"
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com").replace(/\/$/,"")
 
 
 /* ============================================================= */
@@ -281,6 +282,7 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
         if (!profile) return
 
         setEditForm({
+            ...academicForm(profile),
             name: profile.name || "",
             username: profile.username || "",
         })
@@ -327,6 +329,7 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
 
         try {
 
+            const academics=academicPayload(editForm)
             setSavingProfile(true)
             setError("")
 
@@ -361,6 +364,7 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
 
                         body: JSON.stringify({
                             fullName,
+                            academics,
                             ...(usernameChanged ? { username } : {}),
                         }),
                     }
@@ -399,6 +403,7 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
             if (usernameChanged && profileData.username !== username) {
                 throw new Error("Username was not updated. Please check that the latest backend is deployed.")
             }
+            if(profileData.academicYear!==academics.academicYear || profileData.college!==academics.college)throw Error("Academic details were not saved. Check that the latest backend is deployed.")
             const updated = {
                 ...profile,
                 ...profileData,
@@ -417,7 +422,7 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
             setSocialAccounts(social)
             setCachedData(`student_profile_${session.user.id}`, { profile: updated, social, email })
             clearCachedData("leaderboard")
-            onIdentityChanged?.({ userId: session.user.id, username: updated.username, name: updated.name })
+            onIdentityChanged?.({ userId: session.user.id, username: updated.username, name: updated.name, ...academicForm(updated) })
 
             setEditOpen(false)
             toast.success(usernameChanged ? "Username updated. Use your new username to sign in." : "Profile updated successfully.")
@@ -1399,22 +1404,7 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
                                 </p>
 
 
-                                {/* ONLY BRANCH */}
-                                {profile.branch && (
-                                    <div className="mt-5 flex flex-wrap items-center gap-2.5">
-
-                                        <InfoBadge
-                                            icon={
-                                                Building2
-                                            }
-                                            text={
-                                                profile.branch
-                                            }
-                                        />
-
-                                    </div>
-                                )}
-
+                                <AcademicSummary profile={profile}/>
                             </div>
 
                         </div>
@@ -1690,7 +1680,7 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
                         onSubmit={
                             saveProfile
                         }
-                        className="w-full max-w-[560px]"
+                        className="w-full"
                     >
 
                         <div className="flex items-start justify-between border-b border-border px-6 py-5">
@@ -1738,16 +1728,16 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
                         </div>
 
 
-                        <div className="space-y-6 p-6">
+                        <div className="space-y-4 p-4 sm:p-5">
 
 
                             {/* PROFILE PHOTO */}
 
-                            <div className="flex flex-col items-center">
+                            <div className="flex flex-wrap items-center gap-3">
 
                                 <div className="relative">
 
-                                    <div className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-primary/40 bg-gradient-to-br from-indigo-500 to-violet-600 text-3xl font-extrabold text-white shadow-[0_0_35px_rgba(99,102,241,0.20)]">
+                                    <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-2 border-primary/40 bg-gradient-to-br from-indigo-500 to-violet-600 text-xl font-extrabold text-white shadow-[0_0_35px_rgba(99,102,241,0.20)]">
 
                                         {profile.avatar ? (
                                             <img
@@ -1819,155 +1809,28 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
                                 </div>
 
 
-                                <p className="mt-3 text-xs font-medium text-foreground">
+                                <p className="text-xs font-medium text-foreground">
                                     Profile Photo
                                 </p>
 
 
-                                <p className="mt-1 text-[10px] text-muted-foreground">
+                                <p className="text-[10px] text-muted-foreground">
                                     JPG, PNG or WEBP · Max 5MB
                                 </p>
 
                             </div>
 
 
-                            {/* EDITABLE */}
-
-                            <div>
-
-                                <div className="mb-3 flex items-center gap-2">
-
-                                    <div className="h-4 w-1 rounded-full bg-primary" />
-
-                                    <p className="text-xs font-bold uppercase tracking-wider text-foreground">
-                                        Editable Information
-                                    </p>
-
-                                </div>
-
-
-                                <div className="rounded-xl border border-primary/20 bg-primary/[0.025] p-4">
-
-                                    <ModalInput
-                                        label="Full Name"
-                                        name="name"
-                                        value={
-                                            editForm.name
-                                        }
-                                        onChange={
-                                            handleProfileChange
-                                        }
-                                        icon={User}
-                                        editable
-                                    />
-
-                                </div>
-
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <ModalInput label="Full name" name="name" value={editForm.name} onChange={handleProfileChange} icon={User}/>
+                              <ModalInput label="Username" name="username" value={editForm.username} onChange={handleProfileChange} icon={AtSign}/>
                             </div>
-
-
-                            {/* ACCOUNT */}
-
-                            <div>
-
-                                <div className="mb-3 flex items-center gap-2">
-
-                                    <div className="h-4 w-1 rounded-full bg-slate-600" />
-
-                                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                        Account Information
-                                    </p>
-
-                                </div>
-
-
-                                <div className="space-y-3">
-
-                                    <ModalInput
-                                        label="Username"
-                                        name="username"
-                                        value={editForm.username}
-                                        onChange={handleProfileChange}
-                                        icon={AtSign}
-                                        editable
-                                    />
-                                    <p className="text-xs leading-relaxed text-muted-foreground">
-                                        3–30 characters. Your sign-in username and public profile link will change.
-                                    </p>
-
-
-                                    <ModalInput
-                                        label="Email"
-                                        value={
-                                            email ||
-                                            "Protected account email"
-                                        }
-                                        icon={
-                                            Globe2
-                                        }
-                                        disabled
-                                    />
-
-                                </div>
-
-                            </div>
-
-
-                            {/* INSTITUTE */}
-
-                            <div>
-
-                                <div className="mb-3 flex items-center gap-2">
-
-                                    <div className="h-4 w-1 rounded-full bg-slate-600" />
-
-                                    <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                                        Institute Information
-                                    </p>
-
-                                </div>
-
-
-                                <ModalInput
-                                    label="Branch"
-                                    value={
-                                        profile.branch ||
-                                        "—"
-                                    }
-                                    icon={
-                                        Building2
-                                    }
-                                    disabled
-                                />
-
-                            </div>
-
-
-                            {/* NOTICE */}
-
-                            <div className="flex items-start gap-3 rounded-xl border border-border bg-secondary/50 p-3.5">
-
-                                <ShieldCheck
-                                    size={16}
-                                    className="mt-0.5 shrink-0 text-primary"
-                                />
-
-
-                                <div>
-
-                                    <p className="text-xs font-semibold text-foreground">
-                                        Account details are protected
-                                    </p>
-
-
-                                    <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
-                                        Email and institute information remain protected. Your username can be edited above.
-                                    </p>
-
-                                </div>
-
-                            </div>
-
+                            <p className="text-xs text-muted-foreground">Changing your username changes your public profile link and sign-in name.</p>
+                            <div className="rounded-xl border border-border bg-background/60 px-3 py-2.5 text-xs text-muted-foreground"><span className="font-semibold text-foreground">Account email</span><p className="break-all mt-1">{email||"Protected account email"}</p></div>
+                            <section className="space-y-3 border-t border-border pt-4">
+                              <h4 className="font-bold text-sm flex items-center gap-2"><Building2 size={17} className="text-primary"/> Academic details</h4>
+                              <AcademicFields value={editForm} onChange={handleProfileChange} disabled={savingProfile}/>
+                            </section>
 
                             {/* ACTIONS */}
 
@@ -2048,11 +1911,11 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
                         <div className="p-6">
                             {!platformVerification ? (
                                 <form onSubmit={startPlatformVerification}>
-                                    <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                                         Username
                                     </label>
 
-                                    <div className="flex h-12 items-center rounded-xl border border-border bg-[#101622] px-4">
+                                    <div className="flex h-12 items-center rounded-xl border border-border bg-background px-4">
                                         <span className="font-mono text-sm text-slate-500">@</span>
                                         <input
                                             autoFocus
@@ -2163,12 +2026,12 @@ function StudentProfile({ onPlatformsChanged, onIdentityChanged, liveProfile }) 
 
                         <div className="p-6">
 
-                            <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                                 Username
                             </label>
 
 
-                            <div className="flex h-12 items-center gap-2 rounded-xl border border-border bg-[#101622] px-4 focus-within:border-primary/50">
+                            <div className="flex h-12 items-center gap-2 rounded-xl border border-border bg-background px-4 focus-within:border-primary/50">
 
                                 <span className="font-mono text-sm text-slate-500">
                                     @
@@ -2617,7 +2480,7 @@ function ModalOverlay({
         >
 
             <div
-                className="relative max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-border bg-[#0d131f] shadow-[0_30px_100px_rgba(0,0,0,0.6)]"
+                className="relative max-h-[90vh] w-full max-w-[640px] overflow-y-auto rounded-2xl border border-border bg-card text-foreground shadow-[0_30px_100px_rgba(0,0,0,0.6)]"
                 onMouseDown={(event) =>
                     event.stopPropagation()
                 }
@@ -2690,7 +2553,7 @@ function ModalInput({
                 <label
                     className={`text-[10px] font-bold uppercase tracking-wider ${disabled
                         ? "text-slate-500"
-                        : "text-slate-400"
+                        : "text-muted-foreground"
                         }`}
                 >
                     {label}
@@ -2715,8 +2578,8 @@ function ModalInput({
 
             <div
                 className={`flex h-11 items-center gap-3 rounded-xl border px-3.5 ${disabled
-                    ? "cursor-not-allowed border-border bg-[#0a0f18] opacity-60"
-                    : "border-border bg-[#101622] focus-within:border-primary/50"
+                    ? "cursor-not-allowed border-border bg-secondary opacity-60"
+                    : "border-border bg-background focus-within:border-primary/50"
                     }`}
             >
 

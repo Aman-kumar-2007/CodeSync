@@ -14,7 +14,7 @@ const {
 } = require("./dailyActivity.service")
 
 
-const { saveIdentity, literalUsernamePattern } = require("./profileIdentity");
+const { saveIdentity, validateIdentity, literalUsernamePattern } = require("./profileIdentity");
 
 const PROFILE_BUCKET = "profile-images"
 
@@ -32,7 +32,7 @@ const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 /* ============================================================= */
 
 const getStudentProfile = async (username, ownerId = null) => {
-    const query = supabase.from("users").select("id, username");
+    const query = supabase.from("users").select("id, username, profile_setup_completed");
     const { data: user, error: userError } = await (
         ownerId ? query.eq("id", ownerId) : query.ilike("username", literalUsernamePattern(username))
     ).maybeSingle();
@@ -53,6 +53,7 @@ const getStudentProfile = async (username, ownerId = null) => {
     }
 
     const userId = user.id
+    if (!ownerId && (!user.profile_setup_completed || !(await require("./studentAccess").studentAllowed(userId)))) throw Object.assign(Error("Student not found."),{statusCode:404});
 
 
     /* ========================================================= */
@@ -69,7 +70,7 @@ const getStudentProfile = async (username, ownerId = null) => {
             user_id,
             full_name,
             profile_image,
-            branch
+            branch, college, degree, academic_year, graduation_year, bio
             `
         )
         .eq("user_id", userId)
@@ -321,9 +322,12 @@ const getStudentProfile = async (username, ownerId = null) => {
                 profile?.profile_image ||
                 null,
 
-            branch:
-                profile?.branch ||
-                null,
+            branch: profile?.branch || null,
+            college: profile?.college ?? null,
+            degree: profile?.degree ?? null,
+            academicYear: profile?.academic_year ?? null,
+            graduationYear: profile?.graduation_year ?? null,
+            bio: profile?.bio ?? null,
         },
 
         ranking: {
@@ -399,7 +403,17 @@ const getMyProfile = async (userId) => {
 /* ============================================================= */
 
 const updateMyProfile = async (userId, input) => {
-    const identity = await saveIdentity(supabase, userId, input);
+    let identity;
+    if (input.academics === undefined) identity = await saveIdentity(supabase, userId, input);
+    else {
+        const {fullName,username}=validateIdentity(input);
+        const {data,error}=await supabase.rpc("cs_update_own_profile_academic",{p_uid:userId,p_full_name:fullName,p_username:username,p_details:input.academics});
+        if(error) {
+            const statusCode=error.code==="23505"?409:error.code==="42501"?403:["22023","23514","22P02"].includes(error.code)?400:503;
+            throw Object.assign(Error(statusCode===409?"That username is already taken.":statusCode===400?"Check all required academic details.":statusCode===403?"Profile update is not available for this account.":"Profile update is temporarily unavailable."),{statusCode});
+        }
+        identity=data;
+    }
     await invalidateLeaderboard();
     try {
         // Preserve the existing response contract whenever stats are available.

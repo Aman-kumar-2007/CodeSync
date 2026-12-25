@@ -5,9 +5,9 @@ import { accountRole, sendToLogin, roleNotice } from "../../admin/src/loginRouti
 const initial={maintenance:false,registration:true,smart_revision:true,achievements:true,leaderboard:true,public_profiles:true,notifications:true,rewind:true,leetcode:true,codeforces:true,github:true,gfg:true,feedback:true,pageMaintenance:{},pageStatusReady:false}
 const ControlContext=createContext(initial)
 export const useSiteControls=()=>useContext(ControlContext)
-export function SiteControlsProvider({children}){
+export function SiteControlsProvider({children,initialUid}){
  const [settings,change]=useState(initial)
- const [access,setAccess]=useState("checking")
+ const [access,setAccess]=useState(initialUid!==undefined?"allowed":"checking")
  const [retry,bump]=useState(0)
  const [statusRetry,bumpStatus]=useState(0)
  useEffect(()=>{
@@ -24,19 +24,23 @@ export function SiteControlsProvider({children}){
   return()=>{live=false;clearInterval(timer);document.removeEventListener("visibilitychange",refresh)}
  },[retry,statusRetry])
  useEffect(()=>{
-  let live=true,generation=0,lastUid,queued
+  let live=true,generation=0,lastUid=retry===0?initialUid:undefined,queued,checkedAt=retry===0&&initialUid!==undefined?Date.now():0,inFlightUid=undefined
   async function refresh(session){
-   const id=++generation
    if(new URLSearchParams(window.location.search).get("reset-password")==="true"){setAccess("allowed");return}
+   const before=generation
    try{
     if(session===undefined){const r=await supabase.auth.getSession();if(r.error)throw r.error;session=r.data.session}
-    if(!live||id!==generation)return
-    const uid=session?.user?.id
-    if(!uid){lastUid=null;setAccess("allowed");return}
+    if(!live||before!==generation)return
+    const uid=session?.user?.id||null
+    if(!uid){generation++;lastUid=null;checkedAt=Date.now();inFlightUid=undefined;setAccess("allowed");return}
+    if(uid===lastUid&&(inFlightUid===uid||Date.now()-checkedAt<3000))return
+    const id=++generation
     if(uid!==lastUid){lastUid=uid;setAccess("checking")}
+    inFlightUid=uid
+    try {
     const role=await accountRole(supabase)
     if(!live||id!==generation)return
-    if(role==="student"){setAccess("allowed");return}
+    if(role==="student"){checkedAt=Date.now();setAccess("allowed");return}
     if(role==="suspended"){setAccess("suspended");return}
     setAccess("checking")
     const current=await supabase.auth.getSession()
@@ -44,13 +48,15 @@ export function SiteControlsProvider({children}){
     const result=await supabase.auth.signOut({scope:"local"})
     if(result.error)throw result.error
     sendToLogin(role==="admin"?"use-admin":roleNotice(role,"student"),role==="admin"||role==="disabled")
-   }catch{if(live&&id===generation)setAccess("unavailable")}
+    }catch{if(live&&id===generation){checkedAt=0;setAccess("unavailable")}}finally{if(live&&id===generation)inFlightUid=undefined}
+   }catch{if(live&&before===generation){checkedAt=0;setAccess("unavailable")}}
   }
-  const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+   if(event==="USER_UPDATED")return
    // Avoid awaiting another Supabase auth method in the auth callback.
    clearTimeout(queued);queued=setTimeout(()=>refresh(session),0)
   })
-  refresh();const timer=setInterval(()=>refresh(),30000)
+  const timer=setInterval(()=>refresh(),30000)
   const visible=()=>{if(!document.hidden)refresh()}
   document.addEventListener("visibilitychange",visible)
   return()=>{live=false;generation++;clearTimeout(queued);clearInterval(timer);subscription.unsubscribe();document.removeEventListener("visibilitychange",visible)}

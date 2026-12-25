@@ -1,3 +1,4 @@
+import {AcademicSummary} from "./AcademicDetails"
 import CodeSyncLoader from "./CodeSyncLoader";
 import { FeaturedBadges } from "../achievements/Achievements"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
@@ -58,7 +59,7 @@ const PublicStudentProfile = () => {
                 }
 
                 const response = await fetch(
-                    `https://codesync-su2x.onrender.com/api/students/${encodeURIComponent(
+                    `${(import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com").replace(/\/$/,"")}/api/students/${encodeURIComponent(
                         username
                     )}`,
                     {
@@ -503,36 +504,7 @@ const PublicStudentProfile = () => {
                                     </p>
 
 
-                                    <p className="mt-4 max-w-2xl text-sm leading-6 text-[var(--muted-foreground)]">
-                                        Building, solving and learning one problem at a time.
-                                    </p>
-
-
-                                    {/* <div className="mt-5 flex flex-wrap gap-2">
-
-                                        <InfoPill
-                                            icon={
-                                                GraduationCap
-                                            }
-                                            text={`${profile.college ||
-                                                "PW IOI"
-                                                } · ${profile.branch ||
-                                                "Computer Science"
-                                                }`}
-                                        />
-
-
-                                        {profile.batch && (
-                                            <InfoPill
-                                                icon={
-                                                    CalendarDays
-                                                }
-                                                text={`Batch ${profile.batch}`}
-                                            />
-                                        )}
-
-                                    </div> */}
-
+                                    <AcademicSummary profile={profile}/>
 
                                     {/* SOCIALS ONLY IF CONNECTED */}
 

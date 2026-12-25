@@ -25,6 +25,7 @@ if(initialUrl.pathname==="/login"&&initialUrl.searchParams.has("reason")){
 
 // Only check the authenticated identity; never trust the login tab or query string.
 let bootPromise
+let bootStudentUid=undefined
 const legal=()=>["/privacy-policy","/terms"].includes(location.pathname)
 const recovery=()=>new URLSearchParams(location.search).get("reset-password")==="true"
 function boot(){
@@ -51,7 +52,8 @@ function boot(){
         if(data.session){
             const role=await accountRole(supabase)
             if(role==="student"){
-                if(location.pathname==="/login"){location.replace("/");return "moving"}
+                bootStudentUid=data.session.user.id
+                if(location.pathname==="/login")history.replaceState(history.state,"","/")
                 return "student"
             }
             // A legacy staff session in student storage must never reach onboarding.
@@ -65,6 +67,7 @@ function boot(){
             // Suspended students may view the existing access-blocked screen.
             return "student"
         }
+        bootStudentUid=null
         return adminMode?"admin-login":"student"
     })()
     return bootPromise
@@ -79,6 +82,6 @@ function Entry(){
     },[retry])
     if(view==="checking"||view==="moving"||view==="retry")return <main className="min-h-screen grid place-items-center bg-background text-foreground"><div className="flex flex-col items-center gap-4 text-center p-6"><img src="/codesync-logo.png" alt="CodeSync" className="w-12 h-12"/><p role="status">{view==="retry"?messages.unavailable:"Verifying your session…"}</p>{view==="retry"&&<button className="rounded-lg border border-border px-4 py-2" onClick={()=>{bootPromise=null;setView("checking");bump(x=>x+1)}}>Retry</button>}</div></main>
     if(view==="admin-login")return <><AuthPage adminMode/><FeedbackHost/></>
-    return <SiteControlsProvider><App/><FeedbackHost/></SiteControlsProvider>
+    return <SiteControlsProvider initialUid={bootStudentUid}><App/><FeedbackHost/></SiteControlsProvider>
 }
 createRoot(document.getElementById("root")).render(<StrictMode><BrowserRouter><Entry/></BrowserRouter></StrictMode>)

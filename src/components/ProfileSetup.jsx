@@ -18,6 +18,8 @@ import {
 } from "lucide-react"
 import { supabase } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
+import {AcademicFields,academicForm,academicPayload} from "./AcademicDetails"
+import {ChevronLeft,GraduationCap,LogOut} from "lucide-react"
 
 const API_BASE_URL =
     import.meta.env.VITE_API_URL ||
@@ -58,8 +60,11 @@ const platformInstructions = {
     ],
 }
 
-function ProfileSetup({ onComplete }) {
+function ProfileSetup({ onComplete, academicOnly=false, initialProfile={}, onLogout }) {
+    const [step,setStep]=useState(academicOnly?1:0)
+    const [error,setError]=useState("")
     const submitLock = useRef(false)
+    const passwordSetRef=useRef(null)
     const [submitting, setSubmitting] = useState(false)
     const [showPassword, setShowPassword] =
         useState(false)
@@ -70,6 +75,8 @@ function ProfileSetup({ onComplete }) {
     const githubPollRef = useRef(null)
 
     const [formData, setFormData] = useState({
+        ...academicForm(initialProfile),
+        fullName: initialProfile.name||"",
         username: "",
         password: "",
         confirmPassword: "",
@@ -112,6 +119,34 @@ function ProfileSetup({ onComplete }) {
             }
         }
     }, [])
+
+    useEffect(()=>{
+        let live=true
+        supabase.auth.getUser().then(async ({data})=>{
+            if(!live||!data?.user)return
+            const u=data.user,m=u.user_metadata||{}
+            setFormData(prev=>({...prev,fullName:prev.fullName||m.full_name||m.fullName||m.name||u.email?.split("@")[0]||""}))
+            if(academicOnly)return
+            const {data:accounts,error}=await supabase.from("platform_accounts").select("platform,username,verification_status").eq("user_id",u.id).eq("verification_status","VERIFIED")
+            if(!live||error||!Array.isArray(accounts))return
+            for(const a of accounts){
+                const platform=a.platform?.toLowerCase()
+                if(!["leetcode","codeforces","gfg","github"].includes(platform)||!a.username)continue
+                setFormData(prev=>({...prev,[platform]:a.username}))
+                setVerification(prev=>({...prev,[platform]:{status:"verified",code:"",instructions:""}}))
+            }
+        }).catch(()=>{})
+        return()=>{live=false}
+    },[academicOnly])
+    const accountValid=()=>{
+        if(!formData.fullName.trim()||formData.fullName.trim().length>120)throw Error("Enter your full name.")
+        if(!/^[A-Za-z0-9_][A-Za-z0-9_.-]{2,29}$/.test(formData.username.trim()))throw Error("Choose a username with 3–30 valid characters.")
+        if(formData.password.length<8)throw Error("Use at least 8 characters for your password.")
+        if(formData.password!==formData.confirmPassword)throw Error("Passwords do not match.")
+    }
+    const nextStep=()=>{
+        try{if(step===0)accountValid();else academicPayload(formData);setError("");setStep(x=>x+1)}catch(e){setError(e.message)}
+    }
 
     const handleChange = (e) => {
         const { name, value } = e.target
@@ -599,186 +634,34 @@ function ProfileSetup({ onComplete }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault()
+        if(!academicOnly&&step<2){nextStep();return}
         if (submitLock.current) return
-        submitLock.current = true
-        setSubmitting(true)
-        try {
-
-        if (
-            formData.password !==
-            formData.confirmPassword
-        ) {
-            toast.warning("Passwords do not match.")
-            return
-        }
-
-        if (formData.password.length < 8) {
-            toast.error(
-                "Password must be at least 8 characters."
-            )
-            return
-        }
-
-        if (
-            !/^[A-Za-z0-9_][A-Za-z0-9_.-]{2,29}$/.test(formData.username.trim())
-        ) {
-            toast.error(
-                "Username: 3–30 letters, numbers, underscores, dots or hyphens; start with a letter, number or underscore."
-            )
-            return
-        }
-
-        const {
-            data: { user },
-            error: userError,
-        } = await supabase.auth.getUser()
-
-        if (userError || !user) {
-            toast.error(
-                "Your session has expired. Please login again."
-            )
-            return
-        }
-
-        const platformNames = {
-            leetcode: "LeetCode",
-            codeforces: "Codeforces",
-            gfg: "GeeksforGeeks",
-            github: "GitHub",
-        }
-
-        const platforms = [
-            "leetcode",
-            "codeforces",
-            "gfg",
-            "github",
-        ]
-
-        // IMPORTANT:
-        // Empty platform = completely optional.
-        //
-        // Filled platform = must be verified.
-        for (const platform of platforms) {
-            const username =
-                formData[platform]?.trim()
-
-            if (
-                username &&
-                verification[platform].status !==
-                "verified"
-            ) {
-                toast.error(
-                    `${platformNames[platform]} account is not verified. Please verify it before completing setup.`
-                )
-
-                return
-            }
-        }
-
-        if (
-            Object.values(
-                verification
-            ).some(
-                (item) =>
-                    item.status === "loading"
-            )
-        ) {
-            toast.error(
-                "Please wait for account verification to finish."
-            )
-
-            return
-        }
-
-        // =================================================
-        // NAME
-        // =================================================
-
-        const metadata =
-            user.user_metadata || {}
-
-        const fullName =
-            metadata.full_name ||
-            metadata.fullName ||
-            metadata.name ||
-            user.email?.split("@")[0] ||
-            "Student"
-
-        // =================================================
-        // PASSWORD
-        // =================================================
-
-        const { error: passwordError } =
-            await supabase.auth.updateUser({
-                password:
-                    formData.password,
-            })
-
-        if (passwordError) {
-            toast.error(passwordError.message)
-            return
-        }
-
-        // =================================================
-        // STUDENT PROFILE
-        // =================================================
-
-        const {
-            error: studentProfileError,
-        } = await supabase
-            .from("student_profiles")
-            .upsert(
-                {
-                    user_id: user.id,
-                    full_name: fullName,
-                    branch: "CSE",
-                },
-                {
-                    onConflict: "user_id",
+        submitLock.current=true;setSubmitting(true);setError("")
+        try{
+            if(!academicOnly)accountValid()
+            const details=academicPayload(formData)
+            const {data:{user},error:userError}=await supabase.auth.getUser()
+            if(userError||!user)throw Error("Your session expired. Sign in again.")
+            if(!academicOnly){
+                for(const platform of ["leetcode","codeforces","gfg","github"]){
+                    if(formData[platform]?.trim()&&verification[platform].status!=="verified")throw Error("Verify or clear unverified coding accounts before continuing.")
                 }
-            )
-
-        if (studentProfileError) {
-            console.error(
-                "Student profile save error:",
-                studentProfileError
-            )
-
-            toast.error(
-                studentProfileError.message ||
-                "Failed to save student profile."
-            )
-
-            return
-        }
-
-        // =================================================
-        // PUBLIC USERS
-        // =================================================
-
-        const {
-            error: profileError,
-        } = await supabase
-            .from("users")
-            .update({
-                username:
-                    formData.username.trim(),
-
-                profile_setup_completed:
-                    true,
+                if(Object.values(verification).some(x=>x.status==="loading"))throw Error("Please wait for account verification.")
+                // A username conflict can happen after Auth has accepted the password.
+                // Retry the database transaction without resetting the same password.
+                if(passwordSetRef.current!==formData.password){
+                    const {error:passwordError}=await supabase.auth.updateUser({password:formData.password})
+                    if(passwordError&&passwordError.code!=="same_password")throw passwordError
+                    passwordSetRef.current=formData.password
+                }
+            }
+            const {error:saveError}=await supabase.rpc("cs_complete_academic_setup",{
+                p_name:formData.fullName.trim()||user.user_metadata?.full_name||user.email?.split("@")[0]||"Student",
+                p_username:academicOnly?null:formData.username.trim(),
+                p_details:details
             })
-            .eq("id", user.id)
-
-        if (profileError) {
-            console.error(
-                "Profile update error:",
-                profileError
-            )
-
-            toast.error(profileError.code === "23505" ? "That username is already taken." : profileError.message)
-            return
-        }
-
+            if(saveError)throw Error(saveError.code==="23505"?"That username is already taken. Go back to Account.":saveError.code==="42501"?"Unable to complete setup. Please sign in again.":saveError.code==="22023"?"Check all required academic details.":"Could not save profile. Please retry.")
+            if(!academicOnly){
         // =================================================
         // FIRST PLATFORM SYNC
         // =================================================
@@ -818,19 +701,12 @@ function ProfileSetup({ onComplete }) {
             )
         }
 
-        toast.success(
-            "Account setup completed successfully."
-        )
 
-        if (onComplete) {
-            onComplete()
-        }
-        } catch (error) {
-            toast.error(error.message || "Unable to complete setup.")
-        } finally {
-            submitLock.current = false
-            setSubmitting(false)
-        }
+            }
+            toast.success("Profile completed successfully.")
+            onComplete?.()
+        }catch(e){setError(e.message||"Unable to complete setup.")}
+        finally{submitLock.current=false;setSubmitting(false)}
     }
 
     const verifiedCount =
@@ -840,190 +716,26 @@ function ProfileSetup({ onComplete }) {
         ).length
 
     return (
-        <div data-auth-page className="min-h-screen overflow-hidden bg-[#f5f7fb] text-[#111827]">
-            <div className="relative min-h-screen">
-
-                {/* Background */}
-                <div
-                    className="pointer-events-none absolute inset-0 opacity-[0.12]"
-                    style={{
-                        backgroundImage:
-                            "linear-gradient(rgba(99,102,241,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(99,102,241,0.18) 1px, transparent 1px)",
-                        backgroundSize:
-                            "48px 48px",
-                    }}
-                />
-
-                <div className="pointer-events-none absolute left-[-180px] top-[-180px] h-[500px] w-[500px] rounded-full bg-indigo-600/[0.10] blur-[130px]" />
-
-                <div className="pointer-events-none absolute bottom-[-200px] right-[-120px] h-[500px] w-[500px] rounded-full bg-violet-600/[0.10] blur-[130px]" />
-
-                <div className="relative mx-auto flex min-h-screen max-w-[1050px] items-center justify-center px-5 py-10">
-                    <div className="w-full">
-
-                        {/* Brand */}
-                        <div className="mb-7 text-center">
-                            <BrandLogo className="mx-auto h-11 w-11" />
-
-                            <h1 className="mt-3 text-xl font-bold">
-                                Code
-                                <span className="text-primary">
-                                    Sync
-                                </span>
-                            </h1>
-
-                            <p className="mt-1 text-[10px] text-muted-foreground">
-                                YOUR CODING JOURNEY
-                            </p>
-                        </div>
-
-                        {/* Main Card */}
-                        <div className="relative overflow-hidden rounded-[24px] border border-[#dce1eb] bg-white/95 p-6 shadow-[0_20px_70px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-8">
-                            <div className="relative">
-
-                                {/* Header */}
-                                <div className="mb-8 flex flex-col items-center text-center">
-                                    <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/[0.06] px-3 py-1.5 text-[9px] font-semibold uppercase tracking-wider text-violet-400">
-                                        <ShieldCheck size={12} />
-                                        One-time setup
-                                    </div>
-
-                                    <h2 className="text-[28px] font-bold tracking-tight">
-                                        Complete your profile
-                                    </h2>
-
-                                    <p className="mt-2 max-w-[600px] text-xs leading-5 text-muted-foreground">
-                                        Create your CodeSync identity
-                                        and connect only the coding
-                                        platforms you use.
-                                    </p>
-                                </div>
-
-                                <form
-                                    onSubmit={handleSubmit}
-                                    className="space-y-7"
-                                >
-
-                                    {/* ACCOUNT */}
-                                    <section>
-                                        <SectionTitle
-                                            number="01"
-                                            title="Create your CodeSync account"
-                                            description="This username and password will be used for future logins."
-                                        />
-
-                                        <div className="mt-4 grid gap-4 md:grid-cols-2">
-
-                                            <InputField
-                                                label="Username"
-                                                icon={User}
-                                                name="username"
-                                                value={
-                                                    formData.username
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                placeholder="your_username"
-                                                prefix="@"
-                                            />
-
-                                            <PasswordField
-                                                label="Create Password"
-                                                name="password"
-                                                value={
-                                                    formData.password
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                placeholder="Create a password"
-                                                showPassword={
-                                                    showPassword
-                                                }
-                                                setShowPassword={
-                                                    setShowPassword
-                                                }
-                                            />
-
-                                            <div className="md:col-span-2">
-                                                <PasswordField
-                                                    label="Confirm Password"
-                                                    name="confirmPassword"
-                                                    value={
-                                                        formData.confirmPassword
-                                                    }
-                                                    onChange={
-                                                        handleChange
-                                                    }
-                                                    placeholder="Confirm your password"
-                                                    showPassword={
-                                                        showConfirmPassword
-                                                    }
-                                                    setShowPassword={
-                                                        setShowConfirmPassword
-                                                    }
-                                                />
-                                            </div>
-                                        </div>
-                                    </section>
-
-                                    {/* PLATFORMS */}
-                                    <section>
-                                        <div className="flex items-start justify-between gap-4">
-                                            <div>
-                                                <SectionTitle
-                                                    number="02"
-                                                    title="Connect your coding accounts"
-                                                    description="All platforms are optional. Add only the accounts you actually use."
-                                                />
-                                            </div>
-
-                                            <div className="shrink-0 rounded-lg border border-[#dce1eb] bg-secondary px-3 py-1.5">
-                                                <span className="font-mono text-[9px] text-muted-foreground">
-                                                    {
-                                                        verifiedCount
-                                                    }
-                                                    /4 verified
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        {/* Important Guide */}
-                                        <div className="mt-4 rounded-xl border border-primary/15 bg-primary/[0.035] p-4">
-                                            <div className="flex gap-3">
-                                                <ShieldCheck
-                                                    size={17}
-                                                    className="mt-0.5 shrink-0 text-primary"
-                                                />
-
-                                                <div>
-                                                    <p className="text-xs font-semibold text-[#111827]">
-                                                        How platform verification works
-                                                    </p>
-
-                                                    <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
-                                                        Enter a username only
-                                                        if you have that
-                                                        platform account.
-                                                        Click Verify to get
-                                                        a unique code. Put
-                                                        that code in the
-                                                        location shown in
-                                                        the card, save your
-                                                        profile, then click
-                                                        Verify Account.
-                                                    </p>
-
-                                                    <p className="mt-2 text-[10px] font-medium text-amber-300">
-                                                        You do not need to
-                                                        connect every
-                                                        platform.
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-
+      <main className="min-h-screen bg-background text-foreground px-4 py-6 sm:py-10">
+        <div className="mx-auto max-w-[680px]">
+          <header className="mb-5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2"><BrandLogo className="h-9 w-9"/><strong className="text-xl">Code<span className="text-primary">Sync</span></strong></div>
+            {onLogout&&<button type="button" onClick={onLogout} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><LogOut size={15}/> Sign out</button>}
+          </header>
+          <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7">
+            <h1 className="text-2xl font-bold">{academicOnly?"Complete academic details":"Complete your profile"}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{academicOnly?"Your account and coding progress are already saved. Just add your academic details.":"A few quick details to personalize your coding journey."}</p>
+            {!academicOnly&&<ol className="my-5 grid grid-cols-3 gap-2" aria-label="Setup progress">{["Account","Academics","Platforms"].map((name,i)=><li key={name} aria-current={step===i?"step":undefined} className="space-y-1.5"><div className={"h-1.5 rounded-full "+(i<=step?"bg-primary":"bg-muted")}/><div className={"flex items-center gap-1 text-xs font-semibold "+(step===i?"text-primary":"text-muted-foreground")}>{i<step&&<Check size={13}/>} {name}</div></li>)}</ol>}
+            <form onSubmit={handleSubmit} className="mt-5 space-y-5">
+              {step===0&&<div className="grid gap-3 sm:grid-cols-2">
+                <label className="sm:col-span-2 grid gap-1.5 text-xs font-semibold">Full name<input name="fullName" required maxLength={120} value={formData.fullName} onChange={handleChange} className="w-full rounded-xl border border-border bg-background px-3 py-3 text-sm outline-none focus:border-primary"/></label>
+                <div className="sm:col-span-2"><InputField label="Username" icon={User} name="username" value={formData.username} onChange={handleChange} placeholder="your_username" prefix="@"/></div>
+                <PasswordField label="Create password" name="password" value={formData.password} onChange={handleChange} placeholder="At least 8 characters" showPassword={showPassword} setShowPassword={setShowPassword}/>
+                <PasswordField label="Confirm password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} placeholder="Repeat password" showPassword={showConfirmPassword} setShowPassword={setShowConfirmPassword}/>
+              </div>}
+              {step===1&&<><div className="flex items-center gap-2 font-bold"><GraduationCap className="text-primary" size={20}/> Academic details</div><AcademicFields value={formData} onChange={handleChange} disabled={submitting}/></>}
+              {step===2&&<><div className="flex items-center justify-between gap-3"><div><h2 className="font-bold">Connect coding accounts</h2><p className="text-xs text-muted-foreground">Optional · verify only the accounts you use.</p></div><span className="text-xs text-primary">{verifiedCount}/4 verified</span></div>
+                <details className="rounded-xl border border-border bg-background p-3 text-xs text-muted-foreground"><summary className="cursor-pointer font-semibold text-foreground">How verification works</summary><p className="mt-2">Enter your handle, copy the verification code to the indicated profile field, then verify. You can connect accounts later from Student Profile.</p></details>
                                         <div className="mt-4 grid gap-3 md:grid-cols-2">
 
                                             <PlatformCard
@@ -1137,7 +849,7 @@ function ProfileSetup({ onComplete }) {
                                                 label="Connect through GitHub OAuth"
                                                 placeholder="GitHub account"
                                                 icon={GitBranch}
-                                                iconClass="text-slate-500"
+                                                iconClass="text-muted-foreground"
                                                 value={
                                                     formData.github
                                                 }
@@ -1161,49 +873,18 @@ function ProfileSetup({ onComplete }) {
                                             />
                                         </div>
 
-                                        <p className="mt-3 flex items-center gap-1.5 text-[9px] text-muted-foreground">
-                                            <ShieldCheck
-                                                size={11}
-                                                className="text-emerald-400"
-                                            />
 
-                                            Only accounts you choose
-                                            to connect will be synced.
-                                        </p>
-                                    </section>
-
-                                    {/* COMPLETE */}
-                                    <div className="border-t border-[#dce1eb] pt-6">
-                                        <button
-                                            type="submit"
-                                            disabled={submitting}
-                                            className="group flex h-[52px] w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 text-sm font-semibold text-white shadow-[0_10px_35px_rgba(99,102,241,0.22)] transition-all duration-200 hover:-translate-y-0.5"
-                                        >
-                                            {submitting ? "Setting up..." : "Complete Setup"}
-
-                                            <ArrowRight
-                                                size={17}
-                                                className="transition-transform duration-200 group-hover:translate-x-1"
-                                            />
-                                        </button>
-
-                                        <p className="mt-3 text-center text-[9px] text-muted-foreground">
-                                            You can connect or change
-                                            platforms later from
-                                            Settings.
-                                        </p>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-
-                        <p className="mt-5 text-center text-[9px] text-muted-foreground">
-                            CodeSync • Track your journey. Build your future.
-                        </p>
-                    </div>
-                </div>
-            </div>
+              </>}
+              {error&&<p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-500">{error}</p>}
+              <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+                {!academicOnly&&step>0&&<button type="button" disabled={submitting} onClick={()=>{setStep(x=>x-1);setError("")}} className="inline-flex items-center gap-1 rounded-xl border border-border px-4 py-3 text-sm font-semibold"><ChevronLeft size={16}/> Back</button>}
+                <button type="submit" disabled={submitting} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white disabled:opacity-60">{submitting?"Saving…":academicOnly?"Save and continue":step===2?"Complete setup":"Continue"}<ArrowRight size={17}/></button>
+              </div>
+              {!academicOnly&&step===2&&<p className="text-xs text-center text-muted-foreground">You can finish with no connected platforms.</p>}
+            </form>
+          </section>
         </div>
+      </main>
     )
 }
 
@@ -1250,30 +931,31 @@ function InputField({
 }) {
     return (
         <div>
-            <label className="mb-1.5 block text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+            <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
                 {label}
             </label>
 
-            <div className="flex h-[48px] items-center gap-3 rounded-xl border border-[#dce1eb] bg-white px-4 focus-within:border-violet-500/50">
+            <div className="flex h-[48px] items-center gap-3 rounded-xl border border-border bg-card px-4 focus-within:border-violet-500/50">
                 {prefix ? (
-                    <span className="text-xs font-medium text-slate-500">
+                    <span className="text-xs font-medium text-muted-foreground">
                         {prefix}
                     </span>
                 ) : (
                     <Icon
                         size={16}
-                        className="shrink-0 text-slate-500"
+                        className="shrink-0 text-muted-foreground"
                     />
                 )}
 
                 <input
                     type="text"
                     name={name}
+                    aria-label={label}
                     value={value}
                     onChange={onChange}
                     placeholder={placeholder}
                     required
-                    className="w-full bg-transparent text-xs text-[#111827] outline-none placeholder:text-slate-500"
+                    className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
                 />
             </div>
         </div>
@@ -1295,14 +977,14 @@ function PasswordField({
 }) {
     return (
         <div>
-            <label className="mb-1.5 block text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+            <label className="mb-1.5 block text-xs font-semibold text-muted-foreground">
                 {label}
             </label>
 
-            <div className="flex h-[48px] items-center gap-3 rounded-xl border border-[#dce1eb] bg-white px-4 focus-within:border-violet-500/50">
+            <div className="flex h-[48px] items-center gap-3 rounded-xl border border-border bg-card px-4 focus-within:border-violet-500/50">
                 <LockKeyhole
                     size={16}
-                    className="shrink-0 text-slate-500"
+                    className="shrink-0 text-muted-foreground"
                 />
 
                 <input
@@ -1312,21 +994,23 @@ function PasswordField({
                             : "password"
                     }
                     name={name}
+                    aria-label={label}
                     value={value}
                     onChange={onChange}
                     placeholder={placeholder}
                     required
-                    className="w-full bg-transparent text-xs text-[#111827] outline-none placeholder:text-slate-500"
+                    className="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
                 />
 
                 <button
                     type="button"
+                    aria-label={showPassword?"Hide password":"Show password"}
                     onClick={() =>
                         setShowPassword(
                             (prev) => !prev
                         )
                     }
-                    className="text-slate-500 hover:text-slate-500"
+                    className="text-muted-foreground hover:text-muted-foreground"
                 >
                     {showPassword ? (
                         <EyeOff size={16} />
@@ -1380,7 +1064,7 @@ function PlatformCard({
                 transition-all duration-200
                 ${isVerified
                     ? "border-emerald-400/25 bg-emerald-400/[0.025]"
-                    : "border-[#dce1eb] bg-white hover:border-primary/20"
+                    : "border-border bg-card hover:border-primary/20"
                 }
             `}
         >
@@ -1389,7 +1073,7 @@ function PlatformCard({
             <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                     <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.03] ${iconClass}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-card/[0.03] ${iconClass}`}
                     >
                         <Icon size={17} />
                     </div>
@@ -1401,7 +1085,7 @@ function PlatformCard({
                             </p>
 
                             {optional && (
-                                <span className="rounded-full border border-[#dce1eb] bg-secondary px-1.5 py-0.5 text-[7px] font-medium uppercase tracking-wider text-muted-foreground">
+                                <span className="rounded-full border border-border bg-secondary px-1.5 py-0.5 text-[7px] font-medium uppercase tracking-wider text-muted-foreground">
                                     Optional
                                 </span>
                             )}
@@ -1438,7 +1122,7 @@ function PlatformCard({
                     <button
                         type="button"
                         onClick={onDisconnect}
-                        className="rounded-lg border border-[#dce1eb] p-2 text-muted-foreground hover:bg-secondary hover:text-[#111827]"
+                        className="rounded-lg border border-border p-2 text-muted-foreground hover:bg-secondary hover:text-foreground"
                         title="Disconnect"
                     >
                         <X size={12} />
@@ -1471,7 +1155,7 @@ function PlatformCard({
                                 onClick={onVerify}
                                 disabled={isLoading}
                                 title="Generate new code"
-                                className="text-muted-foreground hover:text-[#111827] disabled:opacity-40"
+                                className="text-muted-foreground hover:text-foreground disabled:opacity-40"
                             >
                                 <RefreshCw size={13} />
                             </button>
@@ -1482,7 +1166,7 @@ function PlatformCard({
                         <>
                             {/* Exact Instructions */}
 
-                            <div className="mt-3 rounded-lg border border-[#dce1eb] bg-[#f8f9fc] p-3">
+                            <div className="mt-3 rounded-lg border border-border bg-[#f8f9fc] p-3">
                                 <div className="space-y-2">
                                     {instructions
                                         .split(". ")
@@ -1503,7 +1187,7 @@ function PlatformCard({
                                                             1}
                                                     </span>
 
-                                                    <p className="text-[9px] leading-4 text-slate-500">
+                                                    <p className="text-[9px] leading-4 text-muted-foreground">
                                                         {text.endsWith(
                                                             "."
                                                         )
@@ -1536,7 +1220,7 @@ function PlatformCard({
                                     onClick={() =>
                                         copyText(verification.code, "Verification code copied.")
                                     }
-                                    className="flex items-center gap-1 text-[8px] text-muted-foreground hover:text-[#111827]"
+                                    className="flex items-center gap-1 text-[8px] text-muted-foreground hover:text-foreground"
                                 >
                                     <Copy size={10} />
                                     Copy
@@ -1585,7 +1269,7 @@ function PlatformCard({
                                         isLoading
                                     }
                                     title="Remove entered account"
-                                    className="flex h-8 items-center justify-center rounded-lg border border-[#dce1eb] px-3 text-muted-foreground hover:bg-secondary hover:text-[#111827]"
+                                    className="flex h-8 items-center justify-center rounded-lg border border-border px-3 text-muted-foreground hover:bg-secondary hover:text-foreground"
                                 >
                                     <X size={12} />
                                 </button>
@@ -1594,7 +1278,7 @@ function PlatformCard({
                     )}
 
                     {isGithub && (
-                        <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#dce1eb] bg-[#f8f9fc] px-3 py-2">
+                        <div className="mt-3 flex items-center gap-2 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2">
                             <RefreshCw
                                 size={12}
                                 className="animate-spin text-violet-300"
@@ -1619,10 +1303,10 @@ function PlatformCard({
                             placeholder={
                                 placeholder
                             }
-                            className="h-9 min-w-0 flex-1 rounded-lg border border-[#dce1eb] bg-white px-3 text-[10px] text-[#111827] outline-none placeholder:text-slate-500 focus:border-violet-500/50"
+                            className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-3 text-[10px] text-foreground outline-none placeholder:text-muted-foreground focus:border-violet-500/50"
                         />
                     ) : (
-                        <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg border border-[#dce1eb] bg-white px-3 text-[9px] text-muted-foreground">
+                        <div className="flex h-9 min-w-0 flex-1 items-center rounded-lg border border-border bg-card px-3 text-[9px] text-muted-foreground">
                             Secure OAuth connection
                         </div>
                     )}

@@ -27,7 +27,15 @@ const fetchLeaderboard = async () => {
         if (!data || data.length < PAGE_SIZE) break
     }
 
-    return rows
+    // Enrich only existing ranked rows; ranking, score and badge calculations remain unchanged.
+    const years=new Map();
+    for(let i=0;i<rows.length;i+=200){
+        const ids=rows.slice(i,i+200).map(r=>r.userId);
+        const {data,error}=await supabase.from("student_profiles").select("user_id,academic_year").in("user_id",ids).abortSignal(AbortSignal.timeout(10000));
+        if(error)throw Error(error.message);
+        for(const p of data||[])years.set(p.user_id,p.academic_year);
+    }
+    return rows.map(r=>({...r,academicYear:years.get(r.userId)??null}))
 }
 
 const getLeaderboard = async (currentUserId) => {
@@ -54,11 +62,13 @@ const getLeaderboard = async (currentUserId) => {
     )
 
     if (!currentUser && currentUserId && cache.length) {
+        const {data:own}=await supabase.from("student_profiles").select("academic_year").eq("user_id",currentUserId).maybeSingle();
         const rows = [...cache, {
             userId: currentUserId,
             name: "Student",
             username: null,
             avatar: null,
+            academicYear:own?.academic_year??null,
             score: 0,
             solved: 0,
                 githubContributions: 0,

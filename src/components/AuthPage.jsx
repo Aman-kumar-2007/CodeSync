@@ -92,7 +92,7 @@ function AuthPage({ adminMode = false }) {
                 window.location.replace(ADMIN_PATH)
             } else {
                 await moveStudent(client,supabase)
-                window.location.replace("/")
+                window.history.replaceState(window.history.state,"","/")
             }
         } catch {
             if(client)await clearStaged(client).catch(()=>{})
