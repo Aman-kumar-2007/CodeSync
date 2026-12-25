@@ -18,7 +18,7 @@ export function RestrictionDialog({Modal,ids,suspended,api,close,onDone}){
  return <Modal title={suspended?"Suspend student access":"Reactivate student access"} close={()=>!state.busy&&close()}>
  <form className="stack" onSubmit={e=>{e.preventDefault();state.run(async()=>{const r=await api("studentRestrict",{ids,suspended,reason});onDone(r.updated);close()})}}>
  <div className={"v7-callout "+(suspended?"v7-warning":"")}><ShieldAlert/><div><b>{ids.length} selected {ids.length===1?"student":"students"}</b><p>{suspended?"Protected student API access and syncs stop; accounts and coding history are retained. Paired import devices are revoked.":"Students regain CodeSync access. External import devices may need pairing again."}</p></div></div>
- <label>Reason for audit log<textarea value={reason} required minLength={5} maxLength={200} onChange={e=>setReason(e.target.value)} placeholder="Explain why this action is required"/></label>
+ <label style={{display:"flex",flexDirection:"column",alignItems:"stretch",gap:8,width:"100%"}}>Reason for audit log<textarea style={{display:"block",width:"100%",minWidth:0,boxSizing:"border-box",minHeight:96,resize:"vertical",padding:"12px 14px",border:"1px solid var(--edge)",borderRadius:12,background:"var(--soft)",color:"inherit",font:"inherit"}} rows={3} value={reason} required minLength={5} maxLength={200} onChange={e=>setReason(e.target.value)} placeholder="Explain why this action is required"/></label>
  <Message state={state}/><div className="actions"><button type="button" disabled={state.busy} onClick={close}>Cancel</button><button className="primary" disabled={state.busy||reason.trim().length<5}>{state.busy?"Applying…":suspended?"Confirm suspension":"Confirm reactivation"}</button></div>
  </form></Modal>
 }

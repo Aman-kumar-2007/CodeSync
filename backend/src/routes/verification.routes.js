@@ -964,29 +964,40 @@ router.get(
                 })
             }
 
+            res.setHeader("Cache-Control", "no-store")
             return res.send(`
-                <html>
-                    <head>
-                        <title>CodeSync</title>
-                    </head>
-
-                    <body
-                        style="
-                            font-family: sans-serif;
-                            padding: 40px;
-                            background: #0b0f19;
-                            color: #eeeef0;
-                        "
-                    >
-                        <h2>
-                            GitHub connected successfully.
-                        </h2>
-
-                        <p>
-                            You can close this window
-                            and return to CodeSync.
-                        </p>
-                    </body>
+                <!doctype html>
+                <html lang="en">
+                <head>
+                    <meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1">
+                    <title>GitHub connected | CodeSync</title>
+                    <style>
+                        :root { color-scheme: light dark; font-family: Quicksand, system-ui, sans-serif; color: #172033; background: #f5f6fc; }
+                        * { box-sizing: border-box; }
+                        body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+                        main { width: min(100%, 440px); text-align: center; background: white; border: 1px solid #e0e3ee; border-radius: 24px; padding: clamp(24px, 6vw, 40px); box-shadow: 0 16px 48px #25234a12; }
+                        .brand { font-weight: 750; letter-spacing: -.03em; margin-bottom: 28px; }
+                        .brand span { color: #635bdb; }
+                        .success { display: grid; place-items: center; width: 72px; height: 72px; margin: 0 auto 24px; border-radius: 50%; background: #e1f8ed; color: #087c52; }
+                        h1 { font-size: 25px; line-height: 1.25; margin: 0 0 12px; }
+                        p { color: #626d80; line-height: 1.6; margin: 0 0 24px; }
+                        a { display: block; padding: 14px; border-radius: 12px; background: #5950cf; color: white; text-decoration: none; font-weight: 650; }
+                        a:focus-visible { outline: 3px solid #9188ff; outline-offset: 4px; }
+                        small { display: block; margin-top: 18px; color: #626d80; line-height: 1.5; }
+                        @media (prefers-color-scheme: dark) { :root { background: #101423; color: #eef0fa; } main { background: #191f30; border-color: #343c50; } p, small { color: #aeb8cb; } .success { background: #153e34; color: #6ee7b7; } .brand span { color: #a9a2ff; } }
+                    </style>
+                </head>
+                <body>
+                    <main>
+                        <div class="brand">Code<span>Sync</span></div>
+                        <div class="success" aria-hidden="true"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></div>
+                        <h1>GitHub connected successfully</h1>
+                        <p>Your GitHub account is verified. Return to your original CodeSync tab to continue where you left off.</p>
+                        <a href="https://code-sync-track.vercel.app/">Open CodeSync</a>
+                        <small>You can safely close this window if CodeSync is already open.</small>
+                    </main>
+                </body>
                 </html>
             `)
         } catch (error) {
