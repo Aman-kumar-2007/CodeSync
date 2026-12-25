@@ -50,6 +50,7 @@ function PlanDialog({mode,tracks,initial,close,save,busy,today}){
     <p className="lr-dialog-hint">One topic can span several study sessions. Start with a manageable weekly target and adjust it as you learn.</p>
     <label>Target date (optional)<input type="date" min={today} value={form.target_date||""} onChange={e=>change("target_date",e.target.value||null)}/></label>
     <label className="lr-switch"><Bell size={18}/><span>Daily in-app reminder <small>After 7 PM IST, if your daily goal is incomplete.</small></span><input type="checkbox" checked={form.reminders} onChange={e=>change("reminders",e.target.checked)}/></label>
+    {!initial&&<p className="lr-dialog-hint">Gemini receives your learning requests and relevant learning summaries. Unpaid Gemini inputs and outputs may be used for improvement and human review. Adults only; do not enter personal or confidential data. <a className="underline" href="/privacy-policy#ai" target="_blank" rel="noopener noreferrer">AI privacy details</a>.</p>}
     </fieldset></div>
     <div className="lr-dialog-footer">
      {error&&<div role="alert" className="lr-dialog-error"><AlertCircle size={18}/><span>{error}</span></div>}

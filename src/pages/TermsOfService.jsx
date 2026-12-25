@@ -1,96 +1,57 @@
-import { Link } from "react-router";
-import { ArrowLeft, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
+import LegalLayout, { Contact, Section, externalClass } from "./LegalLayout";
 
-const updated = "October 11, 2026";
-
-const Section = ({ title, children }) => (
-  <section className="space-y-3">
-    <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">{title}</h2>
-    <div className="space-y-3 leading-7 text-muted-foreground">{children}</div>
-  </section>
-);
+const sections = [["agreement","Agreement and eligibility"],["service","What CodeSync provides"],["account","Account security"],["use","Acceptable use"],["integrations","Third-party integrations"],["ai","AI-assisted learning"],["content","User content and visibility"],["ranking","Rankings and analytics"],["availability","Availability and changes"],["termination","Account termination"],["liability","Disclaimers"],["contact","Contact and updates"]];
 
 export default function TermsOfService() {
-  return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto w-full max-w-4xl px-5 py-10 sm:px-8 sm:py-14">
-        <Link to="/" className="mb-10 inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition hover:text-primary">
-          <ArrowLeft size={16} /> Back to CodeSync
-        </Link>
-
-        <header className="mb-10 border-b border-border pb-8">
-          <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
-            <FileText size={24} />
-          </div>
-          <p className="mb-2 text-sm font-medium text-primary">CodeSync · Legal</p>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Terms of Service</h1>
-          <p className="mt-3 text-sm text-muted-foreground">Last updated: {updated}</p>
-          <p className="mt-5 max-w-3xl leading-7 text-muted-foreground">
-            These terms govern your use of CodeSync, a service that helps you view coding-platform activity, developer profiles, statistics and rankings in one place.
-          </p>
-        </header>
-
-        <div className="space-y-8">
-          <Section title="1. Accepting these terms">
-            <p>By accessing or using CodeSync, you agree to these Terms of Service and the Privacy Policy. If you do not agree, do not use the service. If you use CodeSync on behalf of another person or organization, you confirm that you have authority to accept these terms for them.</p>
-          </Section>
-
-          <Section title="2. What CodeSync provides">
-            <p>CodeSync may combine coding activity and information from services such as LeetCode, Codeforces, GeeksforGeeks and GitHub to show profiles, progress, consistency, analytics, contest information and rankings. Features may change, be unavailable, or be added or removed over time.</p>
-            <p>CodeSync is an independent product and is not affiliated with or endorsed by those third-party services. Third-party names and marks belong to their respective owners.</p>
-          </Section>
-
-          <Section title="3. Accounts and security">
-            <p>You are responsible for providing accurate information, maintaining access to your account and protecting your sign-in credentials. You must promptly notify us if you suspect unauthorized use of your account. Do not share authentication tokens or attempt to access another user's account without permission.</p>
-          </Section>
-
-          <Section title="4. Acceptable use">
-            <p>You agree not to:</p>
-            <ul className="list-disc space-y-2 pl-5">
-              <li>Use CodeSync in violation of applicable laws or another service's applicable rules.</li>
-              <li>Attempt to disrupt, overload, probe or bypass the security of CodeSync or its providers.</li>
-              <li>Scrape, automate access to, or misuse the service in ways that violate these terms or applicable third-party restrictions.</li>
-              <li>Impersonate another person, submit misleading information, or use the service to harass or harm others.</li>
-              <li>Reverse engineer or interfere with the service except where applicable law permits it.</li>
-            </ul>
-          </Section>
-
-          <Section title="5. Third-party data and accuracy">
-            <p>Statistics, ratings, contributions and other information may be obtained from third-party services, public sources or information you provide. Data may be delayed, incomplete, unavailable, or different from the source platform. CodeSync does not guarantee the accuracy or continuous availability of third-party information.</p>
-            <p>You are responsible for ensuring that you have the right to connect or submit the accounts and information you use with CodeSync, and for reviewing the permissions requested by external services.</p>
-          </Section>
-
-          <Section title="6. Profiles and user content">
-            <p>You retain any rights you have in information you submit. You grant CodeSync permission to process and display that information as needed to operate the features you use. If you publish a profile or participate in a leaderboard, relevant information may be visible to other users. Do not submit content that violates another person's rights or applicable law.</p>
-          </Section>
-
-          <Section title="7. Availability and changes">
-            <p>We may modify, suspend or discontinue features to maintain, secure or improve CodeSync. We aim to keep the service useful but do not guarantee uninterrupted access, error-free operation or permanent availability of any feature or stored statistic.</p>
-          </Section>
-
-          <Section title="8. Disclaimers and limitation of liability">
-            <p>To the extent permitted by applicable law, CodeSync is provided on an “as available” basis without warranties that the service will always be accurate, uninterrupted or suitable for a particular purpose. CodeSync is a tracking and analytics tool, not an official record maintained by the third-party platforms it displays.</p>
-            <p>To the extent permitted by applicable law, CodeSync and its operators will not be liable for indirect, incidental, special or consequential loss arising from use of, or inability to use, the service. Nothing in these terms excludes liability that cannot lawfully be excluded.</p>
-          </Section>
-
-          <Section title="9. Suspension and termination">
-            <p>We may restrict or suspend access if reasonably necessary to protect the service, users or third parties, address misuse, or comply with law. You may stop using CodeSync at any time. For account or data deletion requests, contact us using the details below.</p>
-          </Section>
-
-          <Section title="10. Changes to these terms">
-            <p>We may revise these terms as the service evolves. We will post the current version on this page and update the date above. Your continued use after changes take effect indicates acceptance, to the extent permitted by applicable law.</p>
-          </Section>
-
-          <Section title="11. Contact">
-            <p>Questions about these terms or requests relating to your account: <a className="font-medium text-primary underline underline-offset-4" href="mailto:amanthecoder001@gmail.com">amanthecoder001@gmail.com</a>.</p>
-          </Section>
-        </div>
-
-        <footer className="mt-12 flex flex-wrap gap-5 border-t border-border pt-6 text-sm text-muted-foreground">
-          <Link to="/privacy-policy" className="transition hover:text-primary">Privacy Policy</Link>
-          <Link to="/" className="transition hover:text-primary">CodeSync home</Link>
-        </footer>
-      </div>
-    </main>
-  );
+  return <LegalLayout active="terms" icon={FileText} title="Terms of Service" sections={sections}
+    intro="These terms explain the rules for using CodeSync, connecting coding accounts, participating in rankings and using our learning tools.">
+    <Section id="agreement" title="1. Agreement and eligibility">
+      <p>By using CodeSync, you agree to these terms. Our <a className={externalClass} href="/privacy-policy">Privacy Policy</a> describes our data practices. Use the service only if you are legally permitted to do so and have any authorization required by applicable law. You must be at least 18 years old to use AI features, and may use them only in locations and circumstances permitted by the AI provider.</p>
+    </Section>
+    <Section id="service" title="2. What CodeSync provides">
+      <p>CodeSync is an independent student coding performance and learning platform. It provides dashboards, connected coding activity, contest information, rankings, profiles, revision scheduling, Smart Sheets, learning roadmaps, achievements and AI coding assistance. Some features depend on availability, account setup, third-party access, quotas or administrator controls.</p>
+      <p>CodeSync is not an official record of any college, employer or coding platform, and does not guarantee grades, placement, employment, awards or academic results.</p>
+    </Section>
+    <Section id="account" title="3. Account security and accuracy">
+      <p>Provide accurate account and academic information, connect only accounts you own or have permission to use, and protect your credentials. Do not share session tokens, passwords, or verification codes. Notify support if you suspect unauthorized access. Staff access requires separate authorization, role controls and MFA.</p>
+    </Section>
+    <Section id="use" title="4. Acceptable use">
+      <p>You must not misuse the service. In particular, do not:</p>
+      <ul className="list-disc space-y-2 pl-5">
+        <li>Impersonate others, claim another person's coding account, fabricate achievements or manipulate scores, rankings or verification.</li>
+        <li>Bypass quotas, maintenance restrictions, authorization or MFA; access another person's data; overload or attack the platform.</li>
+        <li>Submit illegal, harmful, abusive or infringing material, or information you do not have the right to share.</li>
+        <li>Use automated access in ways that violate CodeSync or third-party restrictions, or misuse AI to cheat in assessments, interviews or contests.</li>
+      </ul>
+    </Section>
+    <Section id="integrations" title="5. Third-party integrations">
+      <p>Google sign-in, the optional Google Calendar connection, Gemini and connected coding platforms operate under their respective terms and privacy policies. Review the permissions before connecting. CodeSync is not affiliated with or endorsed by Google, GitHub, LeetCode, Codeforces or GeeksforGeeks.</p>
+      <p>Problem links and learning resources may lead to third-party websites. Their marks, questions and content belong to their respective owners. We do not grant a license to copy or redistribute third-party material beyond rights you already have.</p>
+      <p>Calendar sync is a convenience feature; verify deadlines and reminders independently. Disconnecting does not necessarily delete previously created events or records on those services.</p>
+    </Section>
+    <Section id="ai" title="6. AI-assisted learning">
+      <p>SyncMate and AI roadmaps use Google Gemini. Inputs and relevant learning context are processed as described in the Privacy Policy; unpaid-tier inputs and outputs may be reviewed or used by Google for product improvement. Do not enter personal data, secrets, proprietary source code or confidential material. Follow the <a className={externalClass} href="https://policies.google.com/terms/generative-ai/use-policy">Google generative AI use policy</a>.</p>
+      <p>AI can produce inaccurate, incomplete, insecure or similar-to-existing content. Verify explanations, test generated code and confirm source links before use. AI suggestions do not replace your judgment or academic integrity requirements. Generated content and AI access are subject to quotas and availability.</p>
+    </Section>
+    <Section id="content" title="7. User content and profile visibility">
+      <p>You retain rights you have in the content you provide. You permit CodeSync to store, process and display it as needed to provide the features you use, subject to the Privacy Policy. You must have permission to submit or share it. Profile and leaderboard information can be visible to others; avoid publishing information you do not wish to share.</p>
+    </Section>
+    <Section id="ranking" title="8. Rankings, activity and data accuracy">
+      <p>Scores, rankings, streaks, achievements and analytics are estimates or calculations based on available verified or self-reported data as appropriate. Third-party records can be delayed, missing, or inconsistent. Manual learning progress does not represent a verified platform submission. CodeSync may correct errors or restrict manipulated data to preserve integrity.</p>
+    </Section>
+    <Section id="availability" title="9. Availability and changes">
+      <p>Features may be paused for maintenance, provider errors, quotas, security or operational reasons. CodeSync may modify or discontinue features as necessary. We aim to maintain reliable access but do not guarantee uninterrupted operation, permanent storage or continuous availability of third-party services.</p>
+    </Section>
+    <Section id="termination" title="10. Suspension and account termination">
+      <p>CodeSync may restrict access where reasonably necessary to address misuse, protect users or comply with law. You may stop using the service at any time, disconnect integrations, or request account or data deletion by contacting support. Deletion and retention practices are described in the Privacy Policy; stopping use alone does not delete your account.</p>
+    </Section>
+    <Section id="liability" title="11. Disclaimers and rights">
+      <p>To the extent permitted by applicable law, CodeSync is provided on an as-available basis, without guarantees that all information will be accurate or that the service will be suitable for every purpose. Check critical information with its authoritative source and keep your own copies of important materials.</p>
+      <p>To the extent permitted by law, CodeSync and its operators are not responsible for indirect or consequential losses arising from use or unavailability of the service. Nothing in these terms restricts rights or remedies that cannot lawfully be limited.</p>
+    </Section>
+    <Section id="contact" title="12. Contact and updates">
+      <p>We may revise these terms as CodeSync evolves. The updated date appears above; any rights required by applicable law remain unaffected. Questions, account requests, or reports of misuse can be sent to <Contact subject="CodeSync support"/>.</p>
+    </Section>
+  </LegalLayout>;
 }

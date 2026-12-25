@@ -7,6 +7,10 @@ import tailwindcss from '@tailwindcss/vite'
 function adminEntry() {
   const rewrite = (req, res, next) => {
     const url = new URL(req.url, "http://localhost")
+    if (/^\/(welcome|privacy-policy|terms)\/?$/.test(url.pathname)) {
+      req.url = "/public-info/index.html" + url.search
+      return next()
+    }
     // The relative admin script must resolve under /admin/ in development.
     if (url.pathname === "/admin") {
       res.writeHead(302, { Location: "/admin/" + url.search })
@@ -30,6 +34,7 @@ export default defineConfig({
       input: {
         student: resolve(import.meta.dirname, "index.html"),
         admin: resolve(import.meta.dirname, "admin/index.html"),
+        publicInfo: resolve(import.meta.dirname, "public-info/index.html"),
       },
     },
   },

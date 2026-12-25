@@ -1047,6 +1047,7 @@ export function Settings({ ctx }) {
             Automatically sync one event per review day, including problem
             links, for the next 30 days.
           </p>
+          <p className="sr-inline-note">Google authorizes access only to the dedicated app-created calendar. Disconnecting stops sync but does not delete existing Calendar events. <a className="underline" href="/privacy-policy#calendar" target="_blank" rel="noopener noreferrer">Calendar privacy details</a>.</p>
           {data.issue && (
             <p className="sr-inline-note sr-warning" role="alert">
               {data.issue}

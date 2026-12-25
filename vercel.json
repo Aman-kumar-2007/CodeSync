@@ -43,6 +43,30 @@
       "destination": "/admin/index.html"
     },
     {
+      "source": "/welcome",
+      "destination": "/public-info/index.html"
+    },
+    {
+      "source": "/welcome/",
+      "destination": "/public-info/index.html"
+    },
+    {
+      "source": "/privacy-policy",
+      "destination": "/public-info/index.html"
+    },
+    {
+      "source": "/privacy-policy/",
+      "destination": "/public-info/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/public-info/index.html"
+    },
+    {
+      "source": "/terms/",
+      "destination": "/public-info/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
