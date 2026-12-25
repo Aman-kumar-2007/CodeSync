@@ -50,9 +50,8 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
-import PageMaintenanceControls from "./PageMaintenanceControls";
-import MentorControls from "./MentorControls";
-import SheetControls from "./SheetControls";
+import SettingsWorkspace from "./SettingsWorkspace";
+import PlatformControls from "./PlatformControls";
 import TopPerformers, {istToday} from "./TopPerformers";
 import { RankingSelect, PerformanceSummary, PerformanceNote, performanceHeaders, performanceCells, performanceFields, performanceExportKeys, rankKey, metricLabel, metricValue, value as perfValue } from "./Performance";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
@@ -383,6 +382,7 @@ function Modal({ title, close, children, wide = false }) {
 }
 function Console({ me, logout, onRename=()=>{} }) {
   const [notice, notify] = useState("");
+  const [settingsTab,setSettingsTab]=useState("general");
   const [topKind,setTopKind]=useState("week"),[topAnchor,setTopAnchor]=useState(istToday);
   const [provider, platform] = useState("all"),
     [aud, setAud] = useState(null);
@@ -420,12 +420,14 @@ function Console({ me, logout, onRename=()=>{} }) {
       ...(rankedTab ? { metric } : tab==="inactive" ? { metric:"active_days" } : {}),
     },
     key = JSON.stringify([tab, args, tick, tab === "compare" ? picked : null]);
-  const d = data?.key === key ? data.value : null;
+  // Retain the settings workspace during its own general configuration refresh.
+  const settingsRefreshing=tab==="settings"&&data?.tab==="settings"&&data.key!==key&&!error;
+  const d = data?.key === key || settingsRefreshing ? data.value : null;
   const close = () => show("");
   useEffect(() => {
     function refresh() {
       if (document.visibilityState === "visible" && tab !== "integrity") {
-        set(null);
+        if(tab!=="settings")set(null);
         show("");
         reload((t) => t + 1);
       }
@@ -504,7 +506,7 @@ function Console({ me, logout, onRename=()=>{} }) {
                   : tab,
               args,
             );
-          if (active) set({ key, value });
+          if (active) set({ key, value, tab });
         } catch (x) {
           if (active) err(x.message);
         }
@@ -707,9 +709,11 @@ function Console({ me, logout, onRename=()=>{} }) {
           {d && (
             <ToolsPage
               tab={tab}
+              settingsTab={settingsTab}
+              setSettingsTab={setSettingsTab}
               d={d}
               nav={nav}
-              busy={busy}
+              busy={busy||settingsRefreshing}
               search={search}
               filter={(x) => nav("tickets", x)}
               save={(op, body) =>
@@ -2117,7 +2121,7 @@ function AnnualRewind({ d }) {
     <section className="panel row"><div><h2>Peak activity day</h2><p>{d.best ? `${d.best} · ${num(d.peak)} active students` : "No activity recorded yet."}</p></div><Trophy/></section>
   </>;
 }
-function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
+function ToolsPage({ tab, d, nav, busy, save, search, filter, settingsTab, setSettingsTab }) {
   if (tab === "rewind") return <AnnualRewind d={d} />;
   if (tab === "security")
     return (
@@ -2149,7 +2153,7 @@ function ToolsPage({ tab, d, nav, busy, save, search, filter }) {
         />
       </>
     );
-  if (tab === "settings") return <><PageMaintenanceControls api={api}/><MentorControls api={api}/><SheetControls api={api}/><PlatformControls key={d.revision} d={d} busy={busy} save={save}/></>;
+  if (tab === "settings") return <SettingsWorkspace active={settingsTab} onChange={setSettingsTab} api={api} renderPlatform={view=><PlatformControls key={d.revision} d={d} busy={busy} save={save} view={view} Modal={Modal}/>}/>;
   if (tab === "tickets")
     return (
       <>
@@ -2586,28 +2590,6 @@ function StudentSignals({d,days,inactive,detail,metric,onExport}) {
   </section>;
 }
 
-function PlatformControls({d,busy,save}){
- const [draft,setDraft]=useState(d),[review,show]=useState(false),[reason,note]=useState("");
- const update=(k,v)=>setDraft(old=>({...old,[k]:v}));
- const sections=[
- ["Availability",ShieldCheck,[["maintenance","Maintenance mode","Pause student website and API operations. Staff console stays reachable."],["registration","New registrations","Allow creation of new Supabase Auth users, including first-time Google sign-in."]]],
- ["Student features",LayoutDashboard,[["smart_revision","Smart Revision","Pause revision, learning roadmap APIs and their reminder jobs."],["achievements","Achievements","Pause student achievement collection and automatic background awards."],["leaderboard","Leaderboard","Pause student rankings API."],["public_profiles","Public profiles","Pause other-user profile endpoints. Own profile remains available."],["notifications","Notifications","Pause inbox API, new admin sends and revision notices."],["rewind","Annual Rewind","Student-side visibility only. Shared historical analytics remain available."]]],
- ["Integrations",Link2,[["leetcode","LeetCode","Pause verification, imports and future platform fetches."],["codeforces","Codeforces","Pause verification and future sync fetches."],["github","GitHub","Pause OAuth connection and future sync fetches."],["gfg","GeeksforGeeks","Pause verification and future sync fetches."]]],
- ["Administrative controls",Settings,[["feedback","Student feedback","Allow new reports. Existing inbox stays available."],["awards","Special achievements","Allow badge creation and manual grants. Revocation stays available."],["auto_sync","Automatic sync","Enable scheduled background platform sync."]]]
- ];
- const numbers=[["sync_hours","Automatic sync interval",[6,8,12,24],"hours"],["manual_daily","Manual starts per student per IST day",[2,4,8,12,24,48],"starts"],["hours","Sync warning threshold",[6,12,24,48],"hours"],["cache_seconds","Leaderboard backend cache",[15,30,60,120],"seconds"],["run_retention","Scheduler history retention",[7,30,90],"days"]];
- const keys=[...sections.flatMap(s=>s[2].map(x=>x[0])),"message",...numbers.map(x=>x[0])];
- const changed=keys.filter(k=>draft[k]!==d[k]);
- const names=Object.fromEntries([...sections.flatMap(s=>s[2].map(([k,t])=>[k,t])),...numbers.map(([k,t])=>[k,t]),["message","Maintenance message"]]);
- const value=v=>typeof v==="boolean"?(v?"On":"Off"):String(v);
- return <>
- <section className="panel controls-summary"><div className="row"><div><span className={"tag "+(d.maintenance?"t3":"t2")}>{d.maintenance?"Maintenance active":"Student services available"}</span><h2>Platform configuration</h2><small>Live settings · requires recent MFA to save</small></div><ShieldCheck/></div><div className="control-overview"><div><small>Automatic sync</small><b>{d.auto_sync?"Every "+d.sync_hours+" hours":"Paused"}</b></div><div><small>Daily manual sync</small><b>{d.manual_daily} starts</b></div><div><small>Next scheduled attempt</small><b>{d.auto_sync&&!d.maintenance&&d.nextSync?new Date(d.nextSync).toLocaleString():"Paused"}</b></div></div></section>
- <div className="control-grid">{sections.map(([heading,Icon,items])=><section className="panel stack control-section" key={heading}><h2><Icon/> {heading}</h2>{items.map(([k,name,desc])=><label className="control-toggle" key={k}><span><b>{name}</b><small>{desc}</small></span><input type="checkbox" role="switch" checked={draft[k]} onChange={e=>update(k,e.target.checked)}/></label>)}{heading==="Availability"&&<label className="control-message"><small>Maintenance message</small><textarea value={draft.message} maxLength={240} onChange={e=>update("message",e.target.value)} rows={3}/></label>}</section>)}</div>
- <section className="panel stack"><h2><Activity/> System limits</h2><p>The existing two-per-hour limit remains active. Running jobs may finish before changed controls apply.</p><div className="control-grid">{numbers.map(([k,t,opts,unit])=><label className="control-select" key={k}><b>{t}</b><select value={draft[k]} onChange={e=>update(k,Number(e.target.value))}>{opts.map(n=><option key={n} value={n}>{n} {unit}</option>)}</select></label>)}</div><small>Retention affects scheduler history only. Administrative audit logs are retained.</small></section>
- <div className="panel row control-save"><div><b>{changed.length?changed.length+" unsaved changes":"All changes saved"}</b><p>Backend refreshes settings within 15 seconds, student UI within 30 seconds.</p></div><div className="actions"><button disabled={!changed.length||busy} onClick={()=>{setDraft(d);note("")}}>Discard</button><button className="primary" disabled={!changed.length||busy||draft.message.trim().length<5} onClick={()=>show(true)}><Eye/> Review changes</button></div></div>
- {review&&<Modal wide title="Confirm platform settings" close={()=>!busy&&show(false)}><p>These changes affect student access and background operations.</p><div className="change-list">{changed.map(k=><div className="row" key={k}><b>{names[k]}</b><small>{value(d[k])} → {value(draft[k])}</small></div>)}</div>{draft.maintenance&&<p role="alert">Maintenance will pause the student API and website. The console remains accessible.</p>}<form className="stack" onSubmit={e=>{e.preventDefault();save("saveSite",{...Object.fromEntries(keys.map(k=>[k,draft[k]])),revision:d.revision,reason});show(false)}}><input aria-label="Reason for settings change" value={reason} onChange={e=>note(e.target.value)} placeholder="Reason for audit log" required minLength={5} maxLength={180}/><button className="primary" disabled={busy||reason.trim().length<5}>Apply changes</button></form></Modal>}
- </>;
-}
 function StaffControls({d,me,busy,save}){
  const [email,setEmail]=useState(""),[found,find]=useState(null),[lookupBusy,loading]=useState(false),[error,err]=useState(""),[action,choose]=useState(null),[role,setRole]=useState("MODERATOR"),[reason,note]=useState("");
  async function lookup(e){e.preventDefault();loading(true);find(null);err("");try{const list=await api("stafflookup",{email:email.trim()});find(list[0]||false)}catch(x){err(x.message)}finally{loading(false)}}

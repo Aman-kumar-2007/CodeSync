@@ -1,9 +1,22 @@
-.page-maintenance-controls .pm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
-.page-maintenance-controls .pm-grid button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-width:0;white-space:normal;text-align:left;padding:12px;border:1px solid var(--edge);background:var(--card);border-radius:12px}
-.page-maintenance-controls .pm-grid button[aria-pressed="true"]{border-color:var(--brand);background:var(--soft)}
-.page-maintenance-controls .pm-grid span{font-weight:700;overflow-wrap:anywhere}
-.page-maintenance-controls .pm-paused{color:var(--ac);font-weight:700}
-.page-maintenance-controls .pm-editor{border:1px solid var(--edge);border-radius:12px;padding:14px;min-width:0}
+.page-maintenance-controls .pm-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.page-maintenance-controls .pm-list{min-width:0;gap:10px}
+.page-maintenance-controls .pm-counts{display:flex;gap:5px;flex-wrap:wrap}
+.page-maintenance-controls .pm-search{display:flex;align-items:center;gap:8px;border:1px solid var(--edge);border-radius:10px;padding:0 10px;color:var(--muted)}
+.page-maintenance-controls .pm-search input{border:0;outline:none;flex:1;min-width:0;background:transparent;padding-inline:0}
+.page-maintenance-controls .pm-filter{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.page-maintenance-controls .pm-filter input{min-height:0;width:16px;height:16px;accent-color:var(--brand)}
+.page-maintenance-controls .pm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.page-maintenance-controls .pm-grid button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:0;min-height:65px;white-space:normal;text-align:left;padding:9px 11px;border:1px solid var(--edge);background:var(--card);border-radius:10px}
+.page-maintenance-controls .pm-grid button[aria-pressed=true]{border-color:var(--brand);background:var(--soft)}
+.page-maintenance-controls .pm-grid span{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.page-maintenance-controls .pm-grid small{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.page-maintenance-controls .pm-grid small i{width:7px;height:7px;border-radius:50%;background:#16a34a;flex:none}
+.page-maintenance-controls .pm-grid .pm-paused i{background:#d97706}
+.page-maintenance-controls .pm-grid .pm-paused{font-weight:700;color:var(--ink)}
+.page-maintenance-controls .pm-editor{border:1px solid var(--edge);border-radius:12px;padding:16px;min-width:0;background:var(--bg);gap:13px}
+.page-maintenance-controls .pm-editor-title h3{font-size:16px;font-weight:700;margin:0}
 .page-maintenance-controls .pm-editor textarea,.page-maintenance-controls .pm-editor input:not([role=switch]){width:100%;min-width:0;box-sizing:border-box}
 .page-maintenance-controls .pm-editor textarea{resize:vertical;border:1px solid var(--edge);background:var(--card);color:var(--ink);border-radius:10px;padding:9px 12px;font-family:inherit}
-.page-maintenance-controls .actions{flex-wrap:wrap}
+.page-maintenance-controls .actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:1000px){.page-maintenance-controls .pm-layout{grid-template-columns:1fr}}
+@media(max-width:420px){.page-maintenance-controls .pm-grid button{padding:8px;min-height:60px}.page-maintenance-controls .pm-editor{padding:12px}.page-maintenance-controls .pm-editor .actions{justify-content:space-between}}
