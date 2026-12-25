@@ -108,6 +108,7 @@ router.put(
                         fullName:
                             req.body?.fullName,
                         username: req.body?.username,
+                        academics: req.body?.academics,
                     }
                 )
 

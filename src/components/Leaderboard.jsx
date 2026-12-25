@@ -1,3 +1,4 @@
+import {years,yearLabel} from "./AcademicDetails"
 import CodeSyncLoader from "./CodeSyncLoader";
 import { useEffect, useState } from "react"
 import { Link } from "react-router"
@@ -323,6 +324,7 @@ function PodiumCard({ student, position }) {
 function Leaderboard() {
     const [students, setStudents] = useState([])
     const [searchQuery, setSearchQuery] = useState("")
+    const [yearFilter,setYearFilter]=useState("all")
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState("")
     const [currentUserId, setCurrentUserId] = useState(null)
@@ -369,7 +371,7 @@ function Leaderboard() {
                 }
 
                 const response = await fetch(
-                    "https://codesync-su2x.onrender.com/api/leaderboard",
+                    (import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com")+"/api/leaderboard",
                     {
                         method: "GET",
                         headers: {
@@ -449,6 +451,7 @@ function Leaderboard() {
             const query =
                 searchQuery.trim().toLowerCase()
 
+            if(yearFilter!=="all"&&(yearFilter==="unset"?student.academicYear!=null:Number(student.academicYear)!==Number(yearFilter)))return false
             if (!query) return true
 
             return (
@@ -486,7 +489,7 @@ function Leaderboard() {
 
     useEffect(() => {
         setCurrentPage(1)
-    }, [searchQuery])
+    }, [searchQuery,yearFilter])
 
     useEffect(() => {
         if (
@@ -567,7 +570,7 @@ function Leaderboard() {
                     "
                 />
 
-                <div className="flex items-start justify-between gap-6">
+                <div className="flex flex-col items-start justify-between gap-4 lg:flex-row">
                     <div>
                         <div className="flex items-center gap-2">
                             <div
@@ -594,7 +597,9 @@ function Leaderboard() {
                         </p>
                     </div>
 
-                    {/* Search */}
+                    {/* Search and year filter */}
+                    <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+                    <select aria-label="Academic year filter" value={yearFilter} onChange={e=>setYearFilter(e.target.value)} className="h-10 rounded-lg border border-border bg-secondary px-3 text-xs text-foreground"><option value="all">All years</option>{years.map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}<option value="unset">Year not set</option></select>
                     <div
                         className="
                             flex h-10 w-full max-w-[400px]
@@ -625,7 +630,9 @@ function Leaderboard() {
                             "
                         />
                     </div>
+                    </div>
                 </div>
+                {(yearFilter!=="all"||searchQuery.trim())&&<p className="mt-3 text-xs text-muted-foreground">Filtered results retain their original overall rank and score.</p>}
             </div>
 
             {/* ================================================= */}
@@ -677,7 +684,7 @@ function Leaderboard() {
                     {/* PODIUM */}
                     {/* ================================================= */}
 
-                    {topStudents.length > 0 ? (
+                    {topStudents.length > 0 ? (yearFilter==="all"&&!searchQuery.trim()&& (
                         <div
                             className="
                                 mb-7 grid grid-cols-1
@@ -715,7 +722,7 @@ function Leaderboard() {
                                 />
                             )}
                         </div>
-                    ) : (
+                    )) : (
                         <div
                             className="
                                 mb-7 flex min-h-[220px]
@@ -740,7 +747,7 @@ function Leaderboard() {
                             </p>
 
                             <p className="mt-1 text-xs text-muted-foreground">
-                                Try changing your search.
+                                Try changing your search or year filter.
                             </p>
                         </div>
                     )}
@@ -761,8 +768,8 @@ function Leaderboard() {
                         <div
                             className="
                                 grid
-                                grid-cols-[45px_minmax(150px,1fr)_100px_80px_90px_110px]
-                                min-w-[680px]
+                                grid-cols-[45px_minmax(150px,1fr)_85px_100px_80px_90px_110px]
+                                min-w-[765px]
                                 items-center
                                 border-b border-border
                                 bg-secondary/30
@@ -788,6 +795,7 @@ function Leaderboard() {
                             >
                                 Student
                             </span>
+                            <span title="Self-reported academic year" className="text-center text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Year</span>
 
                             <span
                                 className="
@@ -848,8 +856,8 @@ function Leaderboard() {
                                             }
                                             className={`
                                                 group grid
-                                                grid-cols-[45px_minmax(150px,1fr)_100px_80px_90px_110px]
-                                                min-w-[680px]
+                                                grid-cols-[45px_minmax(150px,1fr)_85px_100px_80px_90px_110px]
+                                                min-w-[765px]
                                                 items-center
                                                 border-b
                                                 border-border
@@ -967,6 +975,7 @@ function Leaderboard() {
                                                 </div>
                                             </div>
 
+                                            <span className="text-center text-xs text-muted-foreground">{student.academicYear?yearLabel(student.academicYear):"—"}</span>
                                             {/* Score */}
 
                                             <p
@@ -1042,7 +1051,7 @@ function Leaderboard() {
                         ) : (
                             <div
                                 className="
-                                    flex min-h-[150px] min-w-[680px]
+                                    flex min-h-[150px] min-w-[765px]
                                     items-center
                                     justify-center
                                 "
@@ -1057,7 +1066,7 @@ function Leaderboard() {
 
                         <div
                             className="
-                                flex min-w-[680px] items-center
+                                flex min-w-[765px] items-center
                                 justify-between gap-4 px-5 py-4
                             "
                         >
