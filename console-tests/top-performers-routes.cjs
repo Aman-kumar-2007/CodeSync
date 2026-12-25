@@ -3,7 +3,7 @@ const uid="10000000-0000-4000-8000-000000000001",sid="10000000-0000-4000-8000-00
 let calls=[],errorCode=null;
 const db={auth:{getUser:async()=>({data:{user:{id:uid}}})},rpc:async(name,p)=>{calls.push({name,p});return errorCode?{error:{code:errorCode}}:{data:{version:1,coder:{rows:[]},developer:{rows:[]}}}}};
 const app=express();app.use("/api/admin",require("../backend/src/admin/router")(db,origin));
-const post=(body,aal="aal2",sub=uid,from=origin)=>request(app).post("/api/admin/topPerformers").set("Origin",from).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub,session_id:sid,aal})).toString("base64url")+".sig").send(body);
+const post=(body,aal="aal2",sub=uid,from=origin)=>request(app).post("/api/admin/topPerformers").set("Origin",from).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub,session_id:sid,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}]})).toString("base64url")+".sig").send(body);
 (async()=>{
  const args={period:"week",anchor:"2025-01-15"};
  const r=await post(args).expect(200);assert.equal(r.headers["cache-control"],"no-store");assert.equal(calls[0].name,"cs_console_top_performers");assert.deepEqual(calls[0].p,{actor_id:uid,sid,op:"topPerformers",args});

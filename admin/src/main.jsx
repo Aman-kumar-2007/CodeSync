@@ -51,6 +51,8 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
+import ConfirmAction from "./ConfirmAction";
+import StaffControls from "./StaffControls";
 import RoadmapInsights from "./RoadmapInsights";
 import SettingsWorkspace from "./SettingsWorkspace";
 import PlatformControls from "./PlatformControls";
@@ -83,7 +85,11 @@ async function api(op, args = {}) {
     throw Error(e.name === "TimeoutError" ? "Request timed out. Please retry shortly." : "Cannot reach CodeSync API. Please retry shortly.");
   }
   const result = await r.json().catch(()=>({}));
-  if (!r.ok) throw Object.assign(Error(result.error || "Request failed ("+r.status+")"),{status:r.status});
+  if (!r.ok) {
+    const error=Object.assign(Error(result.error || "Request failed ("+r.status+")"),{status:r.status,code:result.code});
+    if(["MFA_EXPIRED","MFA_REQUIRED"].includes(error.code))window.dispatchEvent(new Event("cs-admin-mfa-required"));
+    throw error;
+  }
   if (
     ["students", "overview", "compare", "export"].includes(op) &&
     result.data?.scope !== "auth-v3"
@@ -181,22 +187,29 @@ function App() {
   },[]);
   useEffect(()=>{
     if(!me)return;
-    let live=true,running=false;
+    let live=true,running=false,reauthenticating=false;
+    function reverify(){
+      if(!live||leaving.current||reauthenticating)return;
+      reauthenticating=true;
+      setMe(null);setFactor(null);restore();
+    }
     async function verify(){
       if(!live||running||document.hidden||leaving.current)return;
       running=true;
       try {
-        if(await api("check")!==true)throw Object.assign(Error("Access denied"),{status:403});
+        if(await api("sessionStatus")!==true)throw Object.assign(Error("Access denied"),{status:403});
       } catch(e) {
-        if(!live||leaving.current)return;
+        if(!live||leaving.current||reauthenticating)return;
+        if(["MFA_EXPIRED","MFA_REQUIRED"].includes(e.code)){reverify();return;}
         setMe(null);setFactor(null);
         if(sessionDenied(e)){await clearSession();goToLogin("expired");}
         else {setMode("retry");err("Session verification unavailable. Please retry.");}
       } finally {running=false;}
     }
+    window.addEventListener("cs-admin-mfa-required",reverify);
     const timer=setInterval(verify,60000);
     document.addEventListener("visibilitychange",verify);
-    return()=>{live=false;clearInterval(timer);document.removeEventListener("visibilitychange",verify);};
+    return()=>{live=false;clearInterval(timer);window.removeEventListener("cs-admin-mfa-required",reverify);document.removeEventListener("visibilitychange",verify);};
   },[me?.id,me?.role]);
   async function enter(e) {
     e.preventDefault();
@@ -246,6 +259,7 @@ function App() {
                     <img className="mx-auto" width="192" src={factor.totp.qr_code} alt="Authenticator enrollment QR code" />
                   </>
                 )}
+                <p>Verify once for up to 4 hours of admin access.</p>
                 <label>
                   Authenticator code
                   <input required autoComplete="one-time-code" name="code" maxLength={6} inputMode="numeric" pattern="[0-9]{6}" />
@@ -927,7 +941,7 @@ function Console({ me, logout, onRename=()=>{} }) {
           {d && tab === "integrity" && <Integrity data={d} api={api} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)}/>}
           {d && tab === "backupHistory" && <BackupRecovery data={d} api={api} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)}/>}
           {d && tab === "accountSettings" && <AdminAccount data={d} api={api} db={db} Modal={Modal} Table={Table} refresh={()=>reload(t=>t+1)} me={me} onRename={onRename} dark={dark} setTheme={v=>{theme(v);localStorage.csTheme=v?"dark":"light"}} accent={accent} colors={shades} setAccent={v=>{color(v);localStorage.csColor=v}}/>}
-          {d && tab === "staff" && <StaffControls d={d} me={me} busy={busy} save={(op,body)=>run(async()=>{await api(op,body);notify("Staff access updated");reload(t=>t+1)})}/>}
+          {d && tab === "staff" && <StaffControls d={d} me={me} busy={busy} api={api} Modal={Modal} Table={Table} save={(op,body)=>run(async()=>{await api(op,body);notify("Staff access updated");reload(t=>t+1)})}/>}
           {d && tab === "audit" && (
             <Table
               headers={["When", "Action", "Actor", "Target", "Details"]}
@@ -2323,7 +2337,7 @@ function Communicate({ d, banner, initial, refresh }) {
     [busy, lock] = useState(false),
     [error, err] = useState(""),
     [result, done] = useState(""),
-    [pending, preview] = useState(null);
+    [pending, preview] = useState(null), [withdrawal,setWithdrawal]=useState(null);
   const campaign = React.useRef(null);
   async function perform(fn) {
     if (busy) return;
@@ -2516,13 +2530,7 @@ function Communicate({ d, banner, initial, refresh }) {
                       {Date.parse(r.starts) > Date.now() ? "Scheduled" : "Live"}
                       <button
                         disabled={busy}
-                        onClick={() => {
-                          if (confirm("Withdraw this announcement?"))
-                            perform(async () => {
-                              await api("withdraw", { id: r.id });
-                              refresh();
-                            });
-                        }}
+                        onClick={() => setWithdrawal(r)}
                       >
                         Withdraw
                       </button>
@@ -2540,6 +2548,7 @@ function Communicate({ d, banner, initial, refresh }) {
           <p>No campaigns on this page.</p>
         )}
       </section>
+      {withdrawal&&<ConfirmAction title="Withdraw announcement?" confirmLabel="Withdraw" onCancel={()=>setWithdrawal(null)} onConfirm={()=>{const id=withdrawal.id;setWithdrawal(null);perform(async()=>{await api("withdraw",{id});refresh()})}}><p>{withdrawal.title}</p><p>This announcement will no longer be shown to students.</p></ConfirmAction>}
       {pending && (
         <Modal
           wide
@@ -2574,15 +2583,3 @@ function StudentSignals({d,days,inactive,detail,metric,onExport}) {
   </section>;
 }
 
-function StaffControls({d,me,busy,save}){
- const [email,setEmail]=useState(""),[found,find]=useState(null),[lookupBusy,loading]=useState(false),[error,err]=useState(""),[action,choose]=useState(null),[role,setRole]=useState("MODERATOR"),[reason,note]=useState("");
- async function lookup(e){e.preventDefault();loading(true);find(null);err("");try{const list=await api("stafflookup",{email:email.trim()});find(list[0]||false)}catch(x){err(x.message)}finally{loading(false)}}
- function open(r,kind){setRole(r.access_level==="ADMIN"?"ADMIN":"MODERATOR");note("");choose({r,kind})}
- const matrix=[["Dashboard, analytics, student insights",true,true,true],["Platform monitoring, reports, leaderboard review",true,true,false],["Awards and communication",true,true,false],["Student restriction and sync",true,true,false],["Staff access, integrity, recovery and platform settings",true,false,false]];
- return <>
- <div className="panel stack"><div className="row"><div><h2>Staff directory</h2><p>Invite access for an existing, email-verified Supabase account. No password or service key is required.</p></div><ShieldCheck/></div><form className="tools" onSubmit={lookup}><label className="field"><Search/><input type="email" required maxLength={254} placeholder="Exact verified email address" value={email} onChange={e=>{setEmail(e.target.value);find(null)}}/></label><button disabled={lookupBusy}><Search/> {lookupBusy?"Searching…":"Find account"}</button></form>{error&&<p role="alert">{error}</p>}{found===false&&<p>No verified account found.</p>}{found&&<div className="row glow"><div><b>{found.email}</b><p>{found.access_level||"No staff access"}</p></div>{found.access_level!=="SUPER_ADMIN"&&<button className="primary" onClick={()=>open({...found,uid:found.id},"access")}><UserPlus/> Configure access</button>}</div>}</div>
- <section className="panel stack"><div className="row"><h2>Administrators</h2><small>{d.filter(r=>r.enabled).length} enabled of {d.length}</small></div><div className="staff-list">{d.map(r=><div className="staff-entry" key={r.uid}><div className="person"><span>{(r.email||"CS").slice(0,2).toUpperCase()}</span><div><b>{r.email||r.uid}</b><small>{r.access_level.replaceAll("_"," ")} · {r.sessions} active MFA sessions</small></div></div><span className={"tag "+(r.enabled?"t2":"t3")}>{r.enabled?"Enabled":"Disabled"}</span><div className="actions">{r.uid===me.id||r.access_level==="SUPER_ADMIN"?<small>Protected</small>:<><button disabled={busy} onClick={()=>open(r,"access")}>Manage</button><button disabled={busy} onClick={()=>open(r,"revokeSessions")}>Revoke sessions</button></>}</div></div>)}</div></section>
- <section className="panel stack"><h2>Role permissions</h2><Table headers={["Permission","Super Admin","Admin","Moderator"]} rows={matrix.map(([t,...v])=>[t,...v.map((yes,i)=><span key={i} className={yes?"pos":"muted"}>{yes?<Check aria-label="Allowed"/>:<Minus aria-label="Unavailable"/>}</span>)])}/><small>Role changes and revocation require MFA within the previous five minutes. Super Admin access is protected from modification in the console.</small></section>
- {action&&<Modal title={action.kind==="access"?"Manage staff access":"Revoke console sessions"} close={()=>!busy&&choose(null)}><b>{action.r.email||action.r.uid}</b><form className="stack" onSubmit={e=>{e.preventDefault();save(action.kind,{uid:action.r.uid,reason,...(action.kind==="access"?{role}:{})});choose(null);find(null)}}>{action.kind==="access"&&<select value={role} onChange={e=>setRole(e.target.value)}><option value="ADMIN">Admin · operations and communications</option><option value="MODERATOR">Moderator · student insights</option>{action.r.access_level&&<option value="DISABLED">Disable staff access</option>}</select>}<p>Current console sessions are revoked. The staff member must sign in again for future access.</p><input required minLength={5} maxLength={200} placeholder="Reason for audit log" value={reason} onChange={e=>note(e.target.value)}/><button className="primary" disabled={busy||reason.trim().length<5}>Confirm change</button></form></Modal>}
- </>;
-}

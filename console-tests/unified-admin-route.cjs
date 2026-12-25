@@ -6,7 +6,7 @@ const staff="10000000-0000-4000-8000-000000000001";
 const student="10000000-0000-4000-8000-000000000002";
 const tokens=new Map();
 function token(uid,aal){
-  const raw="header."+Buffer.from(JSON.stringify({sub:uid,session_id:uid,aal})).toString("base64url")+".signature";
+  const raw="header."+Buffer.from(JSON.stringify({sub:uid,session_id:uid,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}]})).toString("base64url")+".signature";
   tokens.set(raw,uid);return raw;
 }
 const staffAal1=token(staff,"aal1"),staffAal2=token(staff,"aal2"),studentAal2=token(student,"aal2");

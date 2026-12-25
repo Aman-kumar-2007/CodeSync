@@ -10,7 +10,7 @@ const fake = {
       token.endsWith("bad") ? { error: true } : { data: { user: { id } } },
   },
   rpc: async (name, p) =>
-    p.op === "audit" ? { error: { code: "42501" } } : { data: p.actor_id },
+    ["audit","access"].includes(p.op) ? { error: { code: "42501" } } : { data: p.actor_id },
 };
 app.use("/api/admin", require("../backend/src/admin/router")(fake, origin));
 async function run() {
@@ -22,7 +22,7 @@ async function run() {
         "Authorization",
         "Bearer h." +
           Buffer.from(
-            JSON.stringify({ sub: id, session_id: id, aal }),
+            JSON.stringify({ sub: id, session_id: id, aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}] }),
           ).toString("base64url") +
           "." +
           sig,

@@ -1,0 +1,6 @@
+.staff-lookup-result{padding:14px;border:1px solid var(--edge);border-radius:12px;background:color-mix(in srgb,var(--brand) 4%,var(--card))}
+.staff-lookup-result b,.staff-entry b{overflow-wrap:anywhere}
+.staff-blocked{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:10px;color:var(--ink);background:color-mix(in srgb,#d97706 10%,var(--card));border:1px solid color-mix(in srgb,#d97706 30%,var(--edge))}
+.staff-blocked>svg{color:#d97706;margin-top:3px}
+.staff-blocked p{margin:4px 0 0}
+@media(max-width:500px){.staff-lookup-result>.row{align-items:flex-start;flex-wrap:wrap}}

@@ -3,7 +3,7 @@ const uid="10000000-0000-4000-8000-000000000001",sid="10000000-0000-4000-8000-00
 let calls=[],errorCode=null;
 const db={auth:{getUser:async()=>({data:{user:{id:uid}}})},rpc:async(name,p)=>{calls.push({name,p});return errorCode?{error:{code:errorCode}}:{data:{version:1,coder:{rows:[]},developer:{rows:[]}}}}};
 const app=express();app.use("/api/admin",require("../backend/src/admin/router")(db,origin));
-const post=(body,aal="aal2",sub=uid,from=origin)=>request(app).post("/api/admin/roadmapInsights").set("Origin",from).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub,session_id:sid,aal})).toString("base64url")+".sig").send(body);
+const post=(body,aal="aal2",sub=uid,from=origin)=>request(app).post("/api/admin/roadmapInsights").set("Origin",from).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub,session_id:sid,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}]})).toString("base64url")+".sig").send(body);
 (async()=>{
  const args={page:1,search:"",track:"all",status:"all"};
  const r=await post(args).expect(200);assert.equal(r.headers["cache-control"],"no-store");assert.equal(calls[0].name,"cs_console_roadmap_insights");assert.deepEqual(calls[0].p,{actor_id:uid,sid,op:"roadmapInsights",args});
@@ -13,7 +13,7 @@ const post=(body,aal="aal2",sub=uid,from=origin)=>request(app).post("/api/admin/
  assert.equal(calls.length,1);
  errorCode="42501";await post(args).expect(403);errorCode="PGRST202";await post(args).expect(503);errorCode="22023";await post(args).expect(400);
  errorCode=null;
- const detail=body=>request(app).post("/api/admin/roadmapInsightDetail").set("Origin",origin).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub:uid,session_id:sid,aal:"aal2"})).toString("base64url")+".sig").send(body);
+ const detail=body=>request(app).post("/api/admin/roadmapInsightDetail").set("Origin",origin).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub:uid,session_id:sid,aal:"aal2",amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}]})).toString("base64url")+".sig").send(body);
  await detail({id:uid}).expect(200); assert.equal(calls.at(-1).name,"cs_console_roadmap_insights");
  await detail({id:"bad"}).expect(400); await detail({id:uid,uid}).expect(400);
  console.log("PASS Roadmap Insights HTTP: token identity, MFA, origin, validation, no-store, RPC routing and migration errors");

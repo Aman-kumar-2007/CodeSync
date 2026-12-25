@@ -21,7 +21,7 @@ const uid="10000000-0000-4000-8000-000000000001",sheet="10000000-0000-4000-8000-
  adm.use("/api/admin",require("../backend/src/admin/router")({auth:{getUser:async()=>({data:{user:{id:uid}}})},rpc:async(name,args)=>{assert.equal(name,"cs_console_sheets");assert.equal(args.actor_id,uid);adminCalls++;return {data:{problems:[],sheets:[]}}}},origin));
  const adminPost=(op,args={},aal="aal2",age=0)=>request(adm).post("/api/admin/"+op).set("Origin",origin).set("Authorization","Bearer h."+Buffer.from(JSON.stringify({sub:uid,session_id:sheet,aal,amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)-age}]})).toString("base64url")+".sig").send(args);
  await adminPost("sheetsAdmin",{},"aal1").expect(403);await adminPost("sheetsAdmin").expect(200);
- await adminPost("addSheetProblem",add,"aal2",301).expect(403);await adminPost("addSheetProblem",add).expect(200);
+ await adminPost("addSheetProblem",add,"aal2",14400).expect(403);await adminPost("addSheetProblem",add).expect(200);
  const large={id:null,revision:null,title:"Large sheet",description:"",published:true,ids:Array.from({length:150},(_,i)=>"lc:"+("a".repeat(60))+i),reason:"Testing valid larger request"};
  await adminPost("savePublicSheet",large).expect(200);assert.equal(adminCalls,3);
  console.log("PASS Smart Sheets routes: auth identity, validation, safe revision import, canonical source validation");
