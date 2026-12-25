@@ -114,7 +114,7 @@ app.use("/api/lc-import", cors((req, done) => {
         return done(null, { origin, methods: ["POST"], allowedHeaders: ["Content-Type", "Authorization"] })
     }
     return done(null, corsOptions)
-}), (req,res,next)=>gate({method:req.method,path:"/lc-import"+req.path},res,next), express.json({ limit: "256kb" }), require("./routes/lcImport.routes"))
+}), (req,res,next)=>gate({method:req.method,path:"/lc-import"+req.path,headers:req.headers,query:req.query},res,next), express.json({ limit: "256kb" }), require("./routes/lcImport.routes"))
 
 if (process.env.ADMIN_ORIGIN) {
     app.use("/api/admin", require("./admin/router")(supabase, process.env.ADMIN_ORIGIN))

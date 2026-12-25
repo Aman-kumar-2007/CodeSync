@@ -52,7 +52,7 @@ function createRouter({db,auth,engine=provider,readContext=async()=>null}){
    res.status(200).set({"Content-Type":"application/x-ndjson; charset=utf-8","X-Accel-Buffering":"no","Cache-Control":"private, no-store, no-transform"});res.flushHeaders();
    frame({type:"start",conversation:admitted.conversation,turn:admitted.turn,used:admitted.used,limit:admitted.limit,user_text:admitted.user_text,action:admitted.action});
    let context=null,timer;
-   if(b.personalize){try{context=await Promise.race([readContext(req.userId),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000)})])}catch{}finally{clearTimeout(timer)}if(b.page)context={...(context||{}),currentPage:b.page}}
+   if(b.personalize){try{context=await Promise.race([readContext(req.userId,req.maintenancePreviewScopes?.has("global")===true),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000)})])}catch{}finally{clearTimeout(timer)}if(b.page)context={...(context||{}),currentPage:b.page}}
    if(abort.signal.aborted)return;
    const reply=await engine.streamChat({message:admitted.prompt||(action==="message"?b.message.trim():""),history:admitted.history||[],context,signal:abort.signal,
     permit:async()=>{const result=await rpc(req.userId,"retry",{turn:admitted.turn});if(result?.turn!==admitted.turn)throw fail(503,"AI retry reservation failed.");},
@@ -78,6 +78,6 @@ function createRouter({db,auth,engine=provider,readContext=async()=>null}){
 }
 function liveRouter(){
  const core=require("../revision/core");
- return createRouter({db:core.db,auth:require("../middleware/auth.middleware"),readContext:uid=>require("./context").readContext(uid,core.db,core)});
+ return createRouter({db:core.db,auth:require("../middleware/auth.middleware"),readContext:(uid,globalPreview)=>require("./context").readContext(uid,core.db,core,globalPreview)});
 }
 module.exports={createRouter,liveRouter};

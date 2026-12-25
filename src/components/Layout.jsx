@@ -1,5 +1,6 @@
 import {useSiteControls} from "../lib/SiteControls"
-import {canMountPage} from "../lib/pageMaintenance"
+import {canMountPage,previewActive} from "../lib/pageMaintenance"
+import {ShieldCheck} from "lucide-react"
 import PageMaintenance from "./PageMaintenance"
 import AdminBanners from "./AdminBanners"
 import { useLayoutEffect, useState } from "react"
@@ -43,6 +44,7 @@ function Layout({ children, activePage, setActivePage, onLogout, profile, userId
                     sidebarCollapsed={sidebarCollapsed}
                     onMenuClick={() => setMobileSidebarOpen(true)}
                 />
+                {previewActive(flags,activePage)&&!pageBlocked&&<div role="status" className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary sm:mx-6"><ShieldCheck size={16}/> Maintenance preview — authorized testing access</div>}
                 {userId && <AdminBanners key={"banners:" + userId} userId={userId} visible={activePage === "Dashboard"&&!pageBlocked} />}
                 <div ref={pageRef}>{pageBlocked?<PageMaintenance page={activePage} onBack={fallbackPage?()=>setActivePage(fallbackPage):undefined}/>:paused?<section className="m-5 rounded-xl border border-border bg-card p-6 space-y-3"><h2 className="font-bold">Temporarily unavailable</h2><p className="text-muted-foreground">The CodeSync team has paused this feature. Your saved data is retained.</p><button className="rounded-lg border px-4 py-2 text-primary" onClick={()=>setActivePage("Dashboard")}>Back to dashboard</button></section>:null}{!paused&&children}</div>
                 {userId&&canMountPage(flags,"SyncMate")&&<SyncMateHost key={userId} activePage={activePage} go={setActivePage}/>}

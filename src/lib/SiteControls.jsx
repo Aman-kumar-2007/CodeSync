@@ -1,28 +1,57 @@
-import { createContext, useContext, useEffect, useState } from "react"
-import { Wrench, RefreshCw, ShieldAlert, LogOut } from "lucide-react"
+import { createContext, useContext, useEffect, useRef, useState } from "react"
+import { Wrench, RefreshCw, ShieldAlert, LogOut, LogIn } from "lucide-react"
+import { hasPreview } from "./pageMaintenance"
 import { supabase } from "./supabase"
 import { accountRole, sendToLogin, roleNotice } from "../../admin/src/loginRouting"
-const initial={maintenance:false,registration:true,smart_revision:true,achievements:true,leaderboard:true,public_profiles:true,notifications:true,rewind:true,leetcode:true,codeforces:true,github:true,gfg:true,feedback:true,pageMaintenance:{},pageStatusReady:false}
+const initial={maintenance:false,registration:true,smart_revision:true,achievements:true,leaderboard:true,public_profiles:true,notifications:true,rewind:true,leetcode:true,codeforces:true,github:true,gfg:true,feedback:true,pageMaintenance:{},pageStatusReady:false,preview:[]}
 const ControlContext=createContext(initial)
 export const useSiteControls=()=>useContext(ControlContext)
 export function SiteControlsProvider({children,initialUid}){
  const [settings,change]=useState(initial)
+ const [viewerUid,setViewerUid]=useState(initialUid)
+ const [showLogin,setShowLogin]=useState(false)
+ const viewerRef=useRef(initialUid)
  const [access,setAccess]=useState(initialUid!==undefined?"allowed":"checking")
  const [retry,bump]=useState(0)
  const [statusRetry,bumpStatus]=useState(0)
  useEffect(()=>{
-  let live=true,running=false
+  let live=true,sequence=0,queued,running=false,known=viewerRef.current
   async function refresh(){
    if(running||document.hidden)return
-   running=true
-   try{const {data,error}=await supabase.rpc("cs_site_controls").abortSignal(AbortSignal.timeout(8000))
-    if(live&&!error&&data&&typeof data.maintenance==="boolean")change({...data,pageMaintenance:data.pageMaintenance||{},pageStatusReady:true})
-   }catch{}finally{running=false}
+   const n=++sequence;running=true
+   try{
+    const {data,error}=await supabase.rpc("cs_site_controls_for_me").abortSignal(AbortSignal.timeout(8000))
+    if(!live||n!==sequence)return
+    if(!error&&data&&typeof data.maintenance==="boolean"){
+     const uid=data.previewUid??null
+     change({...data,pageMaintenance:data.pageMaintenance||{},preview:uid===known&&uid?data.preview||[]:[],pageStatusReady:true})
+    }else{
+     // Older backend or failed identity check: public controls only, never retain a stale exception.
+     const fallback=await supabase.rpc("cs_site_controls").abortSignal(AbortSignal.timeout(8000))
+     if(live&&n===sequence){
+      if(!fallback.error&&typeof fallback.data?.maintenance==="boolean")change({...fallback.data,pageMaintenance:fallback.data.pageMaintenance||{},preview:[],pageStatusReady:true})
+      else change(old=>({...old,preview:[]}))
+     }
+    }
+   }catch{if(live&&n===sequence)change(old=>({...old,preview:[]}))}
+   finally{if(n===sequence)running=false}
   }
-  refresh();const timer=setInterval(refresh,30000)
+  const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+   const uid=session?.user?.id??null
+   if(known!==uid){known=uid;viewerRef.current=uid;setViewerUid(uid);setShowLogin(false);sequence++;running=false;change(old=>({...old,preview:[]}))}
+   clearTimeout(queued);queued=setTimeout(refresh,0)
+  })
+  refresh();const timer=setInterval(refresh,15000)
   document.addEventListener("visibilitychange",refresh)
-  return()=>{live=false;clearInterval(timer);document.removeEventListener("visibilitychange",refresh)}
- },[retry,statusRetry])
+  return()=>{live=false;sequence++;clearTimeout(queued);clearInterval(timer);subscription.unsubscribe();document.removeEventListener("visibilitychange",refresh)}
+ },[retry,statusRetry,initialUid])
+ // Expiry is enforced locally too, without waiting for the next polling cycle.
+ useEffect(()=>{
+  const times=(settings.preview||[]).map(g=>g.expires_at===null?Infinity:Date.parse(g.expires_at)).filter(t=>Number.isFinite(t)&&t>Date.now())
+  if(!times.length)return
+  const timer=setTimeout(()=>change(old=>({...old,preview:(old.preview||[]).filter(g=>g.expires_at===null||Date.parse(g.expires_at)>Date.now())})),Math.min(...times)-Date.now()+20)
+  return()=>clearTimeout(timer)
+ },[settings.preview])
  useEffect(()=>{
   let live=true,generation=0,lastUid=retry===0?initialUid:undefined,queued,checkedAt=retry===0&&initialUid!==undefined?Date.now():0,inFlightUid=undefined
   async function refresh(session){
@@ -63,8 +92,11 @@ export function SiteControlsProvider({children,initialUid}){
  },[retry])
  const legal=["/privacy-policy","/terms"].includes(window.location.pathname)
  const recovery=new URLSearchParams(window.location.search).get("reset-password")==="true"
- const blocked=(settings.maintenance||access!=="allowed")&&!recovery
+ const globalBlocked=settings.maintenance&&!hasPreview(settings,"global")
+ const loginDuringMaintenance=globalBlocked&&viewerUid===null&&showLogin&&access==="allowed"
+ const blocked=((globalBlocked&&!loginDuringMaintenance)||access!=="allowed")&&!recovery
+ const suspended=access==="suspended",checking=access==="checking"
  return <ControlContext.Provider value={{...settings,refreshPageStatus:()=>bumpStatus(n=>n+1)}}>
- {blocked&&!legal?<main className="min-h-screen bg-background text-foreground grid place-items-center p-6"><div className="max-w-lg w-full rounded-2xl border border-border bg-card p-8 space-y-5 text-center">{settings.maintenance?<Wrench size={40} className="mx-auto text-primary"/>:<ShieldAlert size={40} className="mx-auto text-primary"/>}<h1 className="text-2xl font-bold">{settings.maintenance?"CodeSync maintenance":access==="suspended"?"Account access suspended":access==="checking"?"Checking account access":"Access check unavailable"}</h1><p className="text-muted-foreground whitespace-pre-wrap">{settings.maintenance?settings.message:access==="suspended"?"Your saved data is retained. Contact CodeSync support for assistance.":access==="checking"?"Please wait while we verify your session.":"Please retry in a moment."}</p>{access!=="checking"&&<div className="flex justify-center flex-wrap gap-2"><button onClick={()=>bump(n=>n+1)} className="flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-4 py-2 text-primary"><RefreshCw size={16}/> Check again</button>{<button onClick={async()=>{const {error}=await supabase.auth.signOut({scope:"local"});if(!error)location.replace("/login");else setAccess("unavailable")}} className="flex items-center gap-2 rounded-xl border px-4 py-2"><LogOut size={16}/> Sign out</button>}</div>}<a href="/login?mode=admin" className="inline-flex items-center justify-center gap-2 text-sm text-primary"><ShieldAlert size={16}/> Login as Admin</a><p className="text-xs text-muted-foreground">This page checks automatically every 30 seconds.</p></div></main>:children}
+ {blocked&&!legal?<main className="min-h-screen bg-background text-foreground grid place-items-center p-6"><div className="max-w-lg w-full rounded-2xl border border-border bg-card p-8 space-y-5 text-center">{globalBlocked&&!suspended?<Wrench size={40} className="mx-auto text-primary"/>:<ShieldAlert size={40} className="mx-auto text-primary"/>}<h1 className="text-2xl font-bold">{suspended?"Account access suspended":globalBlocked?"CodeSync maintenance":checking?"Checking account access":"Access check unavailable"}</h1><p className="text-muted-foreground whitespace-pre-wrap">{suspended?"Your saved data is retained. Contact CodeSync support for assistance.":globalBlocked?settings.message:checking?"Please wait while we verify your session.":"Please retry in a moment."}</p>{!checking&&<div className="flex justify-center flex-wrap gap-2"><button onClick={()=>bump(n=>n+1)} className="flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-4 py-2 text-primary"><RefreshCw size={16}/> Check again</button>{globalBlocked&&viewerUid===null?<button onClick={()=>setShowLogin(true)} className="flex items-center gap-2 rounded-xl border px-4 py-2"><LogIn size={16}/> Tester sign-in</button>:<button onClick={async()=>{const {error}=await supabase.auth.signOut({scope:"local"});if(!error)location.replace("/login");else setAccess("unavailable")}} className="flex items-center gap-2 rounded-xl border px-4 py-2"><LogOut size={16}/> Sign out</button>}</div>}<a href="/login?mode=admin" className="inline-flex items-center justify-center gap-2 text-sm text-primary"><ShieldAlert size={16}/> Login as Admin</a><p className="text-xs text-muted-foreground">Page availability is checked automatically every 15 seconds.</p></div></main>:<>{loginDuringMaintenance&&!legal&&<div role="status" className="bg-primary/10 text-foreground px-4 py-2 text-center text-sm">CodeSync is under maintenance. Only authorized testers can access the platform after sign-in.</div>}{children}</>}
  </ControlContext.Provider>
 }
