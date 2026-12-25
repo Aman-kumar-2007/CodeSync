@@ -1,0 +1,10 @@
+.ownership-panel h2{display:flex;align-items:center;gap:10px}
+.ownership-panel h2 svg{color:var(--brand)}
+.ownership-heading{align-items:flex-start;flex-wrap:wrap}
+.ownership-status{border:1px solid var(--edge);border-radius:12px;padding:16px;background:color-mix(in srgb,var(--brand) 4%,var(--card))}
+.ownership-person{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);gap:12px;align-items:center}
+.ownership-person div{display:grid;gap:4px;overflow-wrap:anywhere}
+.ownership-status>small{display:flex;gap:6px;align-items:center}
+.ownership-dialog label,.ownership-panel form label{display:grid;gap:6px}
+.ownership-panel form button{align-self:flex-start}
+@media(max-width:540px){.ownership-person{grid-template-columns:1fr}.ownership-person>svg{transform:rotate(90deg)}.ownership-panel form button{width:100%;justify-content:center}}
