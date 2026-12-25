@@ -533,7 +533,7 @@ function AuthPage({ adminMode = false }) {
 
                                         Continue with Google
                                     </button>
-                                    <p className="mt-2 text-center text-xs text-slate-600">Google sign-in uses your basic identity details to open the correct CodeSync account.</p>
+                                    <p className="mt-2 text-center text-[11px] text-slate-500">Google sign-in uses your basic identity details to open the correct CodeSync account.</p>
 
                                     {/* Security */}
                                     <div className="mt-7 flex items-center justify-center gap-3">
@@ -569,19 +569,17 @@ function AuthPage({ adminMode = false }) {
                                 <p className="text-[9px] text-muted-foreground">
                                     CodeSync • Track your journey. Build your future.
                                 </p>
-                                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
-                                    <a href="/welcome" className="text-slate-600 font-semibold hover:underline">About CodeSync</a>
-                                    <span aria-hidden="true" className="text-slate-300">·</span>
+                                <div className="mt-3 flex items-center justify-center gap-4 text-[10px]">
                                     <a
                                         href="/privacy-policy"
-                                        className="text-slate-600 font-semibold transition-colors hover:text-violet-600 hover:underline"
+                                        className="text-slate-500 transition-colors hover:text-violet-600 hover:underline"
                                     >
                                         Privacy Policy
                                     </a>
                                     <span className="text-slate-300">·</span>
                                     <a
                                         href="/terms"
-                                        className="text-slate-600 font-semibold transition-colors hover:text-violet-600 hover:underline"
+                                        className="text-slate-500 transition-colors hover:text-violet-600 hover:underline"
                                     >
                                         Terms of Service
                                     </a>

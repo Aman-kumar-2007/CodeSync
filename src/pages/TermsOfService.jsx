@@ -1,13 +1,12 @@
-import { FileText } from "lucide-react";
 import LegalLayout, { Contact, Section, externalClass } from "./LegalLayout";
+import { relatedLegalHref } from "./legalNavigation";
 
-const sections = [["agreement","Agreement and eligibility"],["service","What CodeSync provides"],["account","Account security"],["use","Acceptable use"],["integrations","Third-party integrations"],["ai","AI-assisted learning"],["content","User content and visibility"],["ranking","Rankings and analytics"],["availability","Availability and changes"],["termination","Account termination"],["liability","Disclaimers"],["contact","Contact and updates"]];
 
 export default function TermsOfService() {
-  return <LegalLayout active="terms" icon={FileText} title="Terms of Service" sections={sections}
+  return <LegalLayout title="Terms of Service"
     intro="These terms explain the rules for using CodeSync, connecting coding accounts, participating in rankings and using our learning tools.">
     <Section id="agreement" title="1. Agreement and eligibility">
-      <p>By using CodeSync, you agree to these terms. Our <a className={externalClass} href="/privacy-policy">Privacy Policy</a> describes our data practices. Use the service only if you are legally permitted to do so and have any authorization required by applicable law. You must be at least 18 years old to use AI features, and may use them only in locations and circumstances permitted by the AI provider.</p>
+      <p>By using CodeSync, you agree to these terms. Our <a className={externalClass} href={relatedLegalHref("/privacy-policy")}>Privacy Policy</a> describes our data practices. Use the service only if you are legally permitted to do so and have any authorization required by applicable law. You must be at least 18 years old to use AI features, and may use them only in locations and circumstances permitted by the AI provider.</p>
     </Section>
     <Section id="service" title="2. What CodeSync provides">
       <p>CodeSync is an independent student coding performance and learning platform. It provides dashboards, connected coding activity, contest information, rankings, profiles, revision scheduling, Smart Sheets, learning roadmaps, achievements and AI coding assistance. Some features depend on availability, account setup, third-party access, quotas or administrator controls.</p>

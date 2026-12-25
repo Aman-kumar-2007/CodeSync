@@ -1,15 +1,9 @@
-import { ShieldCheck } from "lucide-react";
 import LegalLayout, { Contact, Section, externalClass } from "./LegalLayout";
+import { relatedLegalHref } from "./legalNavigation";
 
-const sections = [
-  ["about", "About CodeSync"], ["google-signin", "Google sign-in"], ["calendar", "Google Calendar"],
-  ["google-use", "Google data use"], ["information", "Other information"], ["platforms", "Coding platforms"],
-  ["ai", "AI and SyncMate"], ["visibility", "Profile visibility"], ["storage", "Storage and security"],
-  ["retention", "Retention and deletion"], ["choices", "Your choices"], ["contact", "Eligibility and contact"],
-];
 
 export default function PrivacyPolicy() {
-  return <LegalLayout active="privacy" title="Privacy Policy" icon={ShieldCheck} sections={sections}
+  return <LegalLayout title="Privacy Policy"
     intro="This policy explains what CodeSync collects, why we use it, how Google account information and Calendar permissions are handled, and how you can control or request deletion of your information.">
     <Section id="about" title="1. About CodeSync">
       <p>CodeSync is an independent coding performance and learning platform operated by the CodeSync team. It helps students track coding activity, compare progress, maintain a revision library, practice problems and create learning roadmaps. This policy covers the website, backend and CodeSync integrations.</p>
@@ -68,7 +62,7 @@ export default function PrivacyPolicy() {
     </Section>
     <Section id="contact" title="12. Eligibility, updates and contact">
       <p>CodeSync is designed for students who can lawfully use the service. AI features are intended for users aged 18 or older and must be used only where permitted by the provider. If you believe information about a minor was collected inappropriately, contact us. We will update this policy as features and data practices change and show the revision date above.</p>
-      <p>Privacy, Google data and account requests: <Contact/>. For service rules, see the <a className={externalClass} href="/terms">Terms of Service</a>.</p>
+      <p>Privacy, Google data and account requests: <Contact/>. For service rules, see the <a className={externalClass} href={relatedLegalHref("/terms")}>Terms of Service</a>.</p>
     </Section>
   </LegalLayout>;
 }

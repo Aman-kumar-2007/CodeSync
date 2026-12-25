@@ -71,8 +71,8 @@ function App() {
     const section=indexFor(activePage)
     const setActivePage = (page) => {
         const i=indexFor(page)
-        if(i>=0 || ["Smart Learning Roadmap","SyncMate","Smart Sheets"].includes(page) || ["Smart Learning Roadmap","SyncMate","Smart Sheets"].includes(initialPage(window.location.pathname)) || indexFor(initialPage(window.location.pathname))>=0){
-            const url=page==="Smart Sheets"?"/sheets":page==="SyncMate"?"/mentor":page==="Smart Learning Roadmap"?"/roadmap":i>=0?pathFor(i):"/"
+        if(i>=0 || ["Smart Learning Roadmap","SyncMate","Smart Sheets","Settings"].includes(page) || ["Smart Learning Roadmap","SyncMate","Smart Sheets","Settings"].includes(initialPage(window.location.pathname)) || indexFor(initialPage(window.location.pathname))>=0){
+            const url=page==="Settings"?"/settings":page==="Smart Sheets"?"/sheets":page==="SyncMate"?"/mentor":page==="Smart Learning Roadmap"?"/roadmap":i>=0?pathFor(i):"/"
             if(url!==window.location.pathname)window.history.pushState({page},"",url)
         }
         changePage(page)

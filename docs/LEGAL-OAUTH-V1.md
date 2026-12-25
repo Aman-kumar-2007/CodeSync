@@ -1,6 +1,6 @@
-# CodeSync Legal & OAuth Compliance V1.0
+# CodeSync Legal & OAuth Compliance V1.0 + Legal UI Hotfix V1.1
 
-Baseline: GitHub main, ff55854 (Google site ownership verification). Frontend-only patch. No SQL, backend, auth scopes, MFA, RLS, quota, or data deletion implementation changes.
+V1.0 baseline: GitHub main, ff55854 (Google site ownership verification). V1.1 baseline: main, 487955f (Legal & OAuth Compliance V1.0 applied). Frontend-only patch. No SQL, backend, auth scopes, MFA, RLS, quota, or data deletion implementation changes.
 
 ## Source audit
 
@@ -12,12 +12,12 @@ Baseline: GitHub main, ff55854 (Google site ownership verification). Frontend-on
 
 ## Configure Google Auth Platform only after deploy and checking pages
 
-- Application home page: https://code-sync-track.vercel.app/welcome
+- Application home page: https://code-sync-track.vercel.app/
 - Application privacy policy link: https://code-sync-track.vercel.app/privacy-policy
 - Application terms of service link: https://code-sync-track.vercel.app/terms
 - Keep authorized domain, existing client IDs, redirect URLs and verified Search Console HTML file unchanged.
 - App name: CodeSync. Confirm support email and developer contact in console. Confirm actual requested scopes (sign-in and Calendar may be configured in separate Google clients/projects). Do not add extra scopes merely because the app has optional features.
-- Test all three pages in incognito (no sign-in), including links and the exact existing verification URL. Then resubmit brand verification.
+- Test all three pages in incognito (no sign-in), including links and the exact existing verification URL. Then resubmit brand verification. V1.1 restores the original sign-in homepage at / and retires /welcome (legacy redirect only). Google may still require a more descriptive public homepage if the existing sign-in hero is deemed insufficient; no verification outcome is guaranteed.
 - Google can make additional requests; this patch does not guarantee approval. It does not change the Supabase OAuth host label.
 
 ## Operator review before publication
@@ -46,7 +46,7 @@ TEST_BASE=http://127.0.0.1:5189 python console-tests/legal-public-browser.py
 
 The public browser test does not require Supabase credentials. For live login/admin smoke testing, configure your existing frontend environment privately; do not put secrets in the ZIP or commit them.
 
-Optional repeatable login/maintenance smoke test with fake credentials and intercepted requests (never deploy this build):
+Optional repeatable anonymous login, maintenance and authenticated Settings return smoke test with fake credentials and intercepted requests (never deploy this build):
 
 VITE_SUPABASE_URL=https://codesync-test.supabase.co VITE_SUPABASE_KEY=local-test-key npm run build
 npm run preview -- --host 127.0.0.1 --port 5189

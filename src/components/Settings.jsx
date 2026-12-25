@@ -681,7 +681,7 @@ function Settings({
 
                     <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                         <a
-                            href="/privacy-policy"
+                            href="/privacy-policy?from=settings"
                             className="group flex items-center justify-between gap-4 p-5 transition-colors hover:bg-secondary/50"
                         >
                             <div>
@@ -694,7 +694,7 @@ function Settings({
                         </a>
 
                         <a
-                            href="/terms"
+                            href="/terms?from=settings"
                             className="group flex items-center justify-between gap-4 p-5 transition-colors hover:bg-secondary/50"
                         >
                             <div>

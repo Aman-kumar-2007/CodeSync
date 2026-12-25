@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
-import Welcome from "./pages/Welcome";
 
 // Public documents have an independent entry: no Supabase client, student
 // session bootstrap, maintenance checks, or admin code is needed to read them.
@@ -14,8 +13,8 @@ document.documentElement.dataset.theme = theme === "system"
   : theme === "dark" ? "dark" : "light";
 
 const path = location.pathname.replace(/\/+$/, "");
-const Page = path === "/privacy-policy" ? PrivacyPolicy : path === "/terms" ? TermsOfService : Welcome;
-document.title = path === "/privacy-policy" ? "Privacy Policy | CodeSync" : path === "/terms" ? "Terms of Service | CodeSync" : "CodeSync — Your coding journey";
+const Page = path === "/privacy-policy" ? PrivacyPolicy : path === "/terms" ? TermsOfService : null;
+document.title = path === "/privacy-policy" ? "Privacy Policy | CodeSync" : path === "/terms" ? "Terms of Service | CodeSync" : "CodeSync";
 function PublicPage() {
   useEffect(() => {
     if (!location.hash) return;
@@ -23,4 +22,5 @@ function PublicPage() {
   }, []);
   return <Page />;
 }
-createRoot(document.getElementById("root")).render(<StrictMode><PublicPage /></StrictMode>);
+if (Page) createRoot(document.getElementById("root")).render(<StrictMode><PublicPage /></StrictMode>);
+else location.replace("/");

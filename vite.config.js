@@ -7,7 +7,12 @@ import tailwindcss from '@tailwindcss/vite'
 function adminEntry() {
   const rewrite = (req, res, next) => {
     const url = new URL(req.url, "http://localhost")
-    if (/^\/(welcome|privacy-policy|terms)\/?$/.test(url.pathname)) {
+    if (/^\/welcome\/?$/.test(url.pathname)) {
+      res.writeHead(302, { Location: "/" })
+      res.end()
+      return
+    }
+    if (/^\/(privacy-policy|terms)\/?$/.test(url.pathname)) {
       req.url = "/public-info/index.html" + url.search
       return next()
     }
