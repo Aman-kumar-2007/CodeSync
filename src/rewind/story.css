@@ -16,7 +16,7 @@ dialog.rw {
   transition: background-color 0.6s;
   isolation: isolate;
   font:
-    500 16px/1.35 Inter,
+    500 16px/1.35 Quicksand,
     system-ui,
     sans-serif;
 }
@@ -532,7 +532,7 @@ dialog.rw {
   justify-content: center;
 }
 .rw-poster {
-  width: min(100%, max(640px, calc((100dvh - 235px) * 1.55)), 1440px);
+  width: min(100%, max(340px, calc((100dvh - 200px) * 0.8)), 650px);
   margin: auto;
 }
 .rw-poster canvas {
@@ -580,3 +580,5 @@ dialog.rw {
     width: min(100%, 480px);
   }
 }
+
+.rw[data-slide="0"][open] {grid-template-rows:auto 1fr;}

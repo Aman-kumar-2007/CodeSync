@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from "react";
+import {yearLabel} from "../../src/utils/academicStages";
 import {ShieldCheck,ShieldAlert,RefreshCw,Database,FileDown,KeyRound,UserCog,History,LockKeyhole,Check,ExternalLink,Archive,ScanLine,UserRound} from "lucide-react";
 const stamp=v=>v?new Date(v).toLocaleString("en-IN"):"—";
 function downloadJson(data,name){
@@ -26,14 +27,25 @@ export function StudentOperations({uid,api,Modal,Table,onRefresh,superuser}){
  const refresh=()=>{reload(i=>i+1);onRefresh()};
  if(loadError)return <p role="alert">{loadError}</p>;
  if(!data)return <p>Checking account access…</p>;
- return <section className="v7-card stack">
+ const academic=data.academics;
+ return <section className="student-detail-account stack">
+ <div className="v7-card stack">
+ <div className="student-academic-identity">
+ {academic?.avatar?<img src={academic.avatar} alt="" onError={e=>{e.currentTarget.hidden=true}}/>:<span className="student-academic-avatar"><UserRound size={22}/></span>}
+ <div><h2>{academic?.name||"Student profile"}</h2><small>Academic details · self-reported</small></div>
+ </div>
+ {academic?<dl className="student-academic-grid">{[["Institution",academic.college],["Degree / program",academic.degree],["Branch / major",academic.branch],["Academic stage",yearLabel(academic.academicYear)],["Graduation year",academic.graduationYear],["Bio",academic.bio]].map(([label,value])=><div key={label} className={label==="Institution"||label==="Bio"?"student-academic-wide":""}><dt>{label}</dt><dd>{value||"Not set"}</dd></div>)}</dl>:<p>Academic details have not been provided.</p>}
+ </div>
+ <div className="v7-card stack">
  <div className="row"><h2>Account management</h2><span className={"tag "+(data.suspended?"t3":"t2")}>{data.suspended?"Suspended":"Active"}</span></div>
  {data.restriction&&<div className="v7-callout v7-warning"><ShieldAlert/><div><b>{stamp(data.restriction.at)}</b><p>{data.restriction.reason}</p></div></div>}
  <div className="actions"><button onClick={()=>setRestrict(!data.suspended)}>{data.suspended?<Check/>:<LockKeyhole/>}{data.suspended?"Reactivate":"Suspend"}</button><button disabled={data.suspended} onClick={()=>{setSync(true);note("")}}><RefreshCw/> Sync student</button></div>
  {superuser&&data.suspended&&<button onClick={()=>{setDeletion(true);setTyped("");note("")}}>Request deletion review</button>}
  <Message state={state}/>
- <h3>Connected platforms</h3><Table headers={["Platform","Handle","Status"]} rows={data.platforms.map(r=>[r.platform,r.username,r.verification_status])}/>
- <h3>Recent account actions</h3><Table headers={["Action","Date","Reason"]} rows={data.history.map(r=>[r.action.replaceAll("_"," ").toLowerCase(),stamp(r.at_time),r.reason||"—"])}/>
+ <h3>Connected platforms</h3>
+ <div className="student-platform-grid">{data.platforms.length?data.platforms.map(r=><div key={r.platform}><small>{r.platform}</small><b>{r.username}</b><span className={"tag "+(r.verification_status==="VERIFIED"?"t2":"")}>{r.verification_status}</span></div>):<p>No connected platforms.</p>}</div>
+ <details className="student-action-history"><summary>Recent account actions ({data.history.length})</summary><Table headers={["Action","Date","Reason"]} rows={data.history.map(r=>[r.action.replaceAll("_"," ").toLowerCase(),stamp(r.at_time),r.reason||"—"])}/></details>
+ </div>
  {restrict!==null&&<RestrictionDialog Modal={Modal} ids={[uid]} suspended={restrict} api={api} close={()=>setRestrict(null)} onDone={refresh}/>}
  {deletion&&<Modal title="Request account deletion review" close={()=>!state.busy&&setDeletion(false)}><form className="stack" onSubmit={e=>{e.preventDefault();state.run(async msg=>{await api("studentDeletionReview",{uid,confirm:typed,reason});msg("Deletion review recorded. No account data was removed.");setDeletion(false);refresh()})}}><p>This logs a request for manual review. A Super Admin must verify dependencies, legal retention and a usable backup before permanently deleting an Auth account.</p><small>Student ID: {uid}</small><label>Type student ID<input required value={typed} onChange={e=>setTyped(e.target.value)}/></label><label>Reason<textarea required minLength={5} maxLength={200} value={reason} onChange={e=>note(e.target.value)}/></label><Message state={state}/><button className="primary" disabled={state.busy||typed!==uid||reason.trim().length<5}>Record deletion review</button></form></Modal>}
  {sync&&<Modal title="Request a student sync" close={()=>!state.busy&&setSync(false)}><form className="stack" onSubmit={e=>{e.preventDefault();state.run(async(msg)=>{const r=await api("studentSync",{uid,reason});msg(r.accepted?`Sync completed: ${r.synced} successful, ${r.failed} failed.`:`Sync not admitted: ${String(r.reason||"busy").replaceAll("_"," ")}.`);setSync(false);refresh()})}}><p>This uses the student's existing hourly and daily sync quota. It might take up to a minute.</p><label>Reason<textarea required minLength={5} maxLength={200} value={reason} onChange={e=>note(e.target.value)}/></label><Message state={state}/><button className="primary" disabled={state.busy||reason.trim().length<5}>{state.busy?"Syncing…":"Request sync"}</button></form></Modal>}

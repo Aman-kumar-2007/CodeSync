@@ -11,6 +11,7 @@ import { Routes, Route } from "react-router"
 import AuthPage from "./components/AuthPage"
 import ResetPassword from "./components/ResetPassword"
 import ProfileSetup from "./components/ProfileSetup"
+import {validAcademicStage} from "./utils/academicStages"
 import Layout from "./components/Layout"
 import {lazy,Suspense} from "react"
 import {initialPage,indexFor,pathFor,pageFor} from "./revision/nav"
@@ -285,7 +286,7 @@ function App() {
             const p=academic.data
             setSetupProfile(p?{name:p.full_name,college:p.college,degree:p.degree,branch:p.branch,academicYear:p.academic_year,graduationYear:p.graduation_year,bio:p.bio}:{})
             if(!account.data.profile_setup_completed)setCurrentPage("setup")
-            else if(!p?.academic_year)setCurrentPage("academic-setup")
+            else if(!validAcademicStage(p?.academic_year))setCurrentPage("academic-setup")
             else {loadInstantProfile(session.user);setCurrentPage("app")}
         }catch{
             if(attempt===authAttemptRef.current&&!recoveryRef.current){authResolutionRef.current=null;setCurrentPage("auth-error")}

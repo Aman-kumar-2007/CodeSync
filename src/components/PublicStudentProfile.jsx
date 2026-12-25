@@ -1,5 +1,4 @@
 import {AcademicSummary} from "./AcademicDetails"
-import CodeSyncLoader from "./CodeSyncLoader";
 import { FeaturedBadges } from "../achievements/Achievements"
 import { connectedPlatforms, platformGrid, profileUrl } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
@@ -35,6 +34,8 @@ const PublicStudentProfile = () => {
 
     const [student, setStudent] = useState(null)
     const [loading, setLoading] = useState(true)
+    const [loadedUsername, setLoadedUsername] = useState(null)
+    const [retry, setRetry] = useState(0)
     const [error, setError] = useState("")
 
 
@@ -43,10 +44,12 @@ const PublicStudentProfile = () => {
     // =====================================================
 
     useEffect(() => {
+        const controller = new AbortController()
         const fetchStudentProfile = async () => {
             try {
                 setLoading(true)
                 setError("")
+                setStudent(null)
 
                 const {
                     data: { session },
@@ -63,6 +66,8 @@ const PublicStudentProfile = () => {
                         username
                     )}`,
                     {
+                        signal: controller.signal,
+                        cache: "no-store",
                         headers: {
                             Authorization:
                                 `Bearer ${session.access_token}`,
@@ -80,8 +85,9 @@ const PublicStudentProfile = () => {
                     )
                 }
 
-                setStudent(result)
+                if (!controller.signal.aborted) setStudent(result)
             } catch (error) {
+                if (controller.signal.aborted) return
                 console.error(
                     "Student profile error:",
                     error
@@ -92,21 +98,30 @@ const PublicStudentProfile = () => {
                     "Failed to load student profile."
                 )
             } finally {
-                setLoading(false)
+                if (!controller.signal.aborted) {setLoadedUsername(username);setLoading(false)}
             }
         }
 
         if (username) {
             fetchStudentProfile()
         }
-    }, [username])
+        return () => controller.abort()
+    }, [username,retry])
 
 
     // =====================================================
     // LOADING
     // =====================================================
 
-    if (loading) return <CodeSyncLoader label="Loading student profile" />;
+    if (loading || loadedUsername !== username) return (
+        <div className="mx-auto min-h-screen max-w-[1240px] px-4 py-6 sm:px-6" aria-busy="true" aria-label="Loading student profile">
+            <button onClick={()=>navigate(-1)} className="mb-5 inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm"><ArrowLeft size={16}/> Back to Leaderboard</button>
+            <div className="space-y-4 motion-safe:animate-pulse">
+                <div className="flex items-center gap-5 rounded-3xl border border-border bg-card p-6"><div className="h-20 w-20 shrink-0 rounded-2xl bg-muted"/><div className="flex-1 space-y-3"><div className="h-7 w-1/2 rounded bg-muted"/><div className="h-4 w-1/3 rounded bg-muted"/><div className="h-5 w-3/4 rounded bg-muted"/></div></div>
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0,1,2,3].map(n=><div key={n} className="h-24 rounded-2xl border border-border bg-card p-4"><div className="mb-3 h-4 w-2/3 rounded bg-muted"/><div className="h-7 w-1/2 rounded bg-muted"/></div>)}</div>
+                <div className="grid gap-4 md:grid-cols-2">{[0,1].map(n=><div key={n} className="h-40 rounded-2xl border border-border bg-card"/>)}</div>
+            </div>
+        </div>);
 
 
     // =====================================================
@@ -129,11 +144,12 @@ const PublicStudentProfile = () => {
                         Student profile unavailable
                     </h2>
 
-                    <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">
+                    <p className="mt-2 mb-5 text-sm leading-6 text-[var(--muted-foreground)]">
                         {error ||
                             "The requested student profile could not be found."}
                     </p>
 
+                    <button onClick={()=>setRetry(n=>n+1)} className="mb-3 w-full rounded-xl bg-primary px-4 py-2.5 font-semibold text-primary-foreground">Retry</button>
                     <button
                         onClick={() =>
                             navigate(-1)
@@ -389,7 +405,7 @@ const PublicStudentProfile = () => {
     return (
         <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]">
 
-            <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-[1240px] px-4 py-5 sm:px-6 lg:px-8">
 
                 {/* ================================================= */}
                 {/* TOP BAR                                           */}
@@ -426,7 +442,7 @@ const PublicStudentProfile = () => {
                 {/* HERO                                               */}
                 {/* ================================================= */}
 
-                <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--card)] shadow-2xl">
+                <section className="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--card)] shadow-sm">
 
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-indigo-500/[0.08] via-transparent to-purple-500/[0.06]" />
 
@@ -435,17 +451,17 @@ const PublicStudentProfile = () => {
                     <div className="pointer-events-none absolute -bottom-40 left-1/3 h-96 w-96 rounded-full bg-purple-500/10 blur-3xl" />
 
 
-                    <div className="relative p-6 sm:p-8 lg:p-10">
+                    <div className="relative p-5 sm:p-7">
 
-                        <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_190px] lg:items-start">
 
                             {/* IDENTITY */}
 
-                            <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+                            <div className="flex min-w-0 flex-col items-start gap-4 sm:flex-row">
 
                                 <div className="relative shrink-0">
 
-                                    <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 text-3xl font-bold text-white shadow-2xl shadow-indigo-500/20 sm:h-32 sm:w-32 sm:text-4xl">
+                                    <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 text-3xl font-bold text-white shadow-md shadow-indigo-500/20 sm:h-24 sm:w-24 sm:text-3xl">
 
                                         {profile.avatar ? (
                                             <img
@@ -480,7 +496,7 @@ const PublicStudentProfile = () => {
 
                                     <div className="flex flex-wrap items-center gap-3">
 
-                                        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+                                        <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">
                                             {profile.name ||
                                                 "Student"}
                                         </h1>
@@ -499,7 +515,7 @@ const PublicStudentProfile = () => {
                                     </div>
 
 
-                                    <p className="mt-2 font-mono text-sm text-[var(--muted-foreground)]">
+                                    <p className="mt-1 text-sm text-[var(--muted-foreground)]">
                                         @{profile.username}
                                     </p>
 
@@ -513,7 +529,7 @@ const PublicStudentProfile = () => {
                                         twitter ||
                                         instagram) && (
 
-                                            <div className="mt-5 flex flex-wrap gap-2">
+                                            <div className="mt-3 flex flex-wrap gap-2">
 
                                                 {githubSocial && (
                                                     <SocialButton
@@ -577,7 +593,7 @@ const PublicStudentProfile = () => {
 
                             {/* RANK */}
 
-                            <div className="relative min-w-[220px] overflow-hidden rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.06] p-6 text-center">
+                            <div className="relative overflow-hidden rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.06] p-4 text-center self-stretch flex items-center justify-center">
 
                                 <div className="relative">
 
@@ -592,7 +608,7 @@ const PublicStudentProfile = () => {
                                     </div>
 
 
-                                    <div className="font-mono text-5xl font-bold tracking-tight text-indigo-400">
+                                    <div className="tabular-nums text-4xl font-bold tracking-tight text-indigo-400">
 
                                         {ranking.rank
                                             ? `#${ranking.rank}`
@@ -616,7 +632,6 @@ const PublicStudentProfile = () => {
                 </section>
 
 
-                <FeaturedBadges badges={student.featuredBadges} />
 
                 {/* ================================================= */}
                 {/* QUICK STATS                                       */}
@@ -673,6 +688,8 @@ const PublicStudentProfile = () => {
 
                 </section>
 
+
+                <FeaturedBadges badges={student.featuredBadges} />
 
                 {/* ================================================= */}
                 {/* CODING PLATFORMS                                  */}

@@ -223,6 +223,7 @@ export default function Story({ profile, year, close }) {
   useEffect(() => {
     function navigate(event) {
       if (!dialog.current?.open) return;
+      if (pos === 0) return;
       event.stopPropagation();
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
@@ -232,7 +233,7 @@ export default function Story({ profile, year, close }) {
     }
     window.addEventListener("keydown", navigate, true);
     return () => window.removeEventListener("keydown", navigate, true);
-  }, [last]);
+  }, [last,pos]);
   return createPortal(
     <dialog
       ref={dialog}
@@ -248,7 +249,7 @@ export default function Story({ profile, year, close }) {
         const t = touch.current,
           u = e.changedTouches[0];
         if (
-          t &&
+          pos > 0 && t &&
           Math.abs(t.clientX - u.clientX) >
             Math.max(48, Math.abs(t.clientY - u.clientY))
         )
@@ -256,7 +257,7 @@ export default function Story({ profile, year, close }) {
       }}
       onWheel={(e) => {
         if (
-          !d.active ||
+          pos === 0 || !d.active ||
           dialog.current.scrollHeight > dialog.current.clientHeight + 2
         )
           return;
@@ -330,7 +331,7 @@ export default function Story({ profile, year, close }) {
               </>
             )}
           </div>
-          <div className="rw-nav">
+          {pos > 0 && <div className="rw-nav">
             <button
               aria-label="Previous slide"
               disabled={!pos}
@@ -356,7 +357,7 @@ export default function Story({ profile, year, close }) {
             >
               {pos === last ? <RotateCcw /> : <ArrowRight />}
             </button>
-          </div>
+          </div>}
         </>
       )}
     </dialog>,

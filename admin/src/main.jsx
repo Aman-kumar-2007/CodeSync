@@ -354,7 +354,7 @@ function Person({ r }) {
     </div>
   );
 }
-function Modal({ title, close, children, wide = false }) {
+function Modal({ title, close, children, wide = false, student = false }) {
   const ref = React.useRef();
   useEffect(() => {
     const m = ref.current;
@@ -364,14 +364,14 @@ function Modal({ title, close, children, wide = false }) {
   return (
     <dialog
       ref={ref}
-      className={wide ? "wide-modal" : undefined}
+      className={student ? "student-detail-modal" : wide ? "wide-modal" : undefined}
       onCancel={(e) => { e.preventDefault(); close(); }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
     >
       <div className="panel stack">
-        <div className="row">
+        <div className={student ? "row student-detail-header" : "row"}>
           <h2>{title}</h2>
           <button aria-label="Close" onClick={close}>
             <X />
@@ -1016,8 +1016,10 @@ function Console({ me, logout, onRename=()=>{} }) {
         </Modal>
       )}
       {modal?.id && (
-        <Modal title={label(modal)} close={close}>
-          <small>{modal.id}</small>
+        <Modal title={label(modal)} close={close} student>
+          <div className="student-detail-grid">
+          <div className="student-detail-performance stack">
+          <small className="student-detail-id">{modal.id}</small>
           <p>Last recorded activity · {modal.last_day || "No history"}</p>
           <h2>
             {modal.active_days} active days out of {days}
@@ -1025,7 +1027,6 @@ function Console({ me, logout, onRename=()=>{} }) {
           {Object.hasOwn(modal,"questions") && <PerformanceSummary r={modal} days={days} />}
           <Bars r={modal} days={days} />
           {Object.hasOwn(modal,"questions") && <PerformanceNote days={days} />}
-          {me.role!=="MODERATOR"&&<StudentOperations superuser={superuser} uid={modal.id} api={api} Modal={Modal} Table={Table} onRefresh={()=>reload(t=>t+1)}/>}
           <p>
             Track days measure activity only: GitHub (Development), Codeforces (CP), and LeetCode/GFG (DSA).
           </p>
@@ -1039,6 +1040,9 @@ function Console({ me, logout, onRename=()=>{} }) {
             Add to comparison
             <ArrowRight />
           </button>
+          </div>
+          {me.role!=="MODERATOR"&&<StudentOperations superuser={superuser} uid={modal.id} api={api} Modal={Modal} Table={Table} onRefresh={()=>reload(t=>t+1)}/>}
+          </div>
         </Modal>
       )}
     </div>
