@@ -33,11 +33,13 @@ const performanceMetrics = ["all", "questions", "github_contributions", "current
 const performanceOps = ["students", "export", "compare", "leaderboard", "talent"];
 const v7Ops = ["studentDeletionReview", "studentDetails", "studentRestrict", "studentSync", "integrity", "quarantineActivity", "backupHistory", "snapshot", "writeRecovery", "accountSettings", "saveAdminName", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const previewOps=["previewAccess","previewUsers","grantPreviewAccess","revokePreviewAccess"];
+const ownershipOps=["ownershipStatus","ownershipRequest","ownershipAccept","ownershipCancel"];
+const ownershipWrites=ownershipOps.slice(1);
 const MFA_WINDOW_SECONDS = 4 * 60 * 60;
 const freshOps = ["grantPreviewAccess","revokePreviewAccess","savePageMaintenance", "savePublicSheet", "addSheetProblem", "saveMentorSettings", "studentDeletionReview", "studentRestrict", "studentSync", "quarantineActivity", "snapshot", "writeRecovery", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"];
 const configOps = ["siteSettings", "saveSite", "stafflookup", "revokeSessions"];
 const configFlags = ["maintenance", "registration", "smart_revision", "achievements", "leaderboard", "public_profiles", "notifications", "rewind", "leetcode", "codeforces", "github", "gfg", "auto_sync", "feedback", "awards"];
-const writes = [...freshOps, "saveAdminName", "access", "saveSite", "revokeSessions",
+const writes = [...ownershipWrites,...freshOps, "saveAdminName", "access", "saveSite", "revokeSessions",
   "createbadge",
   "grant",
   "revoke",
@@ -72,7 +74,7 @@ function audience(b) {
     (b.audience === "badge" && badge(b.key))
   );
 }
-const ops = [...previewOps,"pageMaintenance", "savePageMaintenance", "topPerformers", "sheetsAdmin", "savePublicSheet", "addSheetProblem", "mentorSettings", "saveMentorSettings", "roadmapSignals", "roadmapInsights", "roadmapInsightDetail", ...v7Ops, ...configOps,
+const ops = [...ownershipOps,...previewOps,"pageMaintenance", "savePageMaintenance", "topPerformers", "sheetsAdmin", "savePublicSheet", "addSheetProblem", "mentorSettings", "saveMentorSettings", "roadmapSignals", "roadmapInsights", "roadmapInsightDetail", ...v7Ops, ...configOps,
 ...v5,
 ...v4,
   "check",
@@ -100,6 +102,9 @@ function validate(op, b) {
     v.length <= max &&
     !v.includes("\0");
   const reason = (v) => valid(v, 200) && v.trim().length >= 5;
+  if(op==="ownershipStatus")return only();
+  if(op==="ownershipRequest")return only("email","reason")&&valid(b.email,254)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email.trim())&&reason(b.reason);
+  if(ownershipWrites.includes(op))return only("id")&&isId(b.id);
   if (op === "sessionStatus") return only();
   if (["integrity", "backupHistory", "accountSettings", "snapshot", "revokeOwnSessions", "passwordAuthorize", "mfaAuthorize"].includes(op)) return only();
   if (["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(op)) return require("../sheets/validation").admin(op,b);
@@ -316,6 +321,12 @@ module.exports = (db, origin) => {
           return res.status(403).json({ code: "MFA_EXPIRED",
             error: "Your 4-hour admin verification has ended. Verify your authenticator to continue." });
       }
+      if(ownershipWrites.includes(op)){
+        const now=Math.floor(Date.now()/1000);
+        const timestamps=(claims.amr||[]).filter(x=>x?.method==="totp"&&Number.isInteger(x.timestamp)&&x.timestamp<=now&&now-x.timestamp<300).map(x=>x.timestamp);
+        if(!timestamps.length)return res.status(403).json({code:"OWNERSHIP_MFA_REQUIRED",error:"Verify your authenticator within five minutes before this ownership action."});
+        req.ownershipFreshAt=Math.max(...timestamps);
+      }
       req.staffId = data.user.id;
       req.sid = claims.session_id;
       next();
@@ -330,13 +341,13 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        ["staff","stafflookup","access"].includes(req.params.op) ? "cs_console_staff_directory" : previewOps.includes(req.params.op) ? "cs_console_maintenance_preview" : req.params.op === "studentDetails" ? "cs_console_student_profile_details" : ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
+        ownershipOps.includes(req.params.op) ? "cs_console_ownership" : ["staff","stafflookup","access"].includes(req.params.op) ? "cs_console_staff_directory" : previewOps.includes(req.params.op) ? "cs_console_maintenance_preview" : req.params.op === "studentDetails" ? "cs_console_student_profile_details" : ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
           op: req.params.op === "sessionStatus" ? "check" : req.params.op,
           args:
-            req.params.op === "grant"
+            ownershipWrites.includes(req.params.op) ? {...req.body,freshAt:req.ownershipFreshAt} : req.params.op === "grant"
               ? {
                 ...req.body,
                 catalog: {
@@ -351,6 +362,14 @@ module.exports = (db, origin) => {
               : req.body,
         },
       );
+      if(ownershipOps.includes(req.params.op)&&error){
+        if(["PGRST202","42883"].includes(error.code))return res.status(503).json({error:"Apply the Ownership Transfer SQL migration first."});
+        if(error.code==="CS003")return res.status(403).json({code:"OWNERSHIP_MFA_REQUIRED",error:"Fresh authenticator verification required."});
+        if(error.code==="CS004"||error.code==="CS001")return res.status(409).json({error:"Recipient eligibility is invalid or has changed. Use an enabled, verified non-student staff account."});
+        if(error.code==="CS005"||error.code==="23505")return res.status(409).json({error:"Transfer is already pending, expired or closed. Refresh status."});
+        if(error.code==="22023"||error.code==="22P02")return res.status(400).json({error:"Invalid ownership transfer request."});
+      }
+      if(error?.code==="CS002")return res.status(409).json({error:"Cannot remove the last active Super Admin."});
       if(req.params.op==="access" && error?.code==="CS001")
         return res.status(409).json({error:"This is a student account. Use a separate, unused verified account for staff access."});
       if(["staff","stafflookup","access"].includes(req.params.op) && ["PGRST202","42883"].includes(error?.code))
