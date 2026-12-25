@@ -31,7 +31,7 @@ const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 /* GET PUBLIC STUDENT PROFILE                                   */
 /* ============================================================= */
 
-const getStudentProfile = async (username, ownerId = null) => {
+const getStudentProfile = async (username, ownerId = null, includeFeatured = false) => {
     const query = supabase.from("users").select("id, username, profile_setup_completed");
     const { data: user, error: userError } = await (
         ownerId ? query.eq("id", ownerId) : query.ilike("username", literalUsernamePattern(username))
@@ -60,10 +60,15 @@ const getStudentProfile = async (username, ownerId = null) => {
     /* STUDENT PROFILE                                           */
     /* ========================================================= */
 
-    const {
-        data: profile,
-        error: profileError,
-    } = await supabase
+    const [
+        {data: profile,error: profileError},
+        {data: accounts,error: accountsError},
+        {data: socialAccounts,error: socialError},
+        leaderboardData, analytics,
+        {data: studentAnalytics,error: studentAnalyticsError},
+        activity, featuredBadges,
+    ] = await Promise.all([
+        supabase
         .from("student_profiles")
         .select(
             `
@@ -74,23 +79,8 @@ const getStudentProfile = async (username, ownerId = null) => {
             `
         )
         .eq("user_id", userId)
-        .maybeSingle()
-
-    if (profileError) {
-        throw new Error(
-            `Failed to load student profile: ${profileError.message}`
-        )
-    }
-
-
-    /* ========================================================= */
-    /* VERIFIED PLATFORM ACCOUNTS                                */
-    /* ========================================================= */
-
-    const {
-        data: accounts,
-        error: accountsError,
-    } = await supabase
+        .maybeSingle(),
+        supabase
         .from("platform_accounts")
         .select(
             `
@@ -105,7 +95,39 @@ const getStudentProfile = async (username, ownerId = null) => {
         .eq(
             "verification_status",
             "VERIFIED"
+        ),
+        supabase
+        .from("social_accounts")
+        .select(
+            "platform, username, profile_url"
         )
+        .eq("user_id", userId),
+        getLeaderboard(userId),
+        getAnalyticsSummary(userId),
+        supabase
+        .from("student_analytics")
+        .select(
+            "current_streak, max_streak"
+        )
+        .eq("user_id", userId)
+        .maybeSingle(),
+        getCombinedDailyActivity(userId),
+        includeFeatured ? Promise.resolve().then(()=>require("../achievements/service").featured(userId)).catch(e=>{
+            console.warn("[badges] unable to load featured badges", e.code || e.name);
+            return [];
+        }) : Promise.resolve(undefined),
+    ]);
+
+    if (profileError) {
+        throw new Error(
+            `Failed to load student profile: ${profileError.message}`
+        )
+    }
+
+
+    /* ========================================================= */
+    /* VERIFIED PLATFORM ACCOUNTS                                */
+    /* ========================================================= */
 
     if (accountsError) {
         throw new Error(
@@ -221,16 +243,6 @@ const getStudentProfile = async (username, ownerId = null) => {
     /* SOCIAL ACCOUNTS                                           */
     /* ========================================================= */
 
-    const {
-        data: socialAccounts,
-        error: socialError,
-    } = await supabase
-        .from("social_accounts")
-        .select(
-            "platform, username, profile_url"
-        )
-        .eq("user_id", userId)
-
     let social = {}
 
     if (socialError) {
@@ -257,8 +269,6 @@ const getStudentProfile = async (username, ownerId = null) => {
     /* LEADERBOARD                                               */
     /* ========================================================= */
 
-    const leaderboardData =
-        await getLeaderboard(userId)
 
     const leaderboardStudent =
         leaderboardData.leaderboard.find(
@@ -271,19 +281,6 @@ const getStudentProfile = async (username, ownerId = null) => {
     /* ANALYTICS                                                 */
     /* ========================================================= */
 
-    const analytics =
-        await getAnalyticsSummary(userId)
-
-    const {
-        data: studentAnalytics,
-        error: studentAnalyticsError,
-    } = await supabase
-        .from("student_analytics")
-        .select(
-            "current_streak, max_streak"
-        )
-        .eq("user_id", userId)
-        .maybeSingle()
 
     if (studentAnalyticsError) {
         console.warn(
@@ -297,10 +294,6 @@ const getStudentProfile = async (username, ownerId = null) => {
     /* CODING ACTIVITY                                           */
     /* ========================================================= */
 
-    const activity =
-        await getCombinedDailyActivity(
-            userId
-        )
 
 
     /* ========================================================= */
@@ -375,6 +368,7 @@ const getStudentProfile = async (username, ownerId = null) => {
             null,
 
         activity,
+        ...(includeFeatured ? {featuredBadges} : {}),
     }
 }
 

@@ -1,8 +1,9 @@
 const express=require("express"),request=require("supertest"),assert=require("node:assert/strict");
 const staff="10000000-0000-4000-8000-000000000001",student="10000000-0000-4000-8000-000000000002",origin="http://localhost:5174";
-let called=0,allowed=true,fail=false,scanCode="42501";
+let called=0,allowed=true,fail=false,scanCode="42501",detailDenied=false;
 const fake={auth:{getUser:async()=>({data:{user:{id:staff}}})},rpc:(name,p)=>{
  if(name==="cs_student_allowed")return {abortSignal:async()=>fail?{error:true}:{data:allowed}};
+ if(p.op==="studentDetails"){assert.equal(name,"cs_console_student_profile_details");assert.equal(p.args.uid,student);return Promise.resolve(detailDenied?{error:{code:"42501"}}:{data:{uid:student,academics:{academicYear:8}}});}
  assert.equal(name,"cs_console_v7");called++;
  return Promise.resolve(p.op==="integrity"?{error:{code:scanCode}}:{data:p.op==="studentSync"?true:{ok:true}});
 }};
@@ -15,6 +16,9 @@ const post=(op,body={},aal="aal2",age=0)=>request(app).post("/api/admin/"+op).se
  await request(app).post("/api/admin/accountSettings").send({}).expect(403);
  await post("accountSettings",{},"aal1").expect(403);
  await post("accountSettings").expect(200);
+ await post("studentDetails",{uid:student},"aal1").expect(403);
+ const detail=await post("studentDetails",{uid:student}).expect(200);assert.equal(detail.body.data.academics.academicYear,8);
+ detailDenied=true;await post("studentDetails",{uid:student}).expect(403);
  await post("integrity",{},"aal1").expect(403);
  await post("integrity").expect(403);
  scanCode="57014";

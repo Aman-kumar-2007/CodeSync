@@ -451,7 +451,7 @@ function Leaderboard() {
             const query =
                 searchQuery.trim().toLowerCase()
 
-            if(yearFilter!=="all"&&(yearFilter==="unset"?student.academicYear!=null:Number(student.academicYear)!==Number(yearFilter)))return false
+            if(yearFilter!=="all"&&(yearFilter==="unset"?student.academicYear!=null && ![5,6].includes(Number(student.academicYear)):Number(student.academicYear)!==Number(yearFilter)))return false
             if (!query) return true
 
             return (
@@ -599,7 +599,7 @@ function Leaderboard() {
 
                     {/* Search and year filter */}
                     <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-                    <select aria-label="Academic year filter" value={yearFilter} onChange={e=>setYearFilter(e.target.value)} className="h-10 rounded-lg border border-border bg-secondary px-3 text-xs text-foreground"><option value="all">All years</option>{years.map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}<option value="unset">Year not set</option></select>
+                    <select aria-label="Academic year filter" value={yearFilter} onChange={e=>setYearFilter(e.target.value)} className="h-10 rounded-lg border border-border bg-secondary px-3 text-xs text-foreground"><option value="all">All years</option>{years.map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}<option value="unset">Not set / needs update</option></select>
                     <div
                         className="
                             flex h-10 w-full max-w-[400px]

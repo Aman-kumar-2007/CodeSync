@@ -326,7 +326,7 @@ module.exports = (db, origin) => {
       const performance = req.params.op === "compare" ||
         (["students", "export", "leaderboard", "talent"].includes(req.params.op) && req.body.metric !== undefined);
       const { data, error } = await db.rpc(
-        ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
+        req.params.op === "studentDetails" ? "cs_console_student_profile_details" : ["pageMaintenance","savePageMaintenance"].includes(req.params.op) ? "cs_console_page_maintenance" : req.params.op === "topPerformers" ? "cs_console_top_performers" : ["sheetsAdmin","savePublicSheet","addSheetProblem"].includes(req.params.op) ? "cs_console_sheets" : ["mentorSettings","saveMentorSettings"].includes(req.params.op) ? "cs_console_mentor" : ["roadmapInsights","roadmapInsightDetail"].includes(req.params.op) ? "cs_console_roadmap_insights" : req.params.op === "roadmapSignals" ? "cs_console_roadmap" : performance ? "cs_console_performance" : "cs_console_v7",
         {
           actor_id: req.staffId,
           sid: req.sid,
@@ -347,6 +347,7 @@ module.exports = (db, origin) => {
               : req.body,
         },
       );
+      if(req.params.op==="studentDetails" && error && ["PGRST202","42883"].includes(error.code)) return res.status(503).json({error:"Apply the Profile and Rewind Polish SQL migration first."});
       if(["pageMaintenance","savePageMaintenance"].includes(req.params.op)&&error&&["22023","22P02","22007","22008","23514"].includes(error.code)) return res.status(400).json({error:"Invalid page maintenance settings."});
       if(["pageMaintenance","savePageMaintenance"].includes(req.params.op)&&error&&["PGRST202","42883"].includes(error.code)) return res.status(503).json({error:"Apply the Page Maintenance SQL migration first."});
       if(req.params.op==="topPerformers" && error && ["22023","22P02","22007","22008"].includes(error.code)) return res.status(400).json({error:"Select a valid current or historical period."});
