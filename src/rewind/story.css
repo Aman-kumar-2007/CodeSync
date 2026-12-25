@@ -531,22 +531,74 @@ dialog.rw {
   width: 100%;
   justify-content: center;
 }
+/* Recap controls remain outside the exported artwork. */
 .rw-poster {
-  width: min(100%, max(340px, calc((100dvh - 200px) * 0.8)), 650px);
+  width: min(100%, 1120px);
+  min-width: 0;
   margin: auto;
 }
+.rw-poster--portrait { width: min(100%, 700px); }
 .rw-poster canvas {
   width: 100%;
   height: auto;
   display: block;
   border: 1px solid var(--border);
-  border-radius: 20px;
-  box-shadow: 0 20px 80px var(--wash);
+  border-radius: clamp(12px, 2vw, 24px);
+  box-shadow: 0 20px 64px var(--wash);
 }
-.rw-actions {
+.rw-export-toolbar, .rw-export-group, .rw-actions {
+  display: flex;
+  align-items: center;
   justify-content: center;
-  margin-top: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
+.rw-export-toolbar { margin-bottom: 14px; gap: 12px; }
+.rw-export-group {
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 4px;
+  border-radius: 14px;
+}
+.rw .rw-export-group button, .rw-export-group button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 700;
+}
+.rw .rw-export-group button[aria-pressed="true"], .rw-export-group button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.rw-export-size, .rw-export-note {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.rw-export-note { text-align: center; margin: 8px 0 0; overflow-wrap: anywhere; }
+.rw-actions { margin-top: 16px; }
+.rw-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  background: #075b9d;
+  color: white;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.rw-share:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.rw-share:hover { background: #084b80; }
 .rw-word {
   overflow-wrap: anywhere;
 }

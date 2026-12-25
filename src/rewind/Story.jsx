@@ -223,7 +223,7 @@ export default function Story({ profile, year, close }) {
   useEffect(() => {
     function navigate(event) {
       if (!dialog.current?.open) return;
-      if (pos === 0) return;
+      if (pos === 0 || pos === last) return;
       event.stopPropagation();
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
@@ -249,7 +249,7 @@ export default function Story({ profile, year, close }) {
         const t = touch.current,
           u = e.changedTouches[0];
         if (
-          pos > 0 && t &&
+          pos > 0 && pos < last && t &&
           Math.abs(t.clientX - u.clientX) >
             Math.max(48, Math.abs(t.clientY - u.clientY))
         )
@@ -257,7 +257,7 @@ export default function Story({ profile, year, close }) {
       }}
       onWheel={(e) => {
         if (
-          pos === 0 || !d.active ||
+          pos === 0 || pos === last || !d.active ||
           dialog.current.scrollHeight > dialog.current.clientHeight + 2
         )
           return;
