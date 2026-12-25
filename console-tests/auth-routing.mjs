@@ -17,7 +17,7 @@ const storage={removeItem:key=>calls.push(["remove",key])};
 const source={auth:{stopAutoRefresh:async()=>calls.push("stop"),getSession:async()=>({data:{session}}),signOut:async()=>{calls.push("source-signout");return{}}}};
 const target={auth:{getSession:async()=>({data:{session:null}}),setSession:async tokens=>{calls.push(["target",tokens]);return{data:{session}}}}};
 await moveStudent(source,target,storage);
-assert.deepEqual(calls,["stop",["target",{access_token:"access",refresh_token:"refresh"}],["remove",ADMIN_STORAGE_KEY],["remove",ADMIN_STORAGE_KEY+"-code-verifier"],["remove",LOGIN_INTENT]]);
+assert.deepEqual(calls,["stop",["target",{access_token:"access",refresh_token:"refresh"}],["remove",ADMIN_STORAGE_KEY],["remove",ADMIN_STORAGE_KEY+"-code-verifier"],["remove",ADMIN_STORAGE_KEY+"-user"],["remove",ADMIN_STORAGE_KEY+"-flows-code-verifier"],["remove",LOGIN_INTENT]]);
 calls.length=0;
 await assert.rejects(moveStudent(source,{auth:{...target.auth,setSession:async()=>({error:true})}},storage));
 assert(!calls.some(c=>Array.isArray(c)&&c[0]==="remove"));

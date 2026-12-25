@@ -13,13 +13,17 @@ import {
     Users,
     Trophy,
     BarChart3,
+    AlertCircle,
+    CheckCircle2,
 } from "lucide-react"
-import { supabase } from "../lib/supabase"
+import { supabase, STUDENT_STORAGE_KEY } from "../lib/supabase"
 import BrandLogo from "./BrandLogo"
 
 import { getAdminClient } from "../../admin/src/adminClient"
 import { ADMIN_PATH, ADMIN_LOGIN_PATH, startAdminGoogle } from "../../admin/src/adminOAuth"
-import { accountRole, roleNotice, clearStaged, moveStudent, LOGIN_NOTICE, LOGIN_INTENT, messages } from "../../admin/src/loginRouting"
+import { accountRole, roleNotice, clearStaged, moveStudent, LOGIN_NOTICE, LOGIN_INTENT, messages, noticeTone } from "../../admin/src/loginRouting"
+
+import { readSession } from "../../admin/src/authRecovery"
 
 function AuthPage({ adminMode = false }) {
     const flags=useSiteControls()
@@ -92,7 +96,7 @@ function AuthPage({ adminMode = false }) {
                 sessionStorage.removeItem(LOGIN_INTENT)
                 window.location.replace(ADMIN_PATH)
             } else {
-                await moveStudent(client,supabase)
+                await moveStudent(client,supabase,sessionStorage,localStorage,STUDENT_STORAGE_KEY)
                 window.location.replace("/")
             }
         } catch {
@@ -144,9 +148,8 @@ function AuthPage({ adminMode = false }) {
         try {
             const client=getAdminClient()
             await clearStaged(client)
-            const previous=await supabase.auth.getSession()
-            if(previous.error)throw previous.error
-            if(previous.data.session){
+            const previous=await readSession(supabase.auth,localStorage,STUDENT_STORAGE_KEY)
+            if(previous.session){
                 const result=await supabase.auth.signOut({scope:"local"})
                 if(result.error)throw result.error
             }
@@ -154,11 +157,15 @@ function AuthPage({ adminMode = false }) {
             await startAdminGoogle(client.auth, window.location.origin)
         } catch {
             sessionStorage.removeItem(LOGIN_INTENT)
-            setNotice("Could not start Google sign-in. Please try again.")
+            setNotice(messages.oauth)
             inFlight.current=false
             setSigningIn(false)
         }
     }
+
+    const tone = noticeTone(notice)
+    const noticeClasses = tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" :
+        tone === "warning" ? "border-amber-200 bg-amber-50 text-amber-900" : "border-red-200 bg-red-50 text-red-800"
 
     return (
         <div data-auth-page className="min-h-screen overflow-hidden bg-[#f5f7fb] text-[#111827]">
@@ -417,8 +424,14 @@ function AuthPage({ adminMode = false }) {
                                             <ShieldCheck size={16}/> Admin Login
                                         </a>
                                     </div>
-                                    {notice && <p role="status" className="mb-4 rounded-lg border border-[#dce1eb] bg-[#f5f7fb] p-3 text-xs text-slate-600">{notice}</p>}
-                                    {adminMode && <p className="mb-4 text-xs text-slate-500">Authorized staff only. Authenticator verification is required after sign-in.</p>}
+                                    {notice && <div role={tone === "success" ? "status" : "alert"} className={`mb-4 flex gap-2 rounded-lg border p-3 text-xs font-semibold leading-5 ${noticeClasses}`}>
+                                        {tone === "success" ? <CheckCircle2 size={16} className="mt-0.5 shrink-0"/> : <AlertCircle size={16} className="mt-0.5 shrink-0"/>}
+                                        <div>{notice}
+                                            {notice === messages["use-admin"] && <a href={ADMIN_LOGIN_PATH} className="mt-1 block underline underline-offset-2">Go to Admin Login</a>}
+                                            {notice === messages.denied && <a href="/login" className="mt-1 block underline underline-offset-2">Go to Student Login</a>}
+                                        </div>
+                                    </div>}
+                                    {adminMode && <div className="mb-4 flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold leading-5 text-red-800"><ShieldCheck size={16} className="mt-0.5 shrink-0"/><span>Authorized staff only. Authenticator verification is required after sign-in.</span></div>}
                                     <form
                                         onSubmit={handleSubmit}
                                         className="space-y-5"
@@ -538,7 +551,7 @@ function AuthPage({ adminMode = false }) {
                                             G
                                         </span>
 
-                                        Continue with Google
+                                        {notice === messages.oauth ? "Retry Google Login" : "Continue with Google"}
                                     </button>
                                     <p className="mt-2 text-center text-[11px] text-slate-500">Google sign-in uses your basic identity details to open the correct CodeSync account.</p>
 

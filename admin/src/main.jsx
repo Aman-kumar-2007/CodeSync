@@ -59,10 +59,11 @@ import PlatformControls from "./PlatformControls";
 import TopPerformers, {istToday} from "./TopPerformers";
 import { RankingSelect, PerformanceSummary, PerformanceNote, performanceHeaders, performanceCells, performanceFields, performanceExportKeys, rankKey, metricLabel, metricValue, value as perfValue } from "./Performance";
 import {StudentOperations,RestrictionDialog,Integrity,BackupRecovery,AdminAccount} from "./AdminOperations";
-import { resumeAdmin, sessionDenied } from "./adminSession";
+import { resumeAdmin, sessionDenied, ADMIN_STORAGE_KEY } from "./adminSession";
 import { getAdminClient } from "./adminClient";
 import { ADMIN_LOGIN_PATH, finishAdminOAuth } from "./adminOAuth";
-import { accountRole, roleNotice, clearStaged, moveStudent, sendToLogin, installHistoryGuard, LOGIN_INTENT, messages } from "./loginRouting";
+import { restoredRole, roleNotice, clearStaged, moveStudent, sendToLogin, installHistoryGuard, LOGIN_INTENT, messages } from "./loginRouting";
+import { readSession } from "./authRecovery";
 installHistoryGuard();
 const env = import.meta.env;
 let db = null;
@@ -131,14 +132,14 @@ function App() {
     setMode("checking");
     err("");
     try {
-      const {data,error}=await db.auth.getSession();
-      if(error)throw error;
-      if(data.session){
-        const role=await accountRole(db);
+      const {session,recovered}=await readSession(db.auth,sessionStorage,ADMIN_STORAGE_KEY);
+      if(recovered){await clearSession();goToLogin("expired");return;}
+      if(session){
+        const role=await restoredRole(db,session.user?.id);
         const intent=sessionStorage.getItem(LOGIN_INTENT);
         if(role==="student" && intent==="google"){
           leaving.current=true;
-          try { const {supabase:studentClient}=await import("../../src/lib/supabase"); await moveStudent(db,studentClient); location.replace("/"); }
+          try { const {supabase:studentClient,STUDENT_STORAGE_KEY}=await import("../../src/lib/supabase"); await moveStudent(db,studentClient,sessionStorage,localStorage,STUDENT_STORAGE_KEY); location.replace("/"); }
           catch { await clearSession(); sendToLogin("unavailable"); }
           return;
         }
