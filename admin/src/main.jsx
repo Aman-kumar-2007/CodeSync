@@ -27,6 +27,7 @@ import {
   ChevronRight,
   ChevronLeft,
   Activity,
+  Map as MapIcon,
   UserPlus,
   Search,
   Menu,
@@ -50,6 +51,7 @@ import {
   Minus,
 } from "lucide-react";
 import "./style.css";
+import RoadmapInsights from "./RoadmapInsights";
 import SettingsWorkspace from "./SettingsWorkspace";
 import PlatformControls from "./PlatformControls";
 import TopPerformers, {istToday} from "./TopPerformers";
@@ -303,7 +305,7 @@ const pages = {
   compare: ["Compare students", GitCompareArrows],
   talent: ["Talent discovery", Medal],
   topPerformers: ["Top Performers", ChartNoAxesCombined],
-  intelligence: ["Student intelligence", Activity],
+  intelligence: ["Roadmap Insights", MapIcon],
   inactive: ["Inactive students", Users],
   platforms: ["Connected platforms", Link2],
   sync: ["Sync monitor", RefreshCw],
@@ -382,6 +384,7 @@ function Modal({ title, close, children, wide = false }) {
 }
 function Console({ me, logout, onRename=()=>{} }) {
   const [notice, notify] = useState("");
+  const [roadTrack,setRoadTrack]=useState("all"),[roadStatus,setRoadStatus]=useState("all");
   const [settingsTab,setSettingsTab]=useState("general");
   const [topKind,setTopKind]=useState("week"),[topAnchor,setTopAnchor]=useState(istToday);
   const [provider, platform] = useState("all"),
@@ -410,8 +413,8 @@ function Console({ me, logout, onRename=()=>{} }) {
     directory = tab === "students",
     links = ["sync", "platforms"].includes(tab),
     dashboard = ["overview", "analytics"].includes(tab);
-  const rankedTab = ["students","intelligence","leaderboard","talent","reports"].includes(tab);
-  const args = tab==="topPerformers"?{period:topKind,anchor:topAnchor}:{
+  const rankedTab = ["students","leaderboard","talent","reports"].includes(tab);
+  const args = tab==="topPerformers"?{period:topKind,anchor:topAnchor}:tab==="intelligence"?{page,search,track:roadTrack,status:roadStatus}:{
       days,
       page,
       search,
@@ -446,6 +449,7 @@ function Console({ me, logout, onRename=()=>{} }) {
     query(s);
     change(f);
     setMetric("all");
+    setRoadTrack("all");setRoadStatus("all");
     drawer(false);
     close();
     err("");
@@ -478,8 +482,11 @@ function Console({ me, logout, onRename=()=>{} }) {
               api("students", { ...args, filter: "active" }),
             ]);
             value = { ...info, top: list.rows.slice(0, 5) };
-          } else if (["intelligence", "inactive"].includes(tab)) {
-            value = await api("students", {...args, filter: tab === "inactive" ? "inactive" : "all"});
+          } else if (tab === "intelligence") {
+            value = await api("roadmapInsights", args);
+            if(value?.version!==1) throw Error("Apply the Roadmap Insights V1.0 migration and backend.");
+          } else if (tab === "inactive") {
+            value = await api("students", {...args, filter: "inactive"});
           } else if (tab === "compare") {
             const [options, result] = await Promise.all([
               api("students", args),
@@ -530,7 +537,7 @@ function Console({ me, logout, onRename=()=>{} }) {
     }
   }
   const more =
-    ["intelligence", "inactive"].includes(tab) || directory ||
+    tab === "inactive" || directory ||
     links ||
     tab === "leaderboard" ||
     tab === "reports" ||
@@ -684,10 +691,10 @@ function Console({ me, logout, onRename=()=>{} }) {
             <LogOut />
           </button>
         </header>
-        <article className={!d && !error ? "admin-page-loading" : undefined} aria-busy={!d && !error}>
+        <article className={!d && !error && tab!=="intelligence" ? "admin-page-loading" : undefined} aria-busy={!d && !error}>
           {[
               "overview",
-              "intelligence", "inactive",
+              "inactive",
               "analytics",
               "students",
               "talent",
@@ -727,7 +734,7 @@ function Console({ me, logout, onRename=()=>{} }) {
               }
             />
           )}
-          {(directory || ["intelligence", "inactive"].includes(tab) ||
+          {(directory || tab === "inactive" ||
             links ||
             tab === "leaderboard" ||
             tab === "compare" ||
@@ -820,7 +827,8 @@ function Console({ me, logout, onRename=()=>{} }) {
             </div>
           )}
           {tab==="topPerformers" && <TopPerformers data={d} kind={topKind} anchor={topAnchor} setKind={setTopKind} setAnchor={setTopAnchor} loading={!d&&!error} refresh={()=>reload(t=>t+1)}/> }
-          {tab!=="topPerformers" && !d && !error && (
+          {tab==="intelligence" && <RoadmapInsights data={d} loading={!d&&!error} search={search} track={roadTrack} status={roadStatus} page={page} setSearch={v=>{query(v);to(1)}} setTrack={v=>{setRoadTrack(v);to(1)}} setStatus={v=>{setRoadStatus(v);to(1)}} setPage={to} refresh={()=>reload(t=>t+1)} api={api} Modal={Modal}/> }
+          {tab!=="topPerformers" && tab!=="intelligence" && !d && !error && (
             <div className="admin-page-loader" role="status" aria-live="polite">
               <div className="admin-page-loader-content">
                 <span className="admin-page-loader-mark"><img src="/codesync-logo.png" alt="" /></span>
@@ -832,7 +840,7 @@ function Console({ me, logout, onRename=()=>{} }) {
             <Overview d={d} nav={nav} detail={show} days={days} />
           )}
           {d && tab === "analytics" && <Insights d={d} />}
-          {d && ["intelligence", "inactive"].includes(tab) && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} metric={metric} onExport={me.role!=="MODERATOR"?()=>run(async()=>exportRows((await api("export",{...args,filter:tab==="inactive"?"inactive":filter})).rows,["username","id","last_day",...performanceExportKeys],"student-performance.csv")):null} />}
+          {d && tab === "inactive" && <StudentSignals d={d} days={days} inactive={tab === "inactive"} detail={show} metric={metric} onExport={me.role!=="MODERATOR"?()=>run(async()=>exportRows((await api("export",{...args,filter:tab==="inactive"?"inactive":filter})).rows,["username","id","last_day",...performanceExportKeys],"student-performance.csv")):null} />}
           {d && directory && (
             <Roster rows={d.rows} total={d.total} detail={show} days={days} manage={me.role!=="MODERATOR"} refresh={()=>reload(t=>t+1)} onExport={me.role!=="MODERATOR"?()=>run(async()=>exportRows((await api("export",args)).rows,["username","id","created_at","last_day",...performanceExportKeys],"students-page.csv")):null} />
           )}
@@ -934,7 +942,7 @@ function Console({ me, logout, onRename=()=>{} }) {
           )}
           {d &&
             !dashboard &&
-            !["staff", "talent", "topPerformers", "badges","integrity","backupHistory","accountSettings"].includes(tab) &&
+            !["staff", "talent", "intelligence", "topPerformers", "badges","integrity","backupHistory","accountSettings"].includes(tab) &&
             (more || page > 1) && (
               <footer className="actions">
                 <button disabled={page === 1} onClick={() => to(page - 1)}>
@@ -2548,33 +2556,6 @@ function Communicate({ d, banner, initial, refresh }) {
   );
 }
 
-function RoadmapSignals({rows}) {
-  const ids=rows.map(r=>r.id).filter(Boolean);
-  const key=ids.join(",");
-  const [state,setState]=useState({key:"",loading:true,rows:[],error:""});
-  const [retry,bump]=useState(0);
-  useEffect(()=>{
-    let live=true;
-    if(!key){setState({key,loading:false,rows:[],error:""});return}
-    setState({key,loading:true,rows:[],error:""});
-    api("roadmapSignals",{ids:key.split(",")}).then(data=>{if(live)setState({key,loading:false,rows:data,error:""});}).catch(e=>{if(live)setState({key,loading:false,rows:[],error:e.message});});
-    return()=>{live=false};
-  },[key,retry]);
-  const current=state.key===key?state.rows:[];
-  const enrolled=current.filter(r=>r.plans>0);
-  const topics=enrolled.reduce((a,r)=>a+Number(r.topics),0);
-  const completed=enrolled.reduce((a,r)=>a+Number(r.completed),0);
-  const trackNames={dsa:"DSA",cp:"CP",frontend:"Frontend",backend:"Backend",fullstack:"Full stack",custom:"Custom"};
-  const counts=Object.keys(trackNames).map(t=>[t,enrolled.filter(r=>r.tracks.includes(t)).length]).filter(([,n])=>n);
-  return <div className="roadmap-admin stack">
-    <div className="row"><div><h2>Learning roadmap insights</h2><p>Self-reported progress for students on this page; not a verified skill ranking.</p></div><button disabled={state.loading} onClick={()=>bump(n=>n+1)}><RefreshCw size={15}/> Refresh</button></div>
-    {state.loading||state.key!==key?<p role="status">Loading learning progress…</p>:state.error?<p role="alert">Roadmap insights unavailable. {state.error}</p>:<>
-      <div className="perf-insight-grid">{[["Using roadmaps",enrolled.length+" / "+rows.length],["Topics completed",completed+" / "+topics],["Topic completion",topics?Math.round(completed/topics*100)+"%":"—"],["No recent completion",enrolled.filter(r=>r.needs_attention).length]].map(([name,value])=><div className="perf-stat" key={name}><span>{name}</span><strong>{value}</strong></div>)}</div>
-      {counts.length>0&&<div className="roadmap-admin-tracks">{counts.map(([t,n])=><span className="tag" key={t}>{trackNames[t]} · {n}</span>)}</div>}
-      {enrolled.length?<Table headers={["Student","Tracks","Progress","7-day completions","Last completion","Follow-up"]} rows={enrolled.map(r=>[label(rows.find(x=>x.id===r.id)||r),r.tracks.map(t=>trackNames[t]||t).join(", "),<div className="roadmap-admin-progress"><b>{r.completed}/{r.topics}</b><progress value={r.completed} max={Math.max(1,r.topics)}/></div>,r.recent_completions,r.last_completed||"No completion",r.needs_attention?<span className="tag t3">Check in</span>:<span className="muted">—</span>])}/>:<p>No students on this page have created learning roadmaps yet.</p>}
-    </>}
-  </div>
-}
 function StudentSignals({d,days,inactive,detail,metric,onExport}) {
   const rows=d.rows||[];
   const top=(key)=>rows.filter(r=>r[key]!=null).reduce((best,r)=>!best||Number(r[key])>Number(best[key])?r:best,null);
@@ -2586,7 +2567,6 @@ function StudentSignals({d,days,inactive,detail,metric,onExport}) {
     {!inactive&&<small>All matching students ranked by {metricLabel(metric).toLowerCase()}, before pagination.</small>}
     <Table headers={["Student",...performanceHeaders,"Last recorded"]} rows={rows.map(r=>[<button className="plain" onClick={()=>detail(r)}><Person r={r}/></button>,...performanceCells(r,days),r.last_day||"No history"])}/>
     <PerformanceNote days={days}/>
-    {!inactive&&<RoadmapSignals rows={rows}/>}
   </section>;
 }
 
