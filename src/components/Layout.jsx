@@ -1,3 +1,4 @@
+import "../design/student.css"
 import CreatorCredit from "./CreatorCredit"
 import {useSiteControls} from "../lib/SiteControls"
 import {canMountPage,previewActive} from "../lib/pageMaintenance"

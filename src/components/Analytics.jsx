@@ -1100,7 +1100,7 @@ function Analytics({ importing = false }) {
                             </div>
 
                             <div>
-                                <h1 className="text-xl font-bold tracking-tight">
+                                <h1 className="cs-page-title text-xl font-bold tracking-tight">
                                     Coding{" "}
                                     <span className="text-primary">
                                         Analytics

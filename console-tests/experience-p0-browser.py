@@ -65,10 +65,11 @@ with sync_playwright() as pw:
       expect(launcher).to_be_visible()
       assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
       # Navigate through actual sidebar with browser history and no OAuth replay.
-      if width<768:page.locator("header button").first.click()
+      if width<768:page.get_by_role("button",name="Open navigation menu").click()
       page.get_by_role("button",name="Analytics",exact=True).first.click()
       expect(page).to_have_url(BASE+"/analytics")
-      if width<768:page.locator("header button").first.click()
+      expect(page.get_by_role("heading",name="Coding Analytics")).to_be_visible(timeout=20000)
+      if width<768:page.get_by_role("button",name="Open navigation menu").click()
       page.get_by_role("button",name="Dashboard",exact=True).first.click()
       expect(page).to_have_url(BASE+"/")
       page.go_back()

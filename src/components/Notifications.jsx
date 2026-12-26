@@ -123,7 +123,7 @@ function Notifications({active = true}) {
 
                             <div>
 
-                                <h1 className="text-2xl font-extrabold">
+                                <h1 className="cs-page-title text-2xl font-extrabold">
                                     Notifications
                                 </h1>
 

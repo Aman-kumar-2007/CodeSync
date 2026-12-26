@@ -46,45 +46,39 @@ function PodiumCard({ student, position }) {
     const rankStyles = {
         1: {
             border: "border-amber-400/50",
-            icon: "border-amber-400/40 bg-amber-400/10 text-amber-400",
+            icon: "border-amber-400/40 bg-amber-400/10 cs-rank-gold",
             avatar:
-                "border-amber-400/70 bg-amber-400/10 text-amber-300",
+                "border-amber-400/70 bg-amber-400/10 cs-rank-gold",
             badge: "bg-amber-400 text-[#15110a]",
             score:
                 "border-amber-400/20 bg-amber-400/[0.06]",
-            scoreText: "text-amber-300",
-            glow:
-                "shadow-[0_12px_50px_rgba(245,158,11,0.10)]",
+            scoreText: "cs-rank-gold",
             accent: "bg-amber-400",
         },
 
         2: {
             border: "border-slate-400/35",
             icon:
-                "border-slate-400/30 bg-slate-400/10 text-slate-300",
+                "border-slate-400/30 bg-slate-400/10 cs-rank-silver",
             avatar:
-                "border-slate-400/50 bg-slate-400/[0.08] text-slate-200",
+                "border-slate-400/50 bg-slate-400/[0.08] cs-rank-silver",
             badge: "bg-slate-300 text-[#11151c]",
             score:
                 "border-slate-400/15 bg-slate-400/[0.04]",
-            scoreText: "text-slate-200",
-            glow:
-                "shadow-[0_12px_40px_rgba(148,163,184,0.06)]",
+            scoreText: "cs-rank-silver",
             accent: "bg-slate-400",
         },
 
         3: {
             border: "border-orange-500/35",
             icon:
-                "border-orange-500/30 bg-orange-500/10 text-orange-400",
+                "border-orange-500/30 bg-orange-500/10 cs-rank-bronze",
             avatar:
-                "border-orange-500/50 bg-orange-500/[0.08] text-orange-300",
+                "border-orange-500/50 bg-orange-500/[0.08] cs-rank-bronze",
             badge: "bg-orange-500 text-[#170d08]",
             score:
                 "border-orange-500/15 bg-orange-500/[0.04]",
-            scoreText: "text-orange-300",
-            glow:
-                "shadow-[0_12px_40px_rgba(249,115,22,0.06)]",
+            scoreText: "cs-rank-bronze",
             accent: "bg-orange-500",
         },
     }
@@ -97,10 +91,9 @@ function PodiumCard({ student, position }) {
         <div
             className={`
                 cs-enter group relative flex flex-col items-center
-                rounded-2xl border bg-card px-5 text-center
-                transition-all duration-300 hover:-translate-y-2
+                cs-surface px-5 text-center
+                cs-lift transition-shadow duration-300
                 ${style.border}
-                ${style.glow}
                 ${isFirst
                     ? "min-h-[390px] py-6"
                     : "min-h-[360px] py-5"
@@ -583,7 +576,7 @@ function Leaderboard() {
                                 <Medal size={17} />
                             </div>
 
-                            <h1 className="text-xl font-bold">
+                            <h1 className="cs-page-title text-xl font-bold">
                                 Student{" "}
                                 <span className="text-primary">
                                     Leaderboard
@@ -599,12 +592,11 @@ function Leaderboard() {
 
                     {/* Search and year filter */}
                     <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-                    <select aria-label="Academic year filter" value={yearFilter} onChange={e=>setYearFilter(e.target.value)} className="h-10 rounded-lg border border-border bg-secondary px-3 text-xs text-foreground"><option value="all">All years</option>{years.map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}<option value="unset">Not set / needs update</option></select>
+                    <select aria-label="Academic year filter" value={yearFilter} onChange={e=>setYearFilter(e.target.value)} className="cs-field h-10 px-3 text-xs"><option value="all">All years</option>{years.map(y=><option key={y} value={y}>{yearLabel(y)}</option>)}<option value="unset">Not set / needs update</option></select>
                     <div
                         className="
                             flex h-10 w-full max-w-[400px]
-                            items-center gap-2 rounded-lg
-                            border border-border bg-secondary
+                            cs-field items-center gap-2
                             px-3
                         "
                     >
@@ -881,13 +873,13 @@ function Leaderboard() {
                                                         font-semibold
                                                         ${student.rank ===
                                                             1
-                                                            ? "text-amber-400"
+                                                            ? "cs-rank-gold"
                                                             : student.rank ===
                                                                 2
-                                                                ? "text-slate-300"
+                                                                ? "cs-rank-silver"
                                                                 : student.rank ===
                                                                     3
-                                                                    ? "text-orange-400"
+                                                                    ? "cs-rank-bronze"
                                                                     : "text-muted-foreground"
                                                         }
                                                     `}
@@ -986,7 +978,7 @@ function Leaderboard() {
                                                     font-semibold
                                                     ${student.rank ===
                                                         1
-                                                        ? "text-amber-400"
+                                                        ? "cs-rank-gold"
                                                         : "text-foreground"
                                                     }
                                                 `}

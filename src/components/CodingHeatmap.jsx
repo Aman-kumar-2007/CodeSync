@@ -307,7 +307,7 @@ function CodingHeatmap({
                             className="text-primary"
                         />
 
-                        <h2 className="text-lg font-bold">
+                        <h2 className="cs-section-title">
                             {copy.title}
                         </h2>
                     </div>
@@ -368,7 +368,7 @@ function CodingHeatmap({
             </div>
 
             {/* Card */}
-            <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-6">
+            <div className="cs-surface min-w-0 p-3 sm:p-6">
                 {/* Oldest to newest; GitHub may span 13 partial calendar months. */}
                 <div
                     key={selectedPlatform}
