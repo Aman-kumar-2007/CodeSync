@@ -15,7 +15,7 @@ export async function streamChat(body,signal,onFrame){
  const response=await request("/chat",{method:"POST",body,signal});
  if(!response.headers.get("content-type")?.includes("application/x-ndjson")||!response.body)throw Error("SyncMate stream unavailable.");
  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",done=false;
- const process=line=>{if(!line.trim())return;const f=JSON.parse(line);if(f.type==="error")throw Object.assign(Error(f.message),{status:f.status,code:f.code,partialSaved:f.partialSaved===true});if(f.type==="done")done=true;onFrame(f)};
+ const process=line=>{if(line.length>120000)throw Error("SyncMate response too large.");if(!line.trim())return;const f=JSON.parse(line);if(f.type==="error")throw Object.assign(Error(f.message),{status:f.status,code:f.code,partialSaved:f.partialSaved===true});if(f.type==="done")done=true;onFrame(f)};
  try{
   while(true){const result=await reader.read();if(result.done)break;buffer+=decoder.decode(result.value,{stream:true});let i;while((i=buffer.indexOf("\n"))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);process(line);if(done)return}if(buffer.length>120000)throw Error("SyncMate response too large.")}
   buffer+=decoder.decode();if(buffer.trim())process(buffer);

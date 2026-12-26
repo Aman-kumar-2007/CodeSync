@@ -264,14 +264,14 @@ const syncUserPlatforms = async (userId) => {
                         error.message
                     )
 
-                    return null
+                    throw error
                 }
             }
         )
 
 
         const topicResults =
-            await Promise.all(topicTasks)
+            await settleAll(topicTasks)
 
 
         for (const result of topicResults) {
@@ -280,9 +280,10 @@ const syncUserPlatforms = async (userId) => {
                 continue
             }
 
+            if (!Array.isArray(result.data)) throw new Error("Invalid topic snapshot")
             topicPlatformData[
                 result.platform
-            ] = result.data || []
+            ] = result.data
         }
 
 

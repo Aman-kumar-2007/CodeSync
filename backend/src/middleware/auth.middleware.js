@@ -3,6 +3,7 @@ const {studentAllowed}=require("../services/studentAccess")
 
 const requireAuth = async (req, res, next) => {
     try {
+        res.set("Cache-Control", "private, no-store")
         const authHeader = req.headers.authorization
 
         if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -26,6 +27,11 @@ const requireAuth = async (req, res, next) => {
             error,
         } = await supabase.auth.getUser(token)
 
+        // An upstream outage is not evidence of an invalid credential.
+        const status = error?.status
+        if (error && (status === 0 || status === 429 || status >= 500 || error.name === "AuthRetryableFetchError")) {
+            return res.status(503).json({ success: false, message: "Authentication temporarily unavailable." })
+        }
         const user=data?.user
         if (error || !user) {
             return res.status(401).json({

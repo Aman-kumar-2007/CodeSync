@@ -11,7 +11,8 @@ export function getCachedData(key, maxAge = 10 * 60 * 1000) {
         const cached = JSON.parse(raw)
 
         if (
-            !cached?.timestamp ||
+            !Number.isFinite(cached?.timestamp) ||
+            cached.timestamp <= 0 || cached.timestamp > Date.now() ||
             Date.now() - cached.timestamp > maxAge
         ) {
             localStorage.removeItem(
@@ -75,6 +76,8 @@ export function invalidateUserCaches(userId) {
     clearCachedData("student-profile")
     clearCachedData("contests")
     if (userId) {
+        clearCachedData(`analytics_${userId}`)
+        clearCachedData(`leaderboard_${userId}`)
         clearCachedData(`student_profile_${userId}`)
         clearCachedData(`contests_${userId}`)
         try {

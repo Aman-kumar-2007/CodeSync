@@ -1,4 +1,5 @@
 const supabase = require("../config/supabase")
+const { readAllPages } = require("./readAllPages")
 
 const saveDailyActivity = async (userId, platform, activities) => {
     // One timestamp identifies a complete provider calendar snapshot.
@@ -21,12 +22,12 @@ const saveDailyActivity = async (userId, platform, activities) => {
         }
     }
 
-    const { data, error } = await supabase
+    const { error } = await supabase
         .from("daily_activity")
         .upsert(rows, {
             onConflict: "user_id,platform,activity_date",
         })
-        .select()
+
 
     if (error) {
         throw new Error(
@@ -35,7 +36,8 @@ const saveDailyActivity = async (userId, platform, activities) => {
     }
 
     return {
-        inserted: data.length,
+        // Upsert is atomic and does not ignore conflicts; no response rows needed.
+        inserted: rows.length,
         totalActivity: rows.reduce(
             (total, day) =>
                 total +
@@ -48,25 +50,15 @@ const saveDailyActivity = async (userId, platform, activities) => {
 }
 
 // PostgREST may cap each response. Page through the complete ordered result.
-const readDailyActivity = async (userId) => {
-    const rows = []
-    const pageSize = 500
-    while (true) {
-        const { data, error } = await supabase
-            .from("daily_activity")
-            .select("platform, activity_date, problem_count, submission_count, contribution_count, updated_at")
-            .eq("user_id", userId)
-            .order("activity_date", { ascending: true })
-            .order("platform", { ascending: true })
-            .range(rows.length, rows.length + pageSize - 1)
-        if (error) return { data: null, error }
-        if (!data?.length) return { data: rows, error: null }
-        rows.push(...data)
-    }
-}
+const readDailyActivity = (userId) => readAllPages(() => supabase
+    .from("daily_activity")
+    .select("platform, activity_date, problem_count, submission_count, contribution_count, updated_at")
+    .eq("user_id", userId)
+    .order("activity_date", { ascending: true })
+    .order("platform", { ascending: true }))
 
-const getCombinedDailyActivity = async (userId) => {
-    const { data, error } = await readDailyActivity(userId)
+const getCombinedDailyActivity = async (userId, dailyRead) => {
+    const { data, error } = await (dailyRead ?? readDailyActivity(userId))
     if (error) {
         throw new Error(`Failed to fetch daily activity: ${error.message}`)
     }

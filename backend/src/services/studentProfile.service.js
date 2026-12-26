@@ -11,6 +11,7 @@ const {
 
 const {
     getCombinedDailyActivity,
+    readDailyActivity,
 } = require("./dailyActivity.service")
 
 
@@ -60,6 +61,8 @@ const getStudentProfile = async (username, ownerId = null, includeFeatured = fal
     /* STUDENT PROFILE                                           */
     /* ========================================================= */
 
+    // Share this request’s immutable activity snapshot; no cross-user or cross-request cache.
+    const dailyRead = readDailyActivity(userId)
     const [
         {data: profile,error: profileError},
         {data: accounts,error: accountsError},
@@ -103,7 +106,7 @@ const getStudentProfile = async (username, ownerId = null, includeFeatured = fal
         )
         .eq("user_id", userId),
         getLeaderboard(userId),
-        getAnalyticsSummary(userId),
+        getAnalyticsSummary(userId, dailyRead),
         supabase
         .from("student_analytics")
         .select(
@@ -111,7 +114,7 @@ const getStudentProfile = async (username, ownerId = null, includeFeatured = fal
         )
         .eq("user_id", userId)
         .maybeSingle(),
-        getCombinedDailyActivity(userId),
+        getCombinedDailyActivity(userId, dailyRead),
         includeFeatured ? Promise.resolve().then(()=>require("../achievements/service").featured(userId)).catch(e=>{
             console.warn("[badges] unable to load featured badges", e.code || e.name);
             return [];

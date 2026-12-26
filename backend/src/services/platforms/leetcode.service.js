@@ -159,8 +159,8 @@ const getLeetCodeTopicStats = async (username) => {
     const counts =
         data.data?.matchedUser?.tagProblemCounts
 
-    if (!counts) {
-        return []
+    if (!counts || !["advanced", "intermediate", "fundamental"].every(key => Array.isArray(counts[key]))) {
+        throw new Error("LeetCode topic snapshot unavailable")
     }
 
     return [

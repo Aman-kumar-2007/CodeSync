@@ -1,3 +1,4 @@
+const { readAllPages } = require("./readAllPages")
 const supabase = require("../config/supabase")
 const { readDailyActivity } = require("./dailyActivity.service")
 
@@ -427,7 +428,7 @@ const getRatingAtOrBefore = (
 // =========================================================
 
 const getAnalyticsSummary = async (
-    userId
+    userId, dailyRead
 ) => {
 
     // =====================================================
@@ -523,7 +524,7 @@ const getAnalyticsSummary = async (
         // RATING HISTORY
         // -------------------------------------------------
 
-        supabase
+        readAllPages(() => supabase
             .from("rating_history")
             .select(`
                 platform,
@@ -549,14 +550,15 @@ const getAnalyticsSummary = async (
                 {
                     ascending: true,
                 }
-            ),
+            )
+            .order("id", { ascending: true })),
 
 
         // -------------------------------------------------
         // DAILY ACTIVITY
         // -------------------------------------------------
 
-        readDailyActivity(userId),
+        dailyRead ?? readDailyActivity(userId),
 
 
         // -------------------------------------------------
@@ -566,7 +568,7 @@ const getAnalyticsSummary = async (
         // for growth calculations.
         // -------------------------------------------------
 
-        supabase
+        readAllPages(() => supabase
             .from("problem_activity")
             .select(`
                 solved_at,
@@ -592,7 +594,8 @@ const getAnalyticsSummary = async (
                 {
                     ascending: true,
                 }
-            ),
+            )
+            .order("id", { ascending: true })),
 
 
         // -------------------------------------------------

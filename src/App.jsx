@@ -1,3 +1,4 @@
+import { boundedRead } from "./utils/boundedRead"
 import { useSiteControls } from "./lib/SiteControls"
 import { canMountPage } from "./lib/pageMaintenance"
 import PageMaintenance from "./components/PageMaintenance"
@@ -42,7 +43,7 @@ import { accountRole } from "../admin/src/loginRouting"
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
 
-const API_BASE_URL = "https://codesync-su2x.onrender.com"
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com").replace(/\/$/, "")
 
 applyTheme(
     localStorage.getItem("codesync-theme") || "light"
@@ -349,7 +350,7 @@ function App() {
                     return
                 }
 
-                const response = await fetch(
+                const response = await boundedRead(
                     `${API_BASE_URL}/api/profile/me`,
                     {
                         headers: {
@@ -372,8 +373,8 @@ function App() {
                     )
                 }
 
-                const data =
-                    result.data || {}
+                if (!result.data?.profile || typeof result.data.platforms !== "object" || result.data.platforms === null) throw new Error("Invalid profile response")
+                const data = result.data
 
                 const ranking =
                     data.ranking || {}
@@ -562,27 +563,27 @@ function App() {
         const loadAnalytics = async () => {
             if (analytics) return
 
-            const { data: { session } } =
-                await supabase.auth.getSession()
-
-            if (cancelled || !session?.access_token) return
-
-            const analyticsCacheKey =
-                `codesync_analytics_${session.user.id}`
-
+            const uid = activeUserRef.current
+            const valid = () => !cancelled && uid && activeUserRef.current === uid
             try {
-                const cached = JSON.parse(
-                    localStorage.getItem(analyticsCacheKey) || "null"
-                )
+                const { data: { session } } = await supabase.auth.getSession()
+                if (!valid() || session?.user?.id !== uid || !session?.access_token) return
 
-                if (cached) {
-                    setAnalytics(cached)
-                    setAnalyticsLoading(false)
-                }
-            } catch { }
+                const analyticsCacheKey =
+                    `codesync_analytics_${session.user.id}`
 
-            try {
-                const response = await fetch(
+                try {
+                    const cached = JSON.parse(
+                        localStorage.getItem(analyticsCacheKey) || "null"
+                    )
+
+                    if (cached) {
+                        setAnalytics(cached)
+                        setAnalyticsLoading(false)
+                    }
+                } catch { }
+
+                const response = await boundedRead(
                     `${API_BASE_URL}/api/analytics`,
                     {
                         headers: {
@@ -593,50 +594,50 @@ function App() {
 
                 const result = await response.json()
 
-                if (!response.ok || !result.success) {
+                if (!response.ok || !result.success || !(result.data && typeof result.data === "object" && !Array.isArray(result.data))) {
                     throw new Error(
                         result.message || "Failed to load analytics."
                     )
                 }
 
-                if (cancelled || activeUserRef.current !== session.user.id) return
-                setAnalytics(result.data || null)
-                localStorage.setItem(
+                if (!valid()) return
+                setAnalytics(result.data)
+                try { localStorage.setItem(
                     analyticsCacheKey,
-                    JSON.stringify(result.data || null)
-                )
+                    JSON.stringify(result.data)
+                ) } catch { /* Storage failure must not invalidate a successful request. */ }
             } catch (error) {
                 console.error("Analytics cache fetch error:", error)
-                if (!cancelled) setAnalyticsError(error.message)
+                if (valid()) setAnalyticsError(error.message)
             } finally {
-                if (!cancelled) setAnalyticsLoading(false)
+                if (valid()) setAnalyticsLoading(false)
             }
         }
 
         const loadActivity = async () => {
             if (activityData.length > 0) return
 
-            const { data: { session } } =
-                await supabase.auth.getSession()
-
-            if (cancelled || !session?.access_token) return
-
-            const activityCacheKey =
-                `codesync_activity_${session.user.id}`
-
+            const uid = activeUserRef.current
+            const valid = () => !cancelled && uid && activeUserRef.current === uid
             try {
-                const cached = JSON.parse(
-                    localStorage.getItem(activityCacheKey) || "null"
-                )
+                const { data: { session } } = await supabase.auth.getSession()
+                if (!valid() || session?.user?.id !== uid || !session?.access_token) return
 
-                if (Array.isArray(cached)) {
-                    setActivityData(cached)
-                    setActivityLoading(false)
-                }
-            } catch { }
+                const activityCacheKey =
+                    `codesync_activity_${session.user.id}`
 
-            try {
-                const response = await fetch(
+                try {
+                    const cached = JSON.parse(
+                        localStorage.getItem(activityCacheKey) || "null"
+                    )
+
+                    if (Array.isArray(cached)) {
+                        setActivityData(cached)
+                        setActivityLoading(false)
+                    }
+                } catch { }
+
+                const response = await boundedRead(
                     `${API_BASE_URL}/api/verification/activity`,
                     {
                         headers: {
@@ -647,23 +648,23 @@ function App() {
 
                 const result = await response.json()
 
-                if (!response.ok || !result.success) {
+                if (!response.ok || !result.success || !(Array.isArray(result.data))) {
                     throw new Error(
                         result.message || "Failed to load activity."
                     )
                 }
 
-                if (cancelled || activeUserRef.current !== session.user.id) return
-                const nextActivity = result.data || []
+                if (!valid()) return
+                const nextActivity = result.data
                 setActivityData(nextActivity)
-                localStorage.setItem(
+                try { localStorage.setItem(
                     activityCacheKey,
                     JSON.stringify(nextActivity)
-                )
+                ) } catch { /* Storage failure must not invalidate a successful request. */ }
             } catch (error) {
                 console.error("Activity cache fetch error:", error)
             } finally {
-                if (!cancelled) setActivityLoading(false)
+                if (valid()) setActivityLoading(false)
             }
         }
 
@@ -715,15 +716,7 @@ function App() {
         activeUserRef.current = null
         recoveryRef.current = null
         setRecoveryUserId(null)
-        if (userId) {
-            try {
-                for (const type of ["profile", "analytics", "activity"]) {
-                    localStorage.removeItem(`codesync_${type}_${userId}`)
-                }
-            } catch (error) {
-                console.warn("Cache cleanup failed:", error)
-            }
-        }
+        if (userId) invalidateUserCaches(userId)
         setCurrentPage("login")
         setActivePage("Dashboard")
         setVisitedPages(new Set(["Dashboard"]))

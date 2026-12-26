@@ -1,3 +1,4 @@
+import { boundedRead } from "../utils/boundedRead"
 import CodeSyncLoader from "./CodeSyncLoader";
 import PlatformImportCard from "./PlatformImportCard"
 import { Count, useReducedMotion } from "../motion/Motion"
@@ -919,7 +920,9 @@ function Analytics({ importing = false }) {
                     throw new Error("Authentication session not found.")
                 }
 
-                const stored = getCachedData("analytics", 10 * 60 * 1000)
+                if (cancelled) return
+                const cacheKey = `analytics_${session.user.id}`
+                const stored = getCachedData(cacheKey, 10 * 60 * 1000)
                 if (stored?.userId === session.user.id &&
                     stored?.analytics?.analyticsVersion === 2 &&
                     isWeeklyRating(stored.analytics.rating?.weekly)) {
@@ -941,13 +944,13 @@ function Analytics({ importing = false }) {
                     analyticsResponse,
                     profileResponse,
                 ] = await Promise.all([
-                    fetch(
-                        "https://codesync-su2x.onrender.com/api/analytics",
+                    boundedRead(
+                        (import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com").replace(/\/$/, "") + "/api/analytics",
                         { headers, cache: "no-store" }
                     ),
 
-                    fetch(
-                        "https://codesync-su2x.onrender.com/api/profile/me",
+                    boundedRead(
+                        (import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com").replace(/\/$/, "") + "/api/profile/me",
                         { headers, cache: "no-store" }
                     ),
                 ])
@@ -1012,7 +1015,7 @@ function Analytics({ importing = false }) {
                     // Save fresh data
                     if (finalAnalytics.analyticsVersion === 2 &&
                         isWeeklyRating(finalAnalytics.rating?.weekly)) {
-                        setCachedData("analytics", {
+                        setCachedData(cacheKey, {
                             userId: session.user.id,
                             analytics: finalAnalytics,
                             globalRank: finalGlobalRank,

@@ -5,9 +5,9 @@ const base =
   ).replace(/\/$/, "") + "/api/";
 export async function request(path = "", body, method = body ? "POST" : "GET") {
   const {
-    data: { session },
+    data: { session }, error,
   } = await supabase.auth.getSession();
-  if (!session) throw Error("Please sign in again.");
+  if (error || !session?.access_token) throw Error("Please sign in again.");
   const r = await fetch(
     base + (path.startsWith("lc-import/") ? "" : "revision/") + path,
     {

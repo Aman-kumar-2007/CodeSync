@@ -1,3 +1,4 @@
+import { boundedRead } from "../utils/boundedRead"
 import {years,yearLabel} from "./AcademicDetails"
 import CodeSyncLoader from "./CodeSyncLoader";
 import { useEffect, useState } from "react"
@@ -340,18 +341,7 @@ function Leaderboard() {
         let cancelled = false
 
         const fetchLeaderboard = async () => {
-            const cached = getCachedData(
-                "leaderboard",
-                10 * 60 * 1000
-            )
-
-            if (cached) {
-                setStudents(cached.students)
-                setCurrentUserId(cached.currentUserId)
-                setLoading(false)
-            } else {
-                setLoading(true)
-            }
+            let cached = null
 
             try {
                 setError("")
@@ -360,18 +350,26 @@ function Leaderboard() {
                     data: { session },
                 } = await supabase.auth.getSession()
 
-                if (!session?.access_token) {
+                if (!session?.access_token || !session?.user?.id) {
                     throw new Error(
                         "Authentication session not found"
                     )
                 }
 
-                if (!cancelled) {
-                    setCurrentUserId(session.user.id)
+                if (cancelled) return
+                const cacheKey = `leaderboard_${session.user.id}`
+                const stored = getCachedData(cacheKey, 10 * 60 * 1000)
+                if (stored?.currentUserId === session.user.id && Array.isArray(stored.students)) {
+                    cached = stored
+                    setStudents(cached.students)
+                    setLoading(false)
+                } else {
+                    setLoading(true)
                 }
+                setCurrentUserId(session.user.id)
 
-                const response = await fetch(
-                    (import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com")+"/api/leaderboard",
+                const response = await boundedRead(
+                    (import.meta.env.VITE_API_URL || "https://codesync-su2x.onrender.com").replace(/\/$/, "")+"/api/leaderboard",
                     {
                         method: "GET",
                         headers: {
@@ -397,8 +395,8 @@ function Leaderboard() {
 
                 const leaderboardData =
                     result.data?.leaderboard ??
-                    result.leaderboard ??
-                    []
+                    result.leaderboard
+                if (!Array.isArray(leaderboardData)) throw new Error("Invalid leaderboard response")
 
                 if (!cancelled) {
                     const studentsData =
@@ -408,7 +406,7 @@ function Leaderboard() {
 
                     setStudents(studentsData)
 
-                    setCachedData("leaderboard", {
+                    setCachedData(cacheKey, {
                         students: studentsData,
                         currentUserId:
                             session.user.id,

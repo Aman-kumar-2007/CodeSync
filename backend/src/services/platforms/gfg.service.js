@@ -92,45 +92,18 @@ const getGfgStats = async (username) => {
 }
 
 const getGfgTopicStats = async (username) => {
-    try {
-        const response = await fetch(
-            `${GFG_STATS_API}/${encodeURIComponent(username)}/topics`
-        )
-
-        const contentType =
-            response.headers.get("content-type") || ""
-
-        if (!contentType.includes("application/json")) {
-            console.warn(
-                `GFG topic stats returned non-JSON response for ${username}.`
-            )
-
-            return []
-        }
-
-        const data = await response.json()
-
-        if (
-            !response.ok ||
-            data.status !== "success"
-        ) {
-            console.warn(
-                data.message ||
-                `Unable to fetch GFG topic stats for ${username}.`
-            )
-
-            return []
-        }
-
-        return data.data?.topicAnalysis || []
-    } catch (error) {
-        console.warn(
-            `GFG topic stats unavailable for ${username}:`,
-            error.message
-        )
-
-        return []
+    const response = await fetch(
+        `${GFG_STATS_API}/${encodeURIComponent(username)}/topics`
+    )
+    const contentType = response.headers.get("content-type") || ""
+    if (!response.ok || !contentType.includes("application/json")) {
+        throw new Error("GFG topic response unavailable")
     }
+    const data = await response.json()
+    if (data.status !== "success" || !Array.isArray(data.data?.topicAnalysis)) {
+        throw new Error("GFG topic snapshot unavailable")
+    }
+    return data.data.topicAnalysis
 }
 
 const containsVerificationCode = (
