@@ -1,7 +1,6 @@
 /* CodeSync Design System V1.0 — student shell only.
    The admin console, sign-in, setup, public legal/profile routes and Rewind
-   poster exports retain their own styles. No dimensions of the global shell
-   or P0 collision-safe launcher are changed here. */
+   poster exports retain their own styles. */
 .cs-app {
   --background: #f5f6fa;
   --foreground: #182235;
@@ -180,11 +179,25 @@ html[data-theme="dark"] .cs-app {
 }
 .cs-app [data-cs-platform] .cs-platform-name {color:var(--foreground)}
 .cs-app [data-cs-platform] .cs-platform-link {color:var(--cs-platform)}
-/* Keep heatmap intensity readable, without decorative orange overlays. */
-.cs-app .cs-heat-cell-active::after {display:none}
 @media (hover:hover) and (pointer:fine) {
   .cs-app .cs-lift:hover {translate:0;box-shadow:var(--cs-elevation)}
 }
 @media (max-width:640px) {
   .cs-app {--cs-section-gap:14px;--cs-surface-radius:12px}
+}
+
+/* Dashboard: use equal left/right margins rather than reserving an 84px
+   column for the chatbot. A compact desktop dock fits inside the normal
+   margin; narrow screens keep the existing topbar launcher. */
+@media (min-width:1280px) {
+  .cs-app .cs-dashboard-dock {padding-inline:max(12px,calc(env(safe-area-inset-right) + 8px))}
+  .cs-app .cs-dashboard-dock > .syncmate-launcher {
+    width:36px;
+    height:36px;
+    right:max(4px,env(safe-area-inset-right));
+    bottom:calc(18px + env(safe-area-inset-bottom));
+    box-shadow:0 3px 12px #0003;
+  }
+  .cs-app .cs-dashboard-dock > .syncmate-launcher svg {width:21px;height:21px}
+  .cs-app .cs-dashboard-dock > .syncmate-launcher:focus-visible {outline-offset:1px}
 }

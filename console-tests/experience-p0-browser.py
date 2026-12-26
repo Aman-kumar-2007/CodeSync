@@ -52,7 +52,11 @@ with sync_playwright() as pw:
       launcher=page.get_by_role("button",name="Open SyncMate",exact=True)
       expect(launcher).to_be_visible()
       if width>=1280:
-        assert page.evaluate("document.querySelector('.syncmate-clearance').getBoundingClientRect().right-parseFloat(getComputedStyle(document.querySelector('.syncmate-clearance')).paddingRight) <= document.querySelector('.syncmate-launcher').getBoundingClientRect().left")
+        assert page.evaluate("""() => {
+          const launcher=document.querySelector('.syncmate-launcher').getBoundingClientRect();
+          const cards=[...document.querySelectorAll('[data-cs-platform], .cs-dashboard-dock .cs-surface')].filter(el=>el.getBoundingClientRect().width>0);
+          return cards.length>0 && cards.every(el=>el.getBoundingClientRect().right<=launcher.left+1);
+        }""")
       else:
         assert page.locator(".syncmate-compact-launcher").is_visible()
       launcher.click()

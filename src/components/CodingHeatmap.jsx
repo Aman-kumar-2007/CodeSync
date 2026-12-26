@@ -3,7 +3,7 @@ import { connectedPlatforms, heatmapOptions } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
 import { activityLabels, activityCountText } from "../utils/heatmapActivity"
-import { Activity, ChevronDown } from "lucide-react"
+import { Activity, ChevronDown, Flame } from "lucide-react"
 
 const platforms = [
     "All Platforms",
@@ -372,12 +372,14 @@ function CodingHeatmap({
                 {/* Oldest to newest; GitHub may span 13 partial calendar months. */}
                 <div
                     key={selectedPlatform}
-                    className={`w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 hide-scrollbar ${visible ? "cs-heat-visible" : ""}`}
+                    className={`cs-heat-scroll w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 ${visible ? "cs-heat-visible" : ""}`}
+                    tabIndex={0}
+                    role="region"
                     aria-label={copy.title + " by month; scroll horizontally to view all months"}
                 >
                     <div
-                        className="grid w-max min-w-[620px] gap-3 overflow-visible pb-3 sm:min-w-[760px] sm:gap-4"
-                        style={{ gridTemplateColumns: `repeat(${loading ? 12 : months.length || 12}, minmax(0, 1fr))` }}
+                        className="cs-heat-grid grid overflow-visible pb-3"
+                        style={{ "--heat-months": loading ? 12 : months.length || 12 }}
                     >
                         {loading ? (
                             <div className="col-span-full flex h-40 items-center justify-center text-sm text-muted-foreground">
@@ -396,7 +398,7 @@ function CodingHeatmap({
                                         </p>
 
                                         {/* Month Grid */}
-                                        <div className="mx-auto grid w-fit grid-cols-5 gap-[6px]">
+                                        <div className="cs-heat-month mx-auto grid">
                                             {month.weeks.map(
                                                 (
                                                     week,
@@ -406,7 +408,7 @@ function CodingHeatmap({
                                                         key={
                                                             weekIndex
                                                         }
-                                                        className="flex flex-col gap-[4px]"
+                                                        className="cs-heat-week flex min-w-0 flex-col"
                                                     >
                                                         {week.map(
                                                             (
@@ -421,7 +423,7 @@ function CodingHeatmap({
                                                                             key={
                                                                                 dayIndex
                                                                             }
-                                                                            className="h-[14px] w-[14px]"
+                                                                            className="cs-heat-placeholder"
                                                                         />
                                                                     )
                                                                 }
@@ -444,7 +446,7 @@ function CodingHeatmap({
                                                                         key={
                                                                             dayIndex
                                                                         }
-                                                                        className="relative"
+                                                                        className="relative min-w-0"
                                                                         onMouseEnter={(event) => {
                                                                             const rect = event.currentTarget.getBoundingClientRect()
                                                                             setHoveredDay({
@@ -462,9 +464,12 @@ function CodingHeatmap({
                                                                         }
                                                                     >
                                                                         <div
-                                                                            className={`cs-heat-cell h-[14px] w-[14px] cursor-pointer rounded-[3px] transition-all duration-150 hover:scale-110 hover:ring-1 hover:ring-foreground/40 ${intensityClasses[intensity]} ${intensity > 0 ? "cs-heat-cell-active" : ""}`}
+                                                                            className={`cs-heat-cell cursor-pointer rounded-[3px] transition-all duration-150 hover:scale-110 hover:ring-1 hover:ring-foreground/40 ${intensityClasses[intensity]} ${intensity > 0 ? "cs-heat-cell-active" : ""}`}
+                                                                            data-intensity={intensity}
                                                                             style={{ "--cell-delay": `${(monthIndex % 12) * 38 + weekIndex * 12 + dayIndex * 6}ms` }}
-                                                                        />
+                                                                        >
+                                                                            {intensity > 0 && <Flame className="cs-heat-flame" aria-hidden="true" focusable="false" />}
+                                                                        </div>
 
                                                                         {/* Tooltip */}
                                                                         {isHovered && (
