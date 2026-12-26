@@ -71,6 +71,7 @@ function Topbar({
   setActivePage,
   sidebarCollapsed,
   onMenuClick,
+  syncmateAnchorRef,
 }) {
   const flags=useSiteControls()
   const inboxEnabled=flags.notifications&&canMountPage(flags,"Notifications")
@@ -380,6 +381,7 @@ function Topbar({
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
 
             {flags.rewind && <Rewind profile={profile} />}
+            {syncmateAnchorRef && <div className="syncmate-compact-slot" ref={syncmateAnchorRef} /> }
 
             {/* SEARCH */}
             <button

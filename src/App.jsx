@@ -6,7 +6,7 @@ import { invalidateUserCaches } from "./utils/pageCache"
 import { toast, clearFeedback } from "./feedback/store"
 import { useEffect, useState, useRef } from "react"
 import { AchievementProvider } from "./achievements/Achievements"
-import { Routes, Route } from "react-router"
+import { Routes, Route, useLocation, useNavigate } from "react-router"
 
 import AuthPage from "./components/AuthPage"
 import ResetPassword from "./components/ResetPassword"
@@ -14,7 +14,7 @@ import ProfileSetup from "./components/ProfileSetup"
 import {validAcademicStage} from "./utils/academicStages"
 import Layout from "./components/Layout"
 import {lazy,Suspense} from "react"
-import {initialPage,indexFor,pathFor,pageFor} from "./revision/nav"
+import {initialPage,indexFor,pagePath,pageFor} from "./revision/nav"
 const Revision=lazy(()=>import("./revision/Revision"))
 const SmartSheets=lazy(()=>import("./sheets/SmartSheets"))
 const Roadmap=lazy(()=>import("./roadmap/Roadmap"))
@@ -67,21 +67,16 @@ function App() {
     const authAttemptRef = useRef(0)
     const authResolutionRef=useRef(null)
     const [setupProfile,setSetupProfile]=useState({})
-    const [activePage, changePage] = useState(() => initialPage(window.location.pathname))
-    const section=indexFor(activePage)
+    // BrowserRouter owns history. A single URL-derived page avoids stale
+    // history.state (especially after Back from a public student profile).
+    const routeLocation = useLocation()
+    const navigate = useNavigate()
+    const activePage = initialPage(routeLocation.pathname)
+    const section = indexFor(activePage)
     const setActivePage = (page) => {
-        const i=indexFor(page)
-        if(i>=0 || ["Smart Learning Roadmap","SyncMate","Smart Sheets","Settings"].includes(page) || ["Smart Learning Roadmap","SyncMate","Smart Sheets","Settings"].includes(initialPage(window.location.pathname)) || indexFor(initialPage(window.location.pathname))>=0){
-            const url=page==="Settings"?"/settings":page==="Smart Sheets"?"/sheets":page==="SyncMate"?"/mentor":page==="Smart Learning Roadmap"?"/roadmap":i>=0?pathFor(i):"/"
-            if(url!==window.location.pathname)window.history.pushState({page},"",url)
-        }
-        changePage(page)
+        const url = pagePath(page)
+        if (url && url !== routeLocation.pathname) navigate(url)
     }
-    useEffect(()=>{
-        const back=()=>changePage(window.history.state?.page==="AI Mentor"?"SyncMate":window.history.state?.page||initialPage(window.location.pathname))
-        window.addEventListener("popstate",back)
-        return ()=>window.removeEventListener("popstate",back)
-    },[])
 
     const [profile, setProfile] = useState(null)
     const [profileLoading, setProfileLoading] = useState(true)
@@ -90,7 +85,7 @@ function App() {
 
     // Keep visited pages mounted so their API state is not lost on navigation.
     const [visitedPages, setVisitedPages] = useState(
-        () => new Set(["Dashboard"])
+        () => new Set(["Dashboard", activePage])
     )
 
     // Shared dashboard data cache
@@ -725,7 +720,7 @@ function App() {
             }
         }
         setCurrentPage("login")
-        setActivePage("Dashboard")
+        // Keep a logged-out deep link intact; protected pages remain unmounted.
         setVisitedPages(new Set(["Dashboard"]))
         setProfile(null)
         setImportRunning(false)
@@ -1121,7 +1116,7 @@ function App() {
                         {/* LEADERBOARD               */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Leaderboard") && available("Leaderboard") && (
+                        {(activePage === "Leaderboard" || visitedPages.has("Leaderboard")) && available("Leaderboard") && (
                             <div
                                 className={activePage === "Leaderboard" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Leaderboard"}
@@ -1134,7 +1129,7 @@ function App() {
                         {/* STUDENT PROFILE           */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Student Profile") && available("Student Profile") && (
+                        {(activePage === "Student Profile" || visitedPages.has("Student Profile")) && available("Student Profile") && (
                             <div
                                 className={activePage === "Student Profile" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Student Profile"}
@@ -1147,7 +1142,7 @@ function App() {
                         {/* CONTESTS                  */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Contests") && available("Contests") && (
+                        {(activePage === "Contests" || visitedPages.has("Contests")) && available("Contests") && (
                             <div
                                 className={activePage === "Contests" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Contests"}
@@ -1160,7 +1155,7 @@ function App() {
                         {/* ANALYTICS                 */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Analytics") && available("Analytics") && (
+                        {(activePage === "Analytics" || visitedPages.has("Analytics")) && available("Analytics") && (
                             <div
                                 className={activePage === "Analytics" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Analytics"}
@@ -1181,7 +1176,7 @@ function App() {
                             </Suspense>
                         )}
 
-                        {visitedPages.has("Settings") && available("Settings") && (
+                        {(activePage === "Settings" || visitedPages.has("Settings")) && available("Settings") && (
                             <div
                                 className={activePage === "Settings" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Settings"}
@@ -1201,7 +1196,7 @@ function App() {
                         {/* NOTIFICATIONS             */}
                         {/* ========================= */}
 
-                        {visitedPages.has("Notifications") && available("Notifications") && (
+                        {(activePage === "Notifications" || visitedPages.has("Notifications")) && available("Notifications") && (
                             <div
                                 className={activePage === "Notifications" ? "" : "hidden"}
                                 aria-hidden={activePage !== "Notifications"}

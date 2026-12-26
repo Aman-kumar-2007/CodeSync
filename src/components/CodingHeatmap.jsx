@@ -2,6 +2,7 @@ import { Count, useVisibleOnce } from "../motion/Motion"
 import { connectedPlatforms, heatmapOptions } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
+import { activityLabels, activityCountText } from "../utils/heatmapActivity"
 import { Activity, ChevronDown } from "lucide-react"
 
 const platforms = [
@@ -65,6 +66,7 @@ function CodingHeatmap({
     const accounts = useMemo(() => connectedPlatforms(connectedAccounts), [connectedAccounts])
     const selectedPlatform = options.includes(preferredPlatform) ? preferredPlatform : (options[0] || "All Platforms")
 
+    const copy = activityLabels(selectedPlatform)
     const [isOpen, setIsOpen] = useState(false)
     const [hoveredDay, setHoveredDay] = useState(null)
 
@@ -280,16 +282,7 @@ function CodingHeatmap({
         return {
             total,
             activeDays,
-            label:
-                selectedPlatform === "All Platforms"
-                    ? "Total Activity"
-                    : selectedPlatform === "GitHub"
-                        ? "Contributions"
-                        : selectedPlatform === "Codeforces"
-                            ? "Submissions"
-                            : selectedPlatform === "GeeksforGeeks"
-                                ? "Activity"
-                                : "Submissions",
+            label: activityLabels(selectedPlatform).total,
         }
     }, [months, selectedPlatform])
 
@@ -315,12 +308,12 @@ function CodingHeatmap({
                         />
 
                         <h2 className="text-lg font-bold">
-                            Problem Solving Activity
+                            {copy.title}
                         </h2>
                     </div>
 
                     <p className="mt-1 text-xs text-muted-foreground">
-                        Practice activity across connected DSA platforms.
+                        {copy.description}
                     </p>
                 </div>
 
@@ -380,7 +373,7 @@ function CodingHeatmap({
                 <div
                     key={selectedPlatform}
                     className={`w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 hide-scrollbar ${visible ? "cs-heat-visible" : ""}`}
-                    aria-label="Problem solving activity by month; scroll horizontally to view all months"
+                    aria-label={copy.title + " by month; scroll horizontally to view all months"}
                 >
                     <div
                         className="grid w-max min-w-[620px] gap-3 overflow-visible pb-3 sm:min-w-[760px] sm:gap-4"
@@ -490,12 +483,7 @@ function CodingHeatmap({
                                                                                 </p>
 
                                                                                 <p className="mt-0.5 text-[10px] leading-4 text-slate-300">
-                                                                                    {day.submissions === 0
-                                                                                        ? "No submissions"
-                                                                                        : `${day.submissions} ${day.submissions === 1
-                                                                                            ? "submission"
-                                                                                            : "submissions"
-                                                                                        }`}
+                                                                                    {activityCountText(selectedPlatform, day.submissions)}
                                                                                 </p>
 
                                                                                 <div className="absolute left-1/2 top-full h-2 w-2 -translate-x-1/2 -translate-y-1 rotate-45 border-b border-r border-slate-700 bg-[#171b27]" />

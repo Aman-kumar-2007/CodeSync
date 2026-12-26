@@ -42,14 +42,28 @@ export const pathFor = (i) =>
   ][i];
 export const pageFor = (i) => "Smart Revision · " + sections[i];
 export const indexFor = (p) => sections.findIndex((_, i) => pageFor(i) === p);
+// Use a canonical URL for every student workspace page. Existing revision
+// links and the legacy import shortcut remain valid.
+const pagePaths = {
+  Dashboard: "/",
+  Analytics: "/analytics",
+  "Student Profile": "/profile",
+  Leaderboard: "/leaderboard",
+  Contests: "/contests",
+  Notifications: "/notifications",
+  Settings: "/settings",
+  "Smart Sheets": "/sheets",
+  SyncMate: "/mentor",
+  "Smart Learning Roadmap": "/roadmap",
+};
+export function pagePath(page) {
+  const i = indexFor(page);
+  return i >= 0 ? pathFor(i) : Object.hasOwn(pagePaths, page) ? pagePaths[page] : null;
+}
 export function initialPage(path) {
-  if (path === "/settings" || path === "/settings/") return "Settings";
-  if (path === "/sheets" || path === "/sheets/") return "Smart Sheets";
-  if (path === "/mentor" || path === "/mentor/") return "SyncMate";
-  if (path === "/roadmap" || path === "/roadmap/") return "Smart Learning Roadmap";
-  const i =
-    path === "/dsa-import"
-      ? 7
-      : sections.findIndex((_, i) => pathFor(i) === path);
-  return i < 0 ? "Dashboard" : pageFor(i);
+  const normalized = path.replace(/\/+$/, "") || "/";
+  if (normalized === "/dsa-import") return pageFor(7);
+  const i = sections.findIndex((_, i) => pathFor(i) === normalized);
+  if (i >= 0) return pageFor(i);
+  return Object.keys(pagePaths).find(page => pagePaths[page] === normalized) || "Dashboard";
 }

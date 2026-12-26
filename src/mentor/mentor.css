@@ -68,3 +68,28 @@
 .mentor-chat{overflow:hidden}.mentor-messages{overscroll-behavior:contain;min-height:56px}.mentor-compose{min-height:0;overflow-y:auto;overscroll-behavior:contain;max-height:56%}.mentor-input-actions{flex-wrap:wrap;align-items:center}.mentor-input-actions label{min-width:0;overflow-wrap:anywhere}.mentor-input-actions .mentor-send{flex-shrink:0}.mentor-input textarea{display:block;resize:vertical}.mentor-input-actions .mentor-count{flex-shrink:0}
 @media(max-width:680px){.syncmate-host-full .mentor-shell{height:calc(100dvh - 88px)}.mentor-compose{max-height:63%;padding-bottom:max(8px,env(safe-area-inset-bottom))}.mentor-compact .mentor-compose{max-height:63%}.mentor-compact .mentor-privacy{font-size:10px}.mentor-input textarea{max-height:100px}}
 @media(max-height:520px){.mentor-compose,.mentor-compact .mentor-compose{max-height:70%}.mentor-messages{min-height:34px}.mentor-input textarea{min-height:40px;max-height:60px}.mentor-privacy{margin-top:4px}.mentor-empty{justify-content:flex-start}}
+
+/* P0: keep the closed launcher outside interactive page content. Wide screens
+   have a dedicated gutter; narrow screens use the existing topbar controls. */
+.syncmate-compact-slot{display:none}
+.syncmate-clearance{padding-inline-end:84px}
+.syncmate-launcher{right:max(14px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom))}
+.mentor-empty{margin:0 auto;min-height:100%;height:auto;justify-content:safe center}
+.mentor-empty > *{flex-shrink:0}
+.mentor-privacy > span{min-width:0;overflow-wrap:anywhere}
+.mentor-privacy a{white-space:normal}
+.syncmate-host-full .mentor-shell{height:calc(100dvh - 112px)}
+@media(max-width:1279px){
+ .syncmate-clearance{padding-inline-end:0}
+ .syncmate-launcher{display:none}
+ .syncmate-compact-slot{display:flex;flex-shrink:0}
+ .syncmate-compact-launcher{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--border);border-radius:12px;background:var(--secondary);color:var(--primary)}
+ .syncmate-compact-launcher:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+}
+@media(max-width:680px){
+ .syncmate-host-full .mentor-shell{height:calc(100dvh - 88px)}
+ .mentor-empty{justify-content:flex-start}
+ .syncmate-host-floating{height:min(660px,calc(100dvh - 88px - env(safe-area-inset-bottom)))}
+}
+@media(max-width:400px){.syncmate-compact-launcher{width:34px;height:40px}}
+@media(max-height:520px){.mentor-empty{justify-content:flex-start}}
