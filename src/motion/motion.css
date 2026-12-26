@@ -27,59 +27,29 @@
 .cs-rank-number { display: inline-block; animation: cs-pop 240ms ease-out; }
 .cs-notification { animation: cs-rise 240ms ease-out backwards; }
 .cs-sync-busy { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 25%, transparent); }
-/* Responsive month grid. At wide sizes all months fit; at narrow sizes
-   the labelled, keyboard-focusable region scrolls without page overflow. */
-.cs-heat-scroll {scrollbar-width:thin;scrollbar-color:var(--border) transparent}
-.cs-heat-grid {
-    --heat-month-gap: 8px;
-    --heat-min-month: 64px;
-    grid-template-columns: repeat(var(--heat-months), minmax(var(--heat-min-month),1fr));
-    gap:var(--heat-month-gap);
-    width:max(100%,calc(var(--heat-months) * (var(--heat-min-month) + var(--heat-month-gap)) - var(--heat-month-gap)));
+.cs-heat-cell { position: relative; isolation: isolate; }
+.cs-heat-cell-active::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    inset: 2px 3px 1px;
+    border-radius: 65% 35% 58% 42% / 78% 68% 32% 22%;
+    transform-origin: center bottom;
+    background: radial-gradient(ellipse at 50% 85%, #fff6c3 5%, #fcd34d 30%, #fb923c 62%, #f97316 83%, transparent 88%);
+    opacity: .48;
 }
-.cs-heat-month {
-    width:min(100%,86px);
-    grid-template-columns: repeat(5,minmax(0,1fr));
-    gap:4px;
-}
-.cs-heat-week {gap:4px}
-.cs-heat-cell,.cs-heat-placeholder {width:100%;aspect-ratio:1}
-.cs-heat-cell {position:relative;isolation:isolate;display:grid;place-items:center}
-.cs-heat-flame {
-    display:block;
-    width:76%;
-    height:84%;
-    color:#f59e0b;
-    fill:#ffd177;
-    stroke:#a64913;
-    stroke-width:1.9;
-    opacity:.86;
-    pointer-events:none;
-    transform-origin:center 84%;
-}
-.cs-heat-cell[data-intensity="1"] .cs-heat-flame {opacity:.7}
-.cs-heat-cell[data-intensity="3"] .cs-heat-flame,
-.cs-heat-cell[data-intensity="4"] .cs-heat-flame {opacity:1;fill:#ffcd74;stroke:#8f380c}
-html[data-theme="dark"] .cs-heat-flame {fill:#ffc76a;stroke:#8f380c}
 .cs-heat-visible .cs-heat-cell-active {
     animation: cs-cell-reveal 280ms ease-out backwards;
     animation-delay: var(--cell-delay, 0ms);
 }
-/* A brief flicker for high-activity days; no permanent animation across
-   hundreds of cells. Colors remain tied to the original activity levels. */
-.cs-heat-visible .cs-heat-cell[data-intensity="4"] .cs-heat-flame {
-    animation:cs-ember 850ms ease-in-out 2 backwards;
-    animation-delay:var(--cell-delay,0ms);
+.cs-heat-visible .cs-heat-cell-active::after {
+    animation: cs-ember 820ms ease-in-out 2 both;
+    animation-delay: var(--cell-delay, 0ms);
 }
-@media (hover:hover) and (pointer:fine) {
-    .cs-heat-cell-active:hover .cs-heat-flame {
-        animation:cs-ember 680ms ease-in-out 2;
-        filter:drop-shadow(0 0 1px #f59e0b);
-        opacity:1;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .cs-heat-flame {animation:none !important}
+.cs-heat-cell-active:hover::after, .cs-heat-cell-active:focus-visible::after {
+    animation: cs-ember 680ms ease-in-out infinite;
+    opacity: .85;
 }
 .cs-heat-cell:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .cs-app .sr .sr-metrics > article, .cs-app .sr .sr-kanban-card { transition: translate 180ms ease, box-shadow 180ms ease, border-color 180ms ease; }

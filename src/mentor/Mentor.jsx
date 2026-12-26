@@ -32,7 +32,7 @@ export default function Mentor({full=true,visible=true,page="SyncMate",onExpand,
  const refresh=useCallback(async()=>{try{const data=await listChats();if(active.current)setState(data)}catch(e){if(active.current)setError(e.message)}},[]);
  useEffect(()=>{active.current=true;refresh();return()=>{active.current=false;generation.current++;request.current?.abort()}},[refresh]);
  useEffect(()=>{if(visible&&follow.current&&scroll.current){
-  const id=requestAnimationFrame(()=>{if(scroll.current)scroll.current.scrollTop=turns.length?scroll.current.scrollHeight:0});
+  const id=requestAnimationFrame(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight});
   return()=>cancelAnimationFrame(id);
  }},[turns,status,visible,full]);
  useEffect(()=>{if(full)setHistoryOpen(false)},[full]);
@@ -105,7 +105,7 @@ export default function Mentor({full=true,visible=true,page="SyncMate",onExpand,
      {error&&<div role="alert" className="mentor-alert"><AlertCircle size={17}/><span>{error}</span></div>}
      {status&&<p role="status" className="mentor-muted">{status}</p>}
      {sheetHint&&<div className="mentor-alert"><div><b>Smart Sheets hint</b><p>{sheetHint}</p><button type="button" disabled={busy||loadingHistory||disabled} onClick={()=>{setDraft(sheetHint);setSheetHint("");input.current?.focus()}}>{draft?"Replace draft with hint request":"Use hint request"}</button> <button type="button" onClick={()=>setSheetHint("")}>Dismiss</button></div></div>}{consentHint&&!personalize&&<p className="mentor-consent-hint">For personalized guidance, optionally include your learning summary below.</p>}<form className="mentor-input" onSubmit={send}><textarea ref={input} aria-label="Message SyncMate" value={draft} onChange={e=>setDraft(e.target.value)} maxLength={6000} rows={3} placeholder="Ask a coding question or paste your code…" disabled={disabled} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send()}}}/><div className="mentor-input-actions"><label><input type="checkbox" checked={personalize} onChange={e=>setPersonalize(e.target.checked)} disabled={busy}/> Include learning summary &amp; current page</label><span className="mentor-count">{draft.length}/6000</span>{busy?<button type="button" className="mentor-send" onClick={()=>request.current?.abort()} aria-label="Stop generation"><Square size={19}/></button>:<button type="submit" className="mentor-send" disabled={disabled||!draft.trim()} aria-label="Send message"><ArrowUp size={21}/></button>}</div></form>
-     <p className="mentor-privacy"><ShieldCheck size={13}/><span>Chats and recent history are sent to Gemini. If enabled, your learning summary and current page are included. Unpaid Gemini inputs and outputs may be used for improvement and human review. Adults only; never send personal or confidential data. AI can make mistakes. <a className="underline" href="/privacy-policy?from=mentor#ai" target="_blank" rel="noopener noreferrer">AI privacy details</a>.</span></p>
+     <p className="mentor-privacy"><ShieldCheck size={13}/> Chats and recent history are sent to Gemini. If enabled, your learning summary and current page are included. Unpaid Gemini inputs and outputs may be used for improvement and human review. Adults only; never send personal or confidential data. AI can make mistakes. <a className="underline" href="/privacy-policy?from=mentor#ai" target="_blank" rel="noopener noreferrer">AI privacy details</a>.</p>
     </div>
    </section>
   </div>

@@ -17,10 +17,10 @@ function PlatformCards({ profile, onConnect, importing = false }) {
     const count = Object.keys(platforms).length
     if (!count) return (
         <section className="px-4 pt-5 sm:px-6 md:px-8 md:pt-7">
-            <div className="cs-surface p-6">
+            <div className="rounded-2xl border border-border bg-card p-6">
                 <h3 className="font-semibold">Connect a coding platform</h3>
                 <p className="mt-1 text-sm text-muted-foreground">Connect your accounts to track coding progress.</p>
-                <button type="button" onClick={onConnect} className="cs-action-primary mt-4 px-4 py-2 text-sm">Connect platforms</button>
+                <button type="button" onClick={onConnect} className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Connect platforms</button>
             </div>
         </section>
     )
@@ -72,20 +72,20 @@ function PlatformCards({ profile, onConnect, importing = false }) {
 
                 {platforms.LEETCODE?.statsReady === false && <PlatformImportCard platform="LEETCODE" importing={importing} />}
                 {platforms.LEETCODE && platforms.LEETCODE.statsReady !== false && (
-                <div data-cs-platform="leetcode" className="cs-surface cs-lift cs-card-padding min-h-[230px] min-w-0">
+                <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-[#f59e0b]/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
 
                         <div className="flex items-center gap-3">
 
-                            <div className="flex h-11 w-11 items-center justify-center rounded-xl cs-platform-mark">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f59e0b]/15 text-[#f59e0b]">
                                 <Code2
                                     size={24}
                                     strokeWidth={2}
                                 />
                             </div>
 
-                            <h3 className="text-lg font-bold cs-platform-name">
+                            <h3 className="text-lg font-bold text-[#f59e0b]">
                                 LeetCode
                             </h3>
 
@@ -101,7 +101,7 @@ function PlatformCards({ profile, onConnect, importing = false }) {
                             disabled={
                                 !profileUrl("LEETCODE", leetcode)
                             }
-                            className="flex items-center gap-1.5 text-sm font-semibold cs-platform-link transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex items-center gap-1.5 text-sm font-semibold text-[#c084fc] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             View Profile
                             <ExternalLink size={15} />
@@ -200,20 +200,20 @@ function PlatformCards({ profile, onConnect, importing = false }) {
 
                 {platforms.CODEFORCES?.statsReady === false && <PlatformImportCard platform="CODEFORCES" importing={importing} />}
                 {platforms.CODEFORCES && platforms.CODEFORCES.statsReady !== false && (
-                <div data-cs-platform="codeforces" className="cs-surface cs-lift cs-card-padding min-h-[230px] min-w-0">
+                <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-[#2196f3]/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
 
                         <div className="flex items-center gap-3">
 
-                            <div className="flex h-10 w-10 items-center justify-center rounded-xl cs-platform-mark">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2196f3]/15 text-[#2196f3]">
                                 <Trophy
                                     size={22}
                                     strokeWidth={2}
                                 />
                             </div>
 
-                            <h3 className="text-lg font-bold cs-platform-name">
+                            <h3 className="text-lg font-bold text-[#2196f3]">
                                 Codeforces
                             </h3>
 
@@ -229,7 +229,7 @@ function PlatformCards({ profile, onConnect, importing = false }) {
                             disabled={
                                 !profileUrl("CODEFORCES", codeforces)
                             }
-                            className="flex items-center gap-1.5 text-sm font-semibold cs-platform-link transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex items-center gap-1.5 text-sm font-semibold text-[#2196f3] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             View Profile
                             <ExternalLink size={15} />
@@ -253,7 +253,7 @@ function PlatformCards({ profile, onConnect, importing = false }) {
 
                         <div>
 
-                            <p className="font-mono text-3xl font-bold leading-none text-foreground">
+                            <p className="font-mono text-3xl font-bold leading-none text-[#2196f3]">
                                 <Count value={codeforces.rating ?? codeforces.currentRating ?? "—"} />
                             </p>
 
@@ -309,20 +309,20 @@ function PlatformCards({ profile, onConnect, importing = false }) {
 
                 {platforms.GITHUB?.statsReady === false && <PlatformImportCard platform="GITHUB" importing={importing} />}
                 {platforms.GITHUB && platforms.GITHUB.statsReady !== false && (
-                <div data-cs-platform="github" className="cs-surface cs-lift cs-card-padding min-h-[230px] min-w-0">
+                <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
 
                         <div className="flex items-center gap-3">
 
-                            <div className="flex h-11 w-11 items-center justify-center rounded-xl cs-platform-mark">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
                                 <GitBranch
                                     size={24}
                                     strokeWidth={2}
                                 />
                             </div>
 
-                            <h3 className="text-lg font-bold cs-platform-name">
+                            <h3 className="text-lg font-bold text-emerald-400">
                                 GitHub
                             </h3>
 
@@ -338,7 +338,7 @@ function PlatformCards({ profile, onConnect, importing = false }) {
                             disabled={
                                 !profileUrl("GITHUB", github)
                             }
-                            className="flex items-center gap-1.5 text-sm font-semibold cs-platform-link transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex items-center gap-1.5 text-sm font-semibold text-emerald-400 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             View Profile
                             <ExternalLink size={15} />
@@ -369,13 +369,13 @@ function PlatformCards({ profile, onConnect, importing = false }) {
 
                 {platforms.GFG?.statsReady === false && <PlatformImportCard platform="GFG" importing={importing} />}
                 {platforms.GFG && platforms.GFG.statsReady !== false && (
-                    <div data-cs-platform="gfg" className="cs-surface cs-lift cs-card-padding min-h-[230px] min-w-0">
+                    <div className="cs-lift min-h-[230px] min-w-0 rounded-2xl border border-emerald-500/30 bg-card p-4 sm:p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-xl cs-platform-mark"><Code2 size={24}/></div>
-                                <h3 className="text-lg font-bold cs-platform-name">GeeksforGeeks</h3>
+                                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500"><Code2 size={24}/></div>
+                                <h3 className="text-lg font-bold text-emerald-500">GeeksforGeeks</h3>
                             </div>
-                            <button type="button" onClick={() => openProfile(profileUrl("GFG", gfg))} className="flex items-center gap-1.5 text-sm font-semibold cs-platform-link">View Profile <ExternalLink size={15}/></button>
+                            <button type="button" onClick={() => openProfile(profileUrl("GFG", gfg))} className="flex items-center gap-1.5 text-sm font-semibold text-emerald-500">View Profile <ExternalLink size={15}/></button>
                         </div>
                         <div className="mt-6 flex flex-wrap items-center justify-between gap-5">
                             <div><p className="font-mono text-5xl font-bold"><Count value={gfg.solved ?? 0} /></p><p className="mt-2 text-sm text-muted-foreground">Problems Solved</p></div>

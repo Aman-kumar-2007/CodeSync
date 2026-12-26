@@ -2,8 +2,7 @@ import { Count, useVisibleOnce } from "../motion/Motion"
 import { connectedPlatforms, heatmapOptions } from "../utils/platforms"
 import { useEffect, useMemo, useState } from "react"
 import { supabase } from "../lib/supabase"
-import { activityLabels, activityCountText } from "../utils/heatmapActivity"
-import { Activity, ChevronDown, Flame } from "lucide-react"
+import { Activity, ChevronDown } from "lucide-react"
 
 const platforms = [
     "All Platforms",
@@ -66,7 +65,6 @@ function CodingHeatmap({
     const accounts = useMemo(() => connectedPlatforms(connectedAccounts), [connectedAccounts])
     const selectedPlatform = options.includes(preferredPlatform) ? preferredPlatform : (options[0] || "All Platforms")
 
-    const copy = activityLabels(selectedPlatform)
     const [isOpen, setIsOpen] = useState(false)
     const [hoveredDay, setHoveredDay] = useState(null)
 
@@ -282,7 +280,16 @@ function CodingHeatmap({
         return {
             total,
             activeDays,
-            label: activityLabels(selectedPlatform).total,
+            label:
+                selectedPlatform === "All Platforms"
+                    ? "Total Activity"
+                    : selectedPlatform === "GitHub"
+                        ? "Contributions"
+                        : selectedPlatform === "Codeforces"
+                            ? "Submissions"
+                            : selectedPlatform === "GeeksforGeeks"
+                                ? "Activity"
+                                : "Submissions",
         }
     }, [months, selectedPlatform])
 
@@ -307,13 +314,13 @@ function CodingHeatmap({
                             className="text-primary"
                         />
 
-                        <h2 className="cs-section-title">
-                            {copy.title}
+                        <h2 className="text-lg font-bold">
+                            Problem Solving Activity
                         </h2>
                     </div>
 
                     <p className="mt-1 text-xs text-muted-foreground">
-                        {copy.description}
+                        Practice activity across connected DSA platforms.
                     </p>
                 </div>
 
@@ -368,18 +375,16 @@ function CodingHeatmap({
             </div>
 
             {/* Card */}
-            <div className="cs-surface min-w-0 p-3 sm:p-6">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-6">
                 {/* Oldest to newest; GitHub may span 13 partial calendar months. */}
                 <div
                     key={selectedPlatform}
-                    className={`cs-heat-scroll w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 ${visible ? "cs-heat-visible" : ""}`}
-                    tabIndex={0}
-                    role="region"
-                    aria-label={copy.title + " by month; scroll horizontally to view all months"}
+                    className={`w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 hide-scrollbar ${visible ? "cs-heat-visible" : ""}`}
+                    aria-label="Problem solving activity by month; scroll horizontally to view all months"
                 >
                     <div
-                        className="cs-heat-grid grid overflow-visible pb-3"
-                        style={{ "--heat-months": loading ? 12 : months.length || 12 }}
+                        className="grid w-max min-w-[620px] gap-3 overflow-visible pb-3 sm:min-w-[760px] sm:gap-4"
+                        style={{ gridTemplateColumns: `repeat(${loading ? 12 : months.length || 12}, minmax(0, 1fr))` }}
                     >
                         {loading ? (
                             <div className="col-span-full flex h-40 items-center justify-center text-sm text-muted-foreground">
@@ -398,7 +403,7 @@ function CodingHeatmap({
                                         </p>
 
                                         {/* Month Grid */}
-                                        <div className="cs-heat-month mx-auto grid">
+                                        <div className="mx-auto grid w-fit grid-cols-5 gap-[6px]">
                                             {month.weeks.map(
                                                 (
                                                     week,
@@ -408,7 +413,7 @@ function CodingHeatmap({
                                                         key={
                                                             weekIndex
                                                         }
-                                                        className="cs-heat-week flex min-w-0 flex-col"
+                                                        className="flex flex-col gap-[4px]"
                                                     >
                                                         {week.map(
                                                             (
@@ -423,7 +428,7 @@ function CodingHeatmap({
                                                                             key={
                                                                                 dayIndex
                                                                             }
-                                                                            className="cs-heat-placeholder"
+                                                                            className="h-[14px] w-[14px]"
                                                                         />
                                                                     )
                                                                 }
@@ -446,7 +451,7 @@ function CodingHeatmap({
                                                                         key={
                                                                             dayIndex
                                                                         }
-                                                                        className="relative min-w-0"
+                                                                        className="relative"
                                                                         onMouseEnter={(event) => {
                                                                             const rect = event.currentTarget.getBoundingClientRect()
                                                                             setHoveredDay({
@@ -464,12 +469,9 @@ function CodingHeatmap({
                                                                         }
                                                                     >
                                                                         <div
-                                                                            className={`cs-heat-cell cursor-pointer rounded-[3px] transition-all duration-150 hover:scale-110 hover:ring-1 hover:ring-foreground/40 ${intensityClasses[intensity]} ${intensity > 0 ? "cs-heat-cell-active" : ""}`}
-                                                                            data-intensity={intensity}
+                                                                            className={`cs-heat-cell h-[14px] w-[14px] cursor-pointer rounded-[3px] transition-all duration-150 hover:scale-110 hover:ring-1 hover:ring-foreground/40 ${intensityClasses[intensity]} ${intensity > 0 ? "cs-heat-cell-active" : ""}`}
                                                                             style={{ "--cell-delay": `${(monthIndex % 12) * 38 + weekIndex * 12 + dayIndex * 6}ms` }}
-                                                                        >
-                                                                            {intensity > 0 && <Flame className="cs-heat-flame" aria-hidden="true" focusable="false" />}
-                                                                        </div>
+                                                                        />
 
                                                                         {/* Tooltip */}
                                                                         {isHovered && (
@@ -488,7 +490,12 @@ function CodingHeatmap({
                                                                                 </p>
 
                                                                                 <p className="mt-0.5 text-[10px] leading-4 text-slate-300">
-                                                                                    {activityCountText(selectedPlatform, day.submissions)}
+                                                                                    {day.submissions === 0
+                                                                                        ? "No submissions"
+                                                                                        : `${day.submissions} ${day.submissions === 1
+                                                                                            ? "submission"
+                                                                                            : "submissions"
+                                                                                        }`}
                                                                                 </p>
 
                                                                                 <div className="absolute left-1/2 top-full h-2 w-2 -translate-x-1/2 -translate-y-1 rotate-45 border-b border-r border-slate-700 bg-[#171b27]" />

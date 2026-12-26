@@ -192,9 +192,42 @@ function DashboardHeader({
                     relative
                     min-h-[150px] h-auto md:h-[150px]
                     overflow-hidden
-                    cs-surface
+                    rounded-2xl
+                    border
+                    border-primary/20
+                    bg-card
                 "
             >
+                {/* Glow */}
+
+                <div
+                    className="
+                        pointer-events-none
+                        absolute
+                        -right-20
+                        -top-24
+                        h-64
+                        w-64
+                        rounded-full
+                        bg-primary/20
+                        blur-3xl
+                    "
+                />
+
+                <div
+                    className="
+                        pointer-events-none
+                        absolute
+                        bottom-[-90px]
+                        left-[48%]
+                        h-[180px]
+                        w-[320px]
+                        rounded-[50%]
+                        bg-indigo-500/10
+                        blur-2xl
+                    "
+                />
+                
                 <div className="relative flex min-h-[150px] items-stretch justify-between px-4 py-4 md:h-full md:items-center md:px-7 md:py-0">
                     {/* Left */}
 
@@ -244,12 +277,14 @@ function DashboardHeader({
                             className={`
                             ${syncing ? "cs-sync-busy" : ""} ${locked ? "opacity-60" : ""}
                             flex items-center gap-2
-                            cs-action-secondary
+                            rounded-lg
+                            border border-primary/50
+                            bg-primary/5
                             px-3 py-2 md:px-4 md:py-2.5
                             text-xs font-semibold
                             text-foreground
                             transition-colors
-                            
+                            hover:bg-primary/10
                             disabled:opacity-50
                              `}
                         >

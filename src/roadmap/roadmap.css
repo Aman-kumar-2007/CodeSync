@@ -92,8 +92,3 @@
 .lr-module-toggle strong{font-size:14px;font-weight:700}
 @media(min-width:1101px){.lr-path{position:sticky;top:16px}.lr-hero{padding:24px 30px}.lr-orbit,.lr-hero-icon{width:120px;height:120px}}
 @media(max-width:500px){.lr-lesson-tabs{flex-wrap:wrap;overflow:visible}.lr-lesson-tabs button{flex:1 1 auto;font-size:12px;padding:10px 7px}}
-
-/* Inline disclosures wrap as sentences, not separate flex columns. */
-.lr-dialog-hint{display:block;overflow-wrap:anywhere}
-.lr-dialog-hint a{white-space:normal}
-@media(min-width:1101px){.lr-path{top:88px;max-height:calc(100dvh - 108px)}}

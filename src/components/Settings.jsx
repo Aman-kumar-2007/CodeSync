@@ -1,4 +1,3 @@
-import { getStudentAccent } from "../design/tokens"
 import CreatorCredit from "./CreatorCredit"
 import FeedbackForm from "./FeedbackForm"
 import { useSiteControls } from "../lib/SiteControls"
@@ -223,7 +222,7 @@ function Settings({
 
                             </div>
 
-                            <h1 className="cs-page-title text-3xl font-extrabold tracking-tight sm:text-4xl">
+                            <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
                                 Settings
                             </h1>
 
@@ -1093,10 +1092,6 @@ export function applyAccent(accentId) {
 
     const root =
         document.documentElement
-
-    const workspaceAccent = getStudentAccent(selected.id)
-    root.style.setProperty("--cs-accent-light", workspaceAccent.light)
-    root.style.setProperty("--cs-accent-dark", workspaceAccent.dark)
 
     root.style.setProperty(
         "--primary",
